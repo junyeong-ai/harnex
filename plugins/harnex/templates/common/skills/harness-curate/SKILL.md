@@ -44,9 +44,9 @@ limit of the judgment.
 No candidates over a written ledger is the exact-wording bar holding, not
 yet a finished pass. The thresholds count recurrence per wording, and one
 claim recorded in two wordings is two groups under the bar — so read the open
-wordings tag by tag, widest breadth first, and bring a cluster that makes one
-claim from independent `sources` to the rubric exactly as you would a
-candidate. Read a tag's open wordings beside the ones in its `resolved` whose
+wordings tag by tag, in `tags` widest breadth first, and bring a cluster that
+makes one claim from independent `sources` to the rubric exactly as you would
+a candidate. Read a tag's open wordings beside the ones in its `resolved` whose
 `decision` is deferred, each with its own `sources`: a deferral waits for its
 claim to recur, and a recurrence in another wording is still that claim. A
 tag with nothing open has nothing new, and its deferred wordings wait. No
