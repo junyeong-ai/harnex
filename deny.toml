@@ -4,9 +4,11 @@
 [advisories]
 ignore = []
 # The whole graph: a transitive crate runs in the binary, or in the build and
-# tests of every machine that builds this workspace. cargo-deny 0.22 narrowed
-# the default to the workspace's direct dependencies.
+# tests of every machine that builds this workspace. cargo-deny defaults both
+# scopes to the workspace's direct dependencies (`unsound` since 0.19,
+# `unmaintained` since 0.22).
 unmaintained = "all"
+unsound = "all"
 
 [licenses]
 allow = [
