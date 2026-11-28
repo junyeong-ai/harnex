@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SessionStart: surface routines that are overdue or never scheduled, so a
 # session opens knowing what the harness is owed. Absence of the oracle is
-# install-to-enable silence; everything past that failure-reports in one
-# line, because a blank surface over a broken schedule is indistinguishable
+# install-to-enable silence; one that cannot read the schedule — a release the
+# pin refuses, among others — says why in one line, with the cause its envelope
+# names, because a blank surface over a broken schedule is indistinguishable
 # from a clean one. Always exit 0 — this hook never blocks a session.
 set -uo pipefail
 command -v harnex >/dev/null 2>&1 || exit 0
@@ -12,12 +13,15 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 envelope=$(harnex lifecycle routines 2>/dev/null) || true
 if [ "$(printf '%s' "$envelope" | jq -r '.ok' 2>/dev/null)" != "true" ]; then
-  echo "Routines: schedule unreadable — run harnex check"
+  cause=$(printf '%s' "$envelope" | jq -r '.error // empty
+    | "\(.code): \(.message)" + (if .hint then " — \(.hint)" else "" end)
+    | gsub("\\s*\\n\\s*"; " ")' 2>/dev/null) || cause=""
+  echo "Routines: schedule not read — ${cause:-harnex answered with no error envelope}"
   exit 0
 fi
 printf '%s' "$envelope" | jq -r '
   .data.items[]
   | select(.state == "overdue" or .state == "unscheduled")
   | "Routine \(.state): \(.slug) (\(.cadence), owner \(.owner)) — produces \(.produces // "unset")"
-' 2>/dev/null || echo "Routines: schedule unreadable — run harnex check"
+' 2>/dev/null || echo "Routines: schedule not read — its items did not parse"
 exit 0
