@@ -1,7 +1,7 @@
 # Team baseline (≥3 active developers): a broad config across most sections.
 
 [meta]
-harnex_version = ">=0.40.0, <0.41"
+harnex_version = ">=0.41.0, <0.42"
 
 [[kinds]]
 name = "rule"
