@@ -124,7 +124,7 @@ pub enum Error {
     #[error("frontmatter invalid in {path:?}: {message}")]
     ValidateFrontmatterInvalid { path: PathBuf, message: String },
 
-    #[error("observation ledger corrupt at {path:?}: {message}")]
+    #[error("lifecycle ledger corrupt at {path:?}: {message}")]
     LifecycleObservationCorrupt { path: PathBuf, message: String },
 
     #[error(
