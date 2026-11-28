@@ -12,7 +12,11 @@ governs:
 Permission profiles are static data. `PermissionProfile` is a `wire_enum!`
 vocabulary ([file: crates/harness-core/src/policy/profiles.rs :: pub enum PermissionProfile]), and
 `PermissionProfile::rules` returns the `allow`, `ask` and `deny` lists each
-one contributes. Composition is set-union with sort+dedup.
+one contributes. Composition is set-union with sort+dedup. `Config::validate`
+refuses a name no profile carries and a name listed twice;
+`PermissionGenerator` and `PermissionAuditor` parse the names once more at
+their own constructors, because the library API takes a policy no load
+validated.
 
 When adding a new profile:
 1. Add its `Variant => "name"` line to the vocabulary.

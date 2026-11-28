@@ -255,7 +255,7 @@ impl Error {
                 Some("adjust payload to match the kind's payload_schema")
             }
             Self::PolicyProfileUnknown { .. } => Some(
-                "use one of the built-in profiles or register a custom profile in harness.toml",
+                "name a built-in profile; a rule of the project's own goes in [policy.permissions] extra_allow, extra_ask or extra_deny",
             ),
             Self::PolicyRuleInert { hint, .. } => Some(hint),
             Self::PolicyRuleMisleading { hint, .. } => Some(hint),

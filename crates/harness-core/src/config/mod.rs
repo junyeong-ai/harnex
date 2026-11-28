@@ -810,9 +810,19 @@ impl Config {
         // otherwise be silently skipped by the permission auditor, dropping
         // an intended guardrail with no failure signal. Fail at load instead.
         if let Some(perms) = &p.permissions {
+            let mut seen = HashSet::new();
             for name in &perms.profiles {
                 if crate::policy::PermissionProfile::from_str(name).is_none() {
                     return Err(Error::PolicyProfileUnknown { name: name.clone() });
+                }
+                // Composition is a set union, so a second listing adds no
+                // rule, and the auditor reports each missing deny once per
+                // listing.
+                if !seen.insert(name) {
+                    return Err(Error::ConfigInvalid {
+                        message: format!("duplicate [policy.permissions] profile: {name}"),
+                        location: None,
+                    });
                 }
             }
             // A rule Claude Code accepts and never consults is a guardrail the
@@ -1561,6 +1571,20 @@ mod tests {
         "#;
         let err = parse(src).unwrap_err();
         assert_eq!(err.code(), ErrorCode::PolicyProfileUnknown);
+    }
+
+    #[test]
+    fn rejects_a_permission_profile_listed_twice() {
+        let src = r#"
+            [policy.permissions]
+            profiles = ["baseline", "rust-dev", "baseline"]
+        "#;
+        let err = parse(src).unwrap_err();
+        assert_eq!(err.code(), ErrorCode::ConfigInvalid);
+        assert!(
+            err.to_string()
+                .contains("duplicate [policy.permissions] profile: baseline")
+        );
     }
 
     #[test]
