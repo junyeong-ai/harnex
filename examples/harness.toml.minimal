@@ -2,7 +2,7 @@
 # (1MB rotation).
 
 [meta]
-harnex_version = ">=0.40.0, <0.41"
+harnex_version = ">=0.41.0, <0.42"
 
 [evidence]
 
