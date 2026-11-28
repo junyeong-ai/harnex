@@ -18,30 +18,44 @@ pub struct PermissionsBlock {
     pub deny: Vec<String>,
 }
 
+/// The profiles a policy names, parsed once, so a name no profile carries is
+/// refused where it enters rather than skipped by whatever reads it later.
+/// Each counts once: composition is a set, so a name listed twice adds no
+/// rule, and an audit reports what it lacks once.
+fn declared_profiles(policy: &PermissionsPolicy) -> Result<Vec<PermissionProfile>> {
+    let mut profiles = Vec::new();
+    for name in &policy.profiles {
+        let profile = PermissionProfile::from_str(name)
+            .ok_or_else(|| Error::PolicyProfileUnknown { name: name.clone() })?;
+        if !profiles.contains(&profile) {
+            profiles.push(profile);
+        }
+    }
+    Ok(profiles)
+}
+
 pub struct PermissionGenerator<'a> {
     policy: &'a PermissionsPolicy,
+    profiles: Vec<PermissionProfile>,
 }
 
 impl<'a> PermissionGenerator<'a> {
     pub fn new(policy: &'a PermissionsPolicy) -> Result<Self> {
-        for p in &policy.profiles {
-            if !PermissionProfile::ALL.contains(&p.as_str()) {
-                return Err(Error::PolicyProfileUnknown { name: p.clone() });
-            }
-        }
-        Ok(Self { policy })
+        Ok(Self {
+            profiles: declared_profiles(policy)?,
+            policy,
+        })
     }
 
     pub fn generate(&self) -> PermissionsBlock {
         let mut allow = BTreeSet::new();
         let mut ask = BTreeSet::new();
         let mut deny = BTreeSet::new();
-        for name in &self.policy.profiles {
-            if let Some(p) = PermissionProfile::from_str(name) {
-                allow.extend(p.allow.iter().map(|s| s.to_string()));
-                ask.extend(p.ask.iter().map(|s| s.to_string()));
-                deny.extend(p.deny.iter().map(|s| s.to_string()));
-            }
+        for profile in &self.profiles {
+            let rules = profile.rules();
+            allow.extend(rules.allow.iter().map(|s| s.to_string()));
+            ask.extend(rules.ask.iter().map(|s| s.to_string()));
+            deny.extend(rules.deny.iter().map(|s| s.to_string()));
         }
         allow.extend(self.policy.extra_allow.iter().cloned());
         ask.extend(self.policy.extra_ask.iter().cloned());
@@ -71,32 +85,24 @@ wire_enum! {
 }
 
 pub struct PermissionAuditor<'a> {
-    policy: &'a PermissionsPolicy,
+    profiles: Vec<PermissionProfile>,
     settings_allow: &'a [String],
     settings_ask: &'a [String],
     settings_deny: &'a [String],
 }
 
 impl<'a> PermissionAuditor<'a> {
-    /// Validates profile names up front — symmetric with
-    /// [`PermissionGenerator::new`]. An unknown profile would otherwise be
-    /// silently skipped by [`Self::audit`], dropping an intended guardrail
-    /// with no signal even on the public library path (the CLI path is
-    /// already covered by `Config::validate`, but the library API must not
-    /// depend on the caller having validated first).
+    /// Parses the profile names up front, as [`PermissionGenerator::new`]
+    /// does: the library API refuses an unknown name itself rather than
+    /// relying on `Config::validate` having run first.
     pub fn new(
         policy: &'a PermissionsPolicy,
         settings_allow: &'a [String],
         settings_ask: &'a [String],
         settings_deny: &'a [String],
     ) -> Result<Self> {
-        for p in &policy.profiles {
-            if !PermissionProfile::ALL.contains(&p.as_str()) {
-                return Err(Error::PolicyProfileUnknown { name: p.clone() });
-            }
-        }
         Ok(Self {
-            policy,
+            profiles: declared_profiles(policy)?,
             settings_allow,
             settings_ask,
             settings_deny,
@@ -107,17 +113,18 @@ impl<'a> PermissionAuditor<'a> {
         let mut findings = Vec::new();
         let deny_set: HashSet<&String> = self.settings_deny.iter().collect();
 
-        for name in &self.policy.profiles {
-            if let Some(p) = PermissionProfile::from_str(name) {
-                for required in &p.deny {
-                    let s = required.to_string();
-                    if !deny_set.contains(&s) {
-                        findings.push(PermissionFinding {
-                            kind: PermissionFindingKind::MissingBaselineDeny,
-                            message: format!("profile '{}' requires deny: {required}", p.name),
-                            rule: Some(required.to_string()),
-                        });
-                    }
+        for profile in &self.profiles {
+            for required in &profile.rules().deny {
+                let s = required.to_string();
+                if !deny_set.contains(&s) {
+                    findings.push(PermissionFinding {
+                        kind: PermissionFindingKind::MissingBaselineDeny,
+                        message: format!(
+                            "profile '{}' requires deny: {required}",
+                            profile.as_str()
+                        ),
+                        rule: Some(required.to_string()),
+                    });
                 }
             }
         }
@@ -194,6 +201,24 @@ mod tests {
             findings
                 .iter()
                 .any(|f| f.kind == PermissionFindingKind::MissingBaselineDeny)
+        );
+    }
+
+    #[test]
+    fn auditor_reports_a_profile_listed_twice_once() {
+        let audit = |profiles: Vec<String>| {
+            let policy = PermissionsPolicy {
+                profiles,
+                ..Default::default()
+            };
+            PermissionAuditor::new(&policy, &[], &[], &[])
+                .unwrap()
+                .audit()
+                .len()
+        };
+        assert_eq!(
+            audit(vec!["baseline".into(), "baseline".into()]),
+            audit(vec!["baseline".into()])
         );
     }
 

@@ -4,56 +4,56 @@
 //! `baseline` profile captures truly OS-universal hazards (secrets read,
 //! `sudo`, `rm -rf $HOME`); ecosystem profiles (git, gcp, aws, infra) opt-in.
 
-use serde::Serialize;
+use crate::wire_enum::wire_enum;
 
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct PermissionProfile {
-    pub name: &'static str,
+wire_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PermissionProfile {
+        Baseline => "baseline",
+        Workspace => "workspace",
+        GitStrict => "git-strict",
+        GcpStrict => "gcp-strict",
+        AwsStrict => "aws-strict",
+        InfraStrict => "infra-strict",
+        RustDev => "rust-dev",
+        PythonDev => "python-dev",
+        TypescriptDev => "typescript-dev",
+        JvmDev => "jvm-dev",
+    }
+}
+
+/// The rules one profile contributes to a composed permission block.
+#[derive(Debug, Clone, Default)]
+pub struct ProfileRules {
     pub allow: Vec<&'static str>,
     pub ask: Vec<&'static str>,
     pub deny: Vec<&'static str>,
 }
 
 impl PermissionProfile {
-    pub const ALL: &'static [&'static str] = &[
-        "baseline",
-        "workspace",
-        "git-strict",
-        "gcp-strict",
-        "aws-strict",
-        "infra-strict",
-        "rust-dev",
-        "python-dev",
-        "typescript-dev",
-        "jvm-dev",
-    ];
-
     /// Languages the oracle ships a dev profile for — what the scaffold
     /// manifest's `{lang}` resolves against. Derived from [`Self::ALL`], so
     /// adding a `<lang>-dev` profile widens every language-tier surface at
     /// once and no second list can disagree with this one.
     pub fn languages() -> impl Iterator<Item = &'static str> {
-        Self::ALL.iter().filter_map(|n| n.strip_suffix("-dev"))
+        Self::ALL
+            .iter()
+            .filter_map(|profile| profile.as_str().strip_suffix("-dev"))
     }
 
-    pub fn from_str(name: &str) -> Option<Self> {
-        Some(match name {
-            "baseline" => baseline(),
-            "workspace" => workspace(),
-            "git-strict" => git_strict(),
-            "gcp-strict" => gcp_strict(),
-            "aws-strict" => aws_strict(),
-            "infra-strict" => infra_strict(),
-            "rust-dev" => rust_dev(),
-            "python-dev" => python_dev(),
-            "typescript-dev" => typescript_dev(),
-            "jvm-dev" => jvm_dev(),
-            _ => return None,
-        })
-    }
-
-    pub fn as_str(&self) -> &'static str {
-        self.name
+    pub fn rules(self) -> ProfileRules {
+        match self {
+            Self::Baseline => baseline(),
+            Self::Workspace => workspace(),
+            Self::GitStrict => git_strict(),
+            Self::GcpStrict => gcp_strict(),
+            Self::AwsStrict => aws_strict(),
+            Self::InfraStrict => infra_strict(),
+            Self::RustDev => rust_dev(),
+            Self::PythonDev => python_dev(),
+            Self::TypescriptDev => typescript_dev(),
+            Self::JvmDev => jvm_dev(),
+        }
     }
 }
 
@@ -85,9 +85,8 @@ impl PermissionProfile {
 /// path, so no `Bash(cat .env *)` mirror is needed; and built-in read-only
 /// commands (`ls`, `grep`, `find`, read-only `git`, …) never prompt, so they
 /// never appear in an allow list.
-fn baseline() -> PermissionProfile {
-    PermissionProfile {
-        name: "baseline",
+fn baseline() -> ProfileRules {
+    ProfileRules {
         allow: vec![],
         ask: vec![],
         deny: vec![
@@ -185,9 +184,8 @@ fn baseline() -> PermissionProfile {
     }
 }
 
-fn git_strict() -> PermissionProfile {
-    PermissionProfile {
-        name: "git-strict",
+fn git_strict() -> ProfileRules {
+    ProfileRules {
         allow: vec![],
         ask: vec!["Bash(git push *)", "Bash(git rebase *)"],
         deny: vec![
@@ -213,9 +211,8 @@ fn git_strict() -> PermissionProfile {
 
 /// GCP destruction patterns: project/IAM/KMS/Run/SQL/Secrets deletion,
 /// storage removal, IAM policy mutation.
-fn gcp_strict() -> PermissionProfile {
-    PermissionProfile {
-        name: "gcp-strict",
+fn gcp_strict() -> ProfileRules {
+    ProfileRules {
         allow: vec![],
         ask: vec!["Bash(gcloud * deploy *)", "Bash(gcloud * apply *)"],
         deny: vec![
@@ -250,9 +247,8 @@ fn gcp_strict() -> PermissionProfile {
     }
 }
 
-fn aws_strict() -> PermissionProfile {
-    PermissionProfile {
-        name: "aws-strict",
+fn aws_strict() -> ProfileRules {
+    ProfileRules {
         allow: vec![],
         ask: vec!["Bash(aws * delete *)", "Bash(aws * update *)"],
         deny: vec![
@@ -271,9 +267,8 @@ fn aws_strict() -> PermissionProfile {
 /// Infrastructure destructors no cloud owns: IaC state and cluster resources,
 /// whichever provider they run against. It composes beside the cloud's own
 /// profile, not in place of it.
-fn infra_strict() -> PermissionProfile {
-    PermissionProfile {
-        name: "infra-strict",
+fn infra_strict() -> ProfileRules {
+    ProfileRules {
         allow: vec![],
         ask: vec![],
         deny: vec![
@@ -305,9 +300,8 @@ fn infra_strict() -> PermissionProfile {
 /// rules that send their reader to `harnex lifecycle` / `harnex telemetry` /
 /// `harnex check`. A documented loop whose every step raises a prompt is a
 /// loop nobody runs twice.
-fn workspace() -> PermissionProfile {
-    PermissionProfile {
-        name: "workspace",
+fn workspace() -> ProfileRules {
+    ProfileRules {
         allow: vec![
             "Edit",
             "Write",
@@ -327,9 +321,8 @@ fn workspace() -> PermissionProfile {
 
 /// Rust development toolchain: cargo (covers `cargo clippy`/`cargo fmt`)
 /// plus standalone rustfmt.
-fn rust_dev() -> PermissionProfile {
-    PermissionProfile {
-        name: "rust-dev",
+fn rust_dev() -> ProfileRules {
+    ProfileRules {
         allow: vec!["Bash(cargo *)", "Bash(rustfmt *)"],
         ask: vec![],
         deny: vec![],
@@ -344,9 +337,8 @@ fn rust_dev() -> PermissionProfile {
 /// which of it this project uses — an allow for an absent tool never matches,
 /// while a missing one prompts on every invocation. Naming only `mypy` here
 /// also contradicted the language matrix, which reads `ty`.
-fn python_dev() -> PermissionProfile {
-    PermissionProfile {
-        name: "python-dev",
+fn python_dev() -> ProfileRules {
+    ProfileRules {
         allow: vec![
             "Bash(uv *)",
             "Bash(python *)",
@@ -381,9 +373,8 @@ fn python_dev() -> PermissionProfile {
 /// granting a manager wholesale, which is a decision about every project this
 /// profile serves; it is in the observation ledger rather than patched here
 /// with flag patterns the next flag spelling walks past.
-fn typescript_dev() -> PermissionProfile {
-    PermissionProfile {
-        name: "typescript-dev",
+fn typescript_dev() -> ProfileRules {
+    ProfileRules {
         allow: vec![
             "Bash(pnpm *)",
             "Bash(npm *)",
@@ -409,9 +400,8 @@ fn typescript_dev() -> PermissionProfile {
 /// arbitrary bytecode with no flag-level deny that separates it from a
 /// legitimate run. The narrower grant is the honest one; a project that runs
 /// artifacts directly adds the rule it actually needs.
-fn jvm_dev() -> PermissionProfile {
-    PermissionProfile {
-        name: "jvm-dev",
+fn jvm_dev() -> ProfileRules {
+    ProfileRules {
         allow: vec![
             "Bash(./gradlew *)",
             "Bash(gradle *)",
@@ -433,19 +423,11 @@ mod tests {
     /// Every `<lang>-dev` profile, derived from the registry rather than
     /// listed. A language added to `ALL` then fails here instead of passing
     /// unexamined.
-    fn dev_profile_names() -> impl Iterator<Item = &'static &'static str> {
+    fn dev_profiles() -> impl Iterator<Item = PermissionProfile> {
         PermissionProfile::ALL
             .iter()
-            .filter(|n| n.ends_with("-dev"))
-    }
-
-    #[test]
-    fn known_profiles_round_trip_through_registry() {
-        for name in PermissionProfile::ALL {
-            let profile = PermissionProfile::from_str(name).expect("profile must parse");
-            assert_eq!(profile.as_str(), *name);
-        }
-        assert!(PermissionProfile::from_str("made-up").is_none());
+            .copied()
+            .filter(|profile| profile.as_str().ends_with("-dev"))
     }
 
     #[test]
@@ -541,12 +523,12 @@ mod tests {
         // not just the language ones — `workspace` grants git and filesystem
         // verbs that sit closest to the deny floor.
         let deny: std::collections::HashSet<&str> = baseline().deny.into_iter().collect();
-        for name in PermissionProfile::ALL {
-            let p = PermissionProfile::from_str(name).unwrap();
-            for a in &p.allow {
+        for profile in PermissionProfile::ALL {
+            for a in &profile.rules().allow {
                 assert!(
                     !deny.contains(a),
-                    "profile '{name}' allow '{a}' is also a baseline deny"
+                    "profile '{}' allow '{a}' is also a baseline deny",
+                    profile.as_str()
                 );
             }
         }
@@ -570,8 +552,8 @@ mod tests {
     /// promises a floor and the settings file it generates enforces nothing.
     #[test]
     fn every_profile_rule_is_consulted() {
-        for name in PermissionProfile::ALL {
-            let p = PermissionProfile::from_str(name).unwrap();
+        for profile in PermissionProfile::ALL {
+            let (p, name) = (profile.rules(), profile.as_str());
             for (rules, direction) in [
                 (&p.allow, RuleDirection::Allow),
                 (&p.ask, RuleDirection::Ask),
@@ -596,8 +578,8 @@ mod tests {
     /// that adopts it.
     #[test]
     fn no_profile_rule_is_misleading() {
-        for name in PermissionProfile::ALL {
-            let p = PermissionProfile::from_str(name).unwrap();
+        for profile in PermissionProfile::ALL {
+            let (p, name) = (profile.rules(), profile.as_str());
             for (rules, direction) in [
                 (&p.allow, RuleDirection::Allow),
                 (&p.ask, RuleDirection::Ask),
@@ -659,8 +641,12 @@ mod tests {
             "Bash(kubectl delete *)",
         ] {
             assert!(infra.deny.contains(&rule), "{rule}");
-            for cloud in [gcp_strict(), aws_strict()] {
-                assert!(!cloud.deny.contains(&rule), "{} carries {rule}", cloud.name);
+            for cloud in [PermissionProfile::GcpStrict, PermissionProfile::AwsStrict] {
+                assert!(
+                    !cloud.rules().deny.contains(&rule),
+                    "{} carries {rule}",
+                    cloud.as_str()
+                );
             }
         }
     }
@@ -706,7 +692,9 @@ mod tests {
                 ][..],
             ),
         ] {
-            let p = PermissionProfile::from_str(name).expect("profile must exist");
+            let p = PermissionProfile::from_str(name)
+                .expect("profile must exist")
+                .rules();
             for rule in expected {
                 assert!(p.allow.contains(rule), "{name} must allow {rule}");
             }
@@ -743,8 +731,8 @@ mod tests {
         // `Edit` or `git commit` would make those grants look like language
         // facts and leave the no-profile scaffold with an empty allow list.
         let floor: std::collections::HashSet<&str> = workspace().allow.into_iter().collect();
-        for name in dev_profile_names() {
-            let p = PermissionProfile::from_str(name).unwrap();
+        for profile in dev_profiles() {
+            let (p, name) = (profile.rules(), profile.as_str());
             for rule in &p.allow {
                 assert!(
                     !floor.contains(rule),

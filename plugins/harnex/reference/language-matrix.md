@@ -178,9 +178,9 @@ repo is never penalised for the tool it does not install.
   verbatim; the language tier merges its toolchain grants beside them as a set
   union, never a replacement.
 - `permissions.deny` floor: do NOT hand-write or re-enumerate it — copy
-  `templates/common/permissions.deny.json` verbatim. That file is the single
-  source of truth (generated from the oracle's `baseline` profile, held in sync
-  by the `policy_template_sync` test). By category it covers: sensitive-file
+  `templates/common/permissions.deny.json` verbatim. That file is a projection
+  of the oracle's `baseline` profile, which owns the rules, held in sync by the
+  `policy_template_sync` test. By category it covers: sensitive-file
   reads plus writes/edits, destructive git, `rm -rf` of roots, destructive
   `find`, arbitrary code execution, `sudo`, `chmod -R 777`. Sensitive-file
   patterns are precise file shapes (extensions, the `secrets/` dir, credential

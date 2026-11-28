@@ -9,16 +9,17 @@ governs:
 
 # policy — permission rules, profiles + versions
 
-Permission profiles are static data. Each `PermissionProfile` carries
-`name`, `allow`, `ask`, `deny`. Composition is set-union with sort+dedup.
+Permission profiles are static data. `PermissionProfile` is a `wire_enum!`
+vocabulary ([file: crates/harness-core/src/policy/profiles.rs :: pub enum PermissionProfile]), and
+`PermissionProfile::rules` returns the `allow`, `ask` and `deny` lists each
+one contributes. Composition is set-union with sort+dedup.
 
 When adding a new profile:
-1. Add a `fn <name>() -> PermissionProfile` in `policy/profiles.rs`.
-2. Add a match arm in `PermissionProfile::from_str`.
-3. Append the name to `PermissionProfile::ALL`
-   ([file: crates/harness-core/src/policy/profiles.rs :: pub const ALL] — single source of truth;
-   the round-trip test catches drift).
-4. Document its scope in the function comment (which ecosystem hazards it covers).
+1. Add its `Variant => "name"` line to the vocabulary.
+2. Add a `fn <name>() -> ProfileRules` beside the others and its arm in
+   `PermissionProfile::rules` — an exhaustive match, so the compiler names
+   the arm a new variant lacks.
+3. Document its scope in the function comment (which ecosystem hazards it covers).
 
 Profile naming is by scope, not by tool: `baseline` is the deny floor
 (OS-universal hazards) and `workspace` the allow floor (working in a
