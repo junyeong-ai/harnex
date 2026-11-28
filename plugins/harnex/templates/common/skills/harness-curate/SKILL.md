@@ -46,9 +46,13 @@ yet a finished pass. The thresholds count recurrence per wording, and one
 claim recorded in two wordings is two groups under the bar — so read the open
 wordings tag by tag, widest breadth first, and bring a cluster that makes one
 claim from independent `sources` to the rubric exactly as you would a
-candidate. Observations read, no candidate and no cluster IS a finished
-promotion pass. Say so and go on to retirement; a sweep that always finds
-something is a sweep that has started inventing.
+candidate. Read a tag's open wordings beside the ones in its `resolved` whose
+`decision` is deferred, each with its own `sources`: a deferral waits for its
+claim to recur, and a recurrence in another wording is still that claim. A
+tag with nothing open has nothing new, and its deferred wordings wait. No
+candidate and no cluster over a read ledger leaves nothing to promote — say
+so, and still take the open wordings to the operator in step 2. A sweep that
+always finds something is a sweep that has started inventing.
 
 ## 2. Judge
 
@@ -66,6 +70,12 @@ artifact step 1 sent to be judged by hand. Two failure modes to name out loud ra
 
 Bring the operator the candidates and your reading of each. The decision text
 is theirs, not yours — record what they said, not a paraphrase that improves it.
+
+Then bring the open wordings no candidate or cluster took up. Each waits on
+recurrence, and one left open is read again, unchanged, by every later pass;
+deferring it closes it until it is observed again, with every sighting still
+counted when it reopens. Which of them to defer, reject or leave open is the
+operator's call.
 
 ## 3. Land
 
@@ -88,10 +98,18 @@ harnex lifecycle {promote|reject|defer|demote} --tag <t> --text <text> \
   --decision-text "<the operator's rationale, verbatim>"
 ```
 
-A decision closes one wording: close a cluster by recording the decision under
-each wording it settles, so none of them resurfaces as open. Then one commit
-per decision, so a promotion that turns out wrong is revertible without
-unpicking the rest of the pass.
+Pass each wording as `harnex lifecycle observations` prints it. The command
+refuses a wording the ledger does not hold, because a decision under a
+paraphrase would close nothing.
+
+A decision closes one wording, a deferral until that wording is observed
+again: close a cluster by recording the decision under each wording it
+settles, so none of them resurfaces as open. Then one commit per decision, so
+a promotion that turns out wrong is revertible without unpicking the rest of
+the pass.
+
+A retirement is not a wording the ledger observed: record it in the body of
+the commit that removes the artifact, as governance's retirement section says.
 
 ## 5. Verify
 

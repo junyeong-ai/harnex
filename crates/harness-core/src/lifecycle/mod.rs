@@ -6,7 +6,7 @@
 //! thresholds cannot; retirement classifies stale + unused + silent elements; consumer detection
 //! finds every file referencing a slug;
 //! the decision ledger records human-authored promote / reject / defer / demote
-//! verdicts.
+//! decisions.
 //!
 //! [`RetirementSweeper`] is the top-level retirement runner: it walks every
 //! `[[kinds]]` declaration, finds the matching consumer detector, classifies
@@ -15,8 +15,9 @@
 //!
 //! ## What this module refuses to do
 //!
-//! - Never auto-promote / auto-retire. All transitions require explicit
-//!   human-authored decision text via the [`LifecycleDecisionRecorder`] verbs.
+//! - Never auto-promote / auto-retire. A promotion decision takes explicit
+//!   human-authored text through the [`LifecycleDecisionRecorder`] verbs; a
+//!   retirement is the operator's too, and its commit body records it.
 //! - Never invent observation or decision text — callers supply both.
 //! - Never silently delete ledger records on rotation.
 
@@ -74,6 +75,17 @@ pub(crate) fn ledger_dir_present(dir: &Path) -> Result<bool> {
         },
         Err(e) => Err(io(e)),
     }
+}
+
+/// The grouping key of a wording: lowercased, whitespace collapsed. Both
+/// ledgers key by it, the observation's text on read and the decision's
+/// `normalized_text` as written, so a decision names the group whose key it
+/// carries.
+pub(crate) fn normalize(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// Whether a directory entry is one of a ledger's record files.

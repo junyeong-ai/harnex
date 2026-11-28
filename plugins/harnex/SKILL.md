@@ -401,7 +401,9 @@ not exist. Then, for the chosen verb:
 4. Refuse anything outside the managed partition (§ Invariants 6) and report
    where it lives instead.
 5. Remove the entry, leaving every sibling and every other key intact.
-6. Record the decision with `harnex lifecycle`, then commit that removal alone.
+6. Commit that removal alone, with the operator's decision text and the
+   evidence it answered in the commit body — the decision ledger holds
+   decisions on observed wordings, and git history keeps a removal.
 
 Verify as `regenerate` does: the settings file still parses and still passes
 `harnex validate settings`.

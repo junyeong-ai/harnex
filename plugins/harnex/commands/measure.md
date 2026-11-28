@@ -280,9 +280,10 @@ carry. **Before writing, `harnex lifecycle observations --tag <t>` says what
 the tag already holds.** The promoter groups by exact text after case and
 whitespace, so a constraint the ledger knows, rephrased, is a new constraint
 to it, and the recurrence this entry exists to prove never accrues — reuse the
-standing words verbatim. One observation per constraint per window: the
-within-window count is already in the report, and counting windows is the
-ledger's job.
+words the tag holds verbatim, a closed wording's too: a sighting under a
+deferred one is the recurrence it waits for. One observation per constraint
+per window: the within-window count is already in the report, and counting
+windows is the ledger's job.
 
 Then `harnex lifecycle candidates`. A pair that crossed the configured
 thresholds has waited through enough windows to stop being a sighting: report

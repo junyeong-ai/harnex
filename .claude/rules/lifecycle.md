@@ -20,7 +20,7 @@ AND `span_days ≥ promotion_min_days`.
 that produced nothing oppositely. It reads two ledgers and reports both: a
 decision ledger that was not found resolves nothing, which is what a pass that
 has settled nothing also looks like. The counts close: every observation falls
-in exactly one group, every group is either resolved by a suppressing decision
+in exactly one group, every group is either resolved by its standing decision
 or considered against the thresholds. Sort candidates by instance count, then
 `(tag, normalized_text)`: groups arrive in hash order and one ledger owes one
 envelope.
@@ -29,10 +29,11 @@ envelope.
 ledgers feeds both, so open groups plus closed equals the survey's considered
 plus resolved. It lays every group out by tag: tags by breadth (distinct
 sources over the tag's open groups) descending then name, open groups by
-instance count then text, closed ones as wording plus the latest suppressing
-decision, by wording. A tag with nothing open is still listed, because its
-closed wordings are what a new sighting is checked against — one recorded
-under a closed wording joins that group and surfaces nowhere.
+instance count then text, closed ones as wording, the decision standing over
+it and the sources it was observed from, by wording. A tag with nothing open
+is still listed, because its closed wordings are what a new sighting is
+checked against — one recorded under a wording a verdict closed joins that
+group and surfaces nowhere, and one under a deferred wording reopens it.
 `harnex lifecycle observations [--tag T]` emits it; the filter narrows `tags`
 and leaves `observations_read` whole, so an empty `tags` under a written
 ledger is nothing under that tag.
@@ -93,22 +94,53 @@ and slugs) flip `exempt: true` but signals still surface for visibility.
 
 AI never invents decision text. All four decision methods
 (`promote` / `reject` / `defer` / `demote`) reject empty `decision_text`
-with `LIFECYCLE_DECISION_TEXT_EMPTY`. The CLI mirrors the methods one-to-one
-as verb-named subcommands (`harnex lifecycle promote|reject|defer|demote`).
+with `LIFECYCLE_DECISION_TEXT_EMPTY` and an empty tag with
+`LIFECYCLE_TAG_EMPTY` ahead of any state guard, so neither is reported as the
+guard a verb would fail on next. Each then refuses a wording the observation
+ledger does not hold under its tag with `LIFECYCLE_DECISION_UNOBSERVED`,
+carrying how many observations were read so an unfound ledger is not mistaken
+for an unkept wording: a decision closes only the group its wording names, so
+one recorded under a paraphrase would close nothing while its candidate kept
+surfacing. The check groups the ledger as `read` does, by the record's tag and
+normalized text, so what it admits is what the survey closes. A decision about
+anything else — a retirement — goes in a commit body. The CLI mirrors the
+methods one-to-one as verb-named subcommands
+(`harnex lifecycle promote|reject|defer|demote`).
 
-Decision-to-surfacing mapping (via `PromotionDecision::suppresses_resurfacing`):
-- `Approved` → suppresses
-- `Rejected` → suppresses
-- `Demoted` → suppresses
-- `Deferred` → keeps surfacing (informational)
+`decision::standing` says which decision stands over a
+`(tag, normalized_text)`, and the survey and the recorder both read it, so what
+one treats as settled the other cannot read otherwise. A verdict (`Approved`,
+`Rejected`, `Demoted`) stands over any deferral; among verdicts, or among
+deferrals where no verdict was recorded, the first in
+`DecisionRecord::standing_order` stands: the latest timestamp, and of two
+sharing one the decision made over more sightings, then by decision and text.
+Content rather than line order, because a merge appends one side's lines after
+the other's in whichever direction it ran. The recorder dates a decision after
+the one standing over its wording, so a machine whose clock is behind cannot
+record a decision that fails to stand; one standing at the last representable
+instant leaves no later one, and the recorder refuses rather than write a
+decision that would not stand.
 
-`demote` requires the LATEST decision for the same
-`(tag, normalized_text)` pair to be `Approved` — refused with
+`DecisionRecord::closes` says what a standing decision does. A verdict closes
+the wording. A deferral holds it until the wording has been observed more often
+than the `instance_count` the deferral recorded — a count rather than a clock,
+so a sighting a merge brings in reopens it whatever its timestamp, with every
+earlier one counted. A deferral with no `instance_count` was written by a
+version that read it as informational, and is no standing decision at all.
+
+`defer` refuses a wording a verdict settled with
+`LIFECYCLE_DEFER_AFTER_VERDICT`: a deferral holds only an undecided wording,
+and a verdict is changed by recording another.
+
+`demote` requires the standing decision to be `Approved` — refused with
 `LIFECYCLE_DEMOTE_WITHOUT_APPROVAL` otherwise. A second `demote`
 without an intervening re-Approval is refused (no Approved state to
 retract from). Rehab path Approved → Demoted → re-Approved → Demoted
-is supported. All records persist append-only; the suppression set
-treats every `Approved | Rejected | Demoted` ledger entry as terminal.
+is supported. All records persist append-only.
+
+Both record types refuse a field outside their shape, and a decision whose
+`normalized_text` is not normalized is refused by the append and fails the
+load: either would change what stands without a word.
 
 `RetirementSweeper` is the top-level retirement runner. It walks every
 `[[kinds]]` declaration (skipping `foundation = true` kinds), finds
@@ -131,9 +163,10 @@ path it names, a link whose target is gone included, is foundation for every
 other kind, so a broader glob cannot put it back.
 
 `harnex lifecycle decisions [--tag T] [--decision D]` lists every
-record in the decision ledger sorted by timestamp descending. Operators
-audit the promote / reject / defer / demote history without reading
-raw jsonl.
+record in the decision ledger sorted by timestamp descending. It is the
+history, and `observations` says which decision stands, since a verdict stands
+over a later deferral. Operators audit the promote / reject / defer / demote
+history without reading raw jsonl.
 
 `ConsumerDetector` reads every plain file the project owns
 (`harness-core::git`: tracked plus untracked not ignored by `.gitignore`; a

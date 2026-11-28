@@ -3,26 +3,29 @@
 //! - [`LedgerReader`] — read-only. Reads both ledgers once into
 //!   `(tag, normalized_text)` groups and answers two questions over that one
 //!   reading. [`survey`](LedgerReader::survey) is the groups that crossed
-//!   both `min_instances` and `min_days` and were not closed by a suppressing
-//!   decision (`Approved` / `Rejected` / `Demoted`), with the corpus they were
-//!   drawn from ([`CandidateSurvey`]). [`live`](LedgerReader::live) is every
-//!   group by tag — open ones whole, closed ones by wording and decision — for
-//!   the reader who judges what the thresholds cannot ([`LiveObservations`]).
+//!   both `min_instances` and `min_days` and that their standing decision
+//!   does not close, with the corpus they were drawn from
+//!   ([`CandidateSurvey`]). [`live`](LedgerReader::live) is every group by
+//!   tag — open ones whole, closed ones by wording and decision — for the
+//!   reader who judges what the thresholds cannot ([`LiveObservations`]).
 //!
-//! - [`LifecycleDecisionRecorder`] — write-only (besides the demote
-//!   prerequisite read). The four verbs `promote` / `reject` / `defer` /
-//!   `demote` append to the decision ledger. `demote` enforces a state
-//!   machine guard: it refuses unless the LATEST decision for the same
-//!   `(tag, normalized_text)` is `Approved`.
+//! - [`LifecycleDecisionRecorder`] — write-only, besides the reads that admit
+//!   a decision and count the sightings it was made over. The four verbs
+//!   `promote` / `reject` / `defer` / `demote` append to the decision ledger,
+//!   and only for a wording the observation ledger holds. Two state guards
+//!   read the decision standing over the same `(tag, normalized_text)`:
+//!   `demote` refuses unless it is `Approved`, and `defer` refuses once it is
+//!   a verdict.
 
 use std::collections::HashMap;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use crate::config::LifecycleConfig;
 use crate::error::{Error, Result};
-use crate::lifecycle::decision::{DecisionLedger, DecisionRecord, PromotionDecision};
+use crate::lifecycle::decision::{self, DecisionLedger, DecisionRecord, PromotionDecision};
+use crate::lifecycle::normalize;
 use crate::lifecycle::observation::{Observation, ObservationLedger};
 
 /// One standing wording under a tag: the observations that share a
@@ -67,8 +70,8 @@ pub struct CandidateSurvey {
     pub decisions_read: usize,
     /// Distinct `(tag, normalized_text)` groups the thresholds ran against.
     pub groups_considered: usize,
-    /// Groups a suppressing decision had already closed, excluded before the
-    /// thresholds ran.
+    /// Groups their standing decision had already closed, excluded before
+    /// the thresholds ran.
     pub groups_resolved: usize,
 }
 
@@ -103,19 +106,23 @@ pub struct TagObservations {
     pub sources: Vec<String>,
     /// Open groups, most instances first.
     pub groups: Vec<ObservationGroup>,
-    /// Wordings under this tag a suppressing decision closed, by wording. A
-    /// sighting recorded under one joins its closed group and surfaces
-    /// nowhere, which is what a settled decision means — so this is what a
-    /// new observation is checked against before it is recorded.
+    /// Wordings under this tag their standing decision closes, by wording. A
+    /// sighting recorded under one a verdict closed joins its group and
+    /// surfaces nowhere, and one under a deferred one reopens it with the new
+    /// evidence counted — so this is what a new observation is checked against
+    /// before it is recorded.
     pub resolved: Vec<ResolvedGroup>,
 }
 
-/// A wording a suppressing decision closed, and the decision — the latest
-/// suppressing one, where a wording has been closed more than once.
+/// A closed wording, the decision standing over it, and where it was observed
+/// from — a deferred wording still counts toward a cluster, and the rubric
+/// judges a cluster by its independent sources.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct ResolvedGroup {
     pub normalized_text: String,
     pub decision: PromotionDecision,
+    /// Distinct sources, sorted.
+    pub sources: Vec<String>,
 }
 
 /// One reading of both ledgers; the survey and the live layout are its two
@@ -123,15 +130,14 @@ pub struct ResolvedGroup {
 struct Reading {
     observations_read: usize,
     decisions_read: usize,
-    /// Every group no suppressing decision has closed.
+    /// Every group its standing decision, if any, leaves open.
     live: Vec<ObservationGroup>,
     /// Every group one has, with its tag.
     resolved: Vec<(String, ResolvedGroup)>,
 }
 
-/// Read-only view of the two ledgers. A `(tag, normalized_text)` pair a
-/// suppressing decision (`Approved` / `Rejected` / `Demoted`) has closed is
-/// never a candidate and never open.
+/// Read-only view of the two ledgers. A `(tag, normalized_text)` pair its
+/// standing decision closes is never a candidate and never open.
 pub struct LedgerReader<'a> {
     config: &'a LifecycleConfig,
     observations: &'a ObservationLedger,
@@ -152,9 +158,8 @@ impl<'a> LedgerReader<'a> {
     }
 
     /// Survey the ledger: every `(tag, normalized_text)` group that crossed
-    /// BOTH thresholds AND has not been resolved with a suppressing decision,
-    /// beside the corpus the answer was computed over. `Deferred` decisions
-    /// are informational and do not suppress.
+    /// BOTH thresholds AND that its standing decision does not close, beside
+    /// the corpus the answer was computed over.
     pub fn survey(&self) -> Result<CandidateSurvey> {
         let reading = self.read()?;
         let groups_considered = reading.live.len();
@@ -234,19 +239,7 @@ impl<'a> LedgerReader<'a> {
         let observations = self.observations.load_all()?;
         let prior_decisions = self.decisions.load_all()?;
         let decisions_read = prior_decisions.len();
-        let mut closed: HashMap<(String, String), DecisionRecord> = HashMap::new();
-        for decision in prior_decisions
-            .into_iter()
-            .filter(|d| d.decision.suppresses_resurfacing())
-        {
-            let key = (decision.tag.clone(), decision.normalized_text.clone());
-            match closed.get(&key) {
-                Some(standing) if standing.timestamp >= decision.timestamp => {}
-                _ => {
-                    closed.insert(key, decision);
-                }
-            }
-        }
+        let standing = decision::standing(prior_decisions);
 
         let observations_read = observations.len();
         let mut groups: HashMap<(String, String), Vec<Observation>> = HashMap::new();
@@ -260,16 +253,6 @@ impl<'a> LedgerReader<'a> {
         let mut live = Vec::new();
         let mut resolved = Vec::new();
         for (key, items) in groups {
-            if let Some(decision) = closed.get(&key) {
-                resolved.push((
-                    key.0,
-                    ResolvedGroup {
-                        normalized_text: key.1,
-                        decision: decision.decision,
-                    },
-                ));
-                continue;
-            }
             let instance_count = items.len() as u32;
             let mut first = items[0].timestamp;
             let mut last = items[0].timestamp;
@@ -284,6 +267,19 @@ impl<'a> LedgerReader<'a> {
             let mut sources: Vec<String> = items.into_iter().map(|o| o.source).collect();
             sources.sort();
             sources.dedup();
+            if let Some(decision) = standing.get(&key)
+                && decision.closes(instance_count)
+            {
+                resolved.push((
+                    key.0,
+                    ResolvedGroup {
+                        normalized_text: key.1,
+                        decision: decision.decision,
+                        sources,
+                    },
+                ));
+                continue;
+            }
             let (tag, normalized_text) = key;
             live.push(ObservationGroup {
                 tag,
@@ -318,16 +314,25 @@ fn tag_entry<'m>(
         })
 }
 
-/// Append human-authored decisions to the ledger. Each verb refuses
-/// empty `decision_text` (AI never invents promotion text). `demote`
-/// additionally enforces a state-machine guard.
+/// Append human-authored decisions to the ledger, each with the number of
+/// times its wording had been observed. Every verb refuses empty
+/// `decision_text` (AI never invents promotion text) and a wording no
+/// observation holds under its tag — a decision closes only the group its
+/// wording names, so one under a paraphrase would close nothing while its
+/// candidate kept surfacing — and checks both before the state the ledger
+/// holds: `demote` retracts only a standing approval, and `defer` holds only a
+/// wording no verdict settled.
 pub struct LifecycleDecisionRecorder<'a> {
+    observations: &'a ObservationLedger,
     decisions: &'a DecisionLedger,
 }
 
 impl<'a> LifecycleDecisionRecorder<'a> {
-    pub fn new(decisions: &'a DecisionLedger) -> Self {
-        Self { decisions }
+    pub fn new(observations: &'a ObservationLedger, decisions: &'a DecisionLedger) -> Self {
+        Self {
+            observations,
+            decisions,
+        }
     }
 
     /// Record an `Approved` decision — pattern promoted to a rule.
@@ -340,33 +345,18 @@ impl<'a> LifecycleDecisionRecorder<'a> {
         self.record(PromotionDecision::Rejected, tag, text, decision_text)
     }
 
-    /// Record a `Deferred` decision — pattern suspended pending more evidence.
-    /// Does not suppress future candidate surfacing.
+    /// Record a `Deferred` decision — pattern held until it is observed again.
+    /// Refuses a wording a verdict settled: a deferral holds only an undecided
+    /// one, and a verdict is changed by recording another.
     pub fn defer(&self, tag: &str, text: &str, decision_text: &str) -> Result<DecisionRecord> {
         self.record(PromotionDecision::Deferred, tag, text, decision_text)
     }
 
     /// Record a `Demoted` decision — previously approved pattern retracted.
-    /// Refuses unless the LATEST decision for `(tag, normalized_text)` is
-    /// `Approved`. A pattern already Demoted / Rejected / never Approved
-    /// cannot be demoted — the operator must re-Approve (rehabilitation)
-    /// first before another Demoted is accepted.
+    /// Refuses unless the decision standing over `(tag, normalized_text)` is
+    /// `Approved`, so a second demote needs a re-approval (rehabilitation)
+    /// between them.
     pub fn demote(&self, tag: &str, text: &str, decision_text: &str) -> Result<DecisionRecord> {
-        let normalized_text = normalize(text);
-        let prior = self.decisions.load_all()?;
-        let latest = prior
-            .iter()
-            .filter(|d| d.tag == tag && d.normalized_text == normalized_text)
-            .max_by_key(|d| d.timestamp);
-        match latest {
-            Some(d) if d.decision == PromotionDecision::Approved => {}
-            _ => {
-                return Err(Error::LifecycleDemoteWithoutApproval {
-                    tag: tag.to_string(),
-                    normalized_text,
-                });
-            }
-        }
         self.record(PromotionDecision::Demoted, tag, text, decision_text)
     }
 
@@ -380,21 +370,73 @@ impl<'a> LifecycleDecisionRecorder<'a> {
         if decision_text.trim().is_empty() {
             return Err(Error::LifecycleDecisionTextEmpty);
         }
+        // The tag is refused before either ledger is read, so an empty one is
+        // named as such rather than as whatever state it fails to find.
+        let file = self.decisions.file_for(tag)?;
+        let normalized_text = normalize(text);
+        // Grouped as `read` groups, so what is admitted here is what the
+        // survey closes.
+        let observations = self.observations.load_all()?;
+        let instance_count = observations
+            .iter()
+            .filter(|o| o.tag == tag && normalize(&o.text) == normalized_text)
+            .count() as u32;
+        if instance_count == 0 {
+            return Err(Error::LifecycleDecisionUnobserved {
+                tag: tag.to_string(),
+                normalized_text,
+                observations_read: observations.len(),
+            });
+        }
+        let key = (tag.to_string(), normalized_text);
+        let standing = decision::standing(self.decisions.load_all()?).remove(&key);
+        let (tag, normalized_text) = key;
+        match (decision, standing.as_ref().map(|d| d.decision)) {
+            (PromotionDecision::Demoted, standing)
+                if standing != Some(PromotionDecision::Approved) =>
+            {
+                return Err(Error::LifecycleDemoteWithoutApproval {
+                    tag,
+                    normalized_text,
+                });
+            }
+            (PromotionDecision::Deferred, Some(verdict)) if verdict.is_verdict() => {
+                return Err(Error::LifecycleDeferAfterVerdict {
+                    tag,
+                    normalized_text,
+                    verdict,
+                });
+            }
+            _ => {}
+        }
+        // Dated after the decision it follows, so it stands even where this
+        // machine's clock is behind the one that recorded that decision. One
+        // dated at the last representable instant leaves no later one to take.
+        let now = Timestamp::now();
+        let timestamp = match standing {
+            None => now,
+            Some(held) => held
+                .timestamp
+                .checked_add(SignedDuration::from_nanos(1))
+                .map_err(|_| Error::LifecycleObservationCorrupt {
+                    path: file,
+                    message: format!(
+                        "the decision standing over ({tag}, {normalized_text}) is dated {}, and \
+                         no later instant is left to date one after it",
+                        held.timestamp
+                    ),
+                })?
+                .max(now),
+        };
         let record = DecisionRecord {
-            tag: tag.to_string(),
-            normalized_text: normalize(text),
+            tag,
+            normalized_text,
             decision,
             decision_text: decision_text.to_string(),
-            timestamp: Timestamp::now(),
+            timestamp,
+            instance_count: Some(instance_count),
         };
         self.decisions.append(&record)?;
         Ok(record)
     }
-}
-
-fn normalize(text: &str) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
 }

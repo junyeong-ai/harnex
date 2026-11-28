@@ -43,6 +43,8 @@ const DRAIN_READS: &[&str] = &[
     "sources",
     "kinds_processed",
     "kinds_skipped",
+    "resolved",
+    "decision",
 ];
 
 fn template(relative: &str) -> String {
@@ -384,6 +386,18 @@ fn the_drain_prose_is_written_against_fields_the_envelopes_carry() {
             resolved: Vec::new(),
         })
         .expect("a tag serialises")
+        .as_object()
+        .expect("into an object")
+        .keys()
+        .cloned(),
+    );
+    carried.extend(
+        serde_json::to_value(harness_core::lifecycle::ResolvedGroup {
+            normalized_text: String::new(),
+            decision: harness_core::lifecycle::PromotionDecision::Deferred,
+            sources: Vec::new(),
+        })
+        .expect("a closed wording serialises")
         .as_object()
         .expect("into an object")
         .keys()

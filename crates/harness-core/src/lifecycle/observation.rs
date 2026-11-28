@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 use crate::path_guard;
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Observation {
     pub tag: String,
     pub text: String,
