@@ -172,26 +172,19 @@ repo is never penalised for the tool it does not install.
   fail-open until configured.
 - Two permission floors, both foundation-tier and neither language-dependent:
   `templates/common/permissions.deny.json` (the oracle's `baseline` profile)
-  and `templates/common/permissions.allow.json` (its `workspace` profile —
-  `Edit`, `Write`, `mkdir -p`, the mutating git verbs, and `harnex`, which the
-  generated `governance.md` sends its reader to on every loop pass). Copy both
-  verbatim; the language tier merges its toolchain grants beside them as a set
-  union, never a replacement.
+  and `templates/common/permissions.allow.json` (its `workspace` profile).
+  Copy both verbatim; the language tier merges its toolchain grants beside
+  them as a set union, never a replacement.
 - `permissions.deny` floor: do NOT hand-write or re-enumerate it — copy
   `templates/common/permissions.deny.json` verbatim. That file is a projection
   of the oracle's `baseline` profile, which owns the rules, held in sync by the
-  `policy_template_sync` test. By category it covers: sensitive-file
-  reads plus writes/edits, destructive git, `rm -rf` of roots, destructive
-  `find`, arbitrary code execution, `sudo`, `chmod -R 777`. Sensitive-file
-  patterns are precise file shapes (extensions, the `secrets/` dir, credential
-  JSON, home credential paths), never broad substrings that would hard-block
-  source files. A Read deny already blocks `cat`/`head`/`tail`/`sed` of the
-  same path. The cloud and infrastructure profiles (`gcp-strict`,
-  `aws-strict`, `infra-strict`) add their destroy verbs. Listing the individual
-  rules anywhere but the SSoT is how it drifts — don't.
+  `policy_template_sync` test. The cloud and infrastructure profiles
+  (`gcp-strict`, `aws-strict`, `infra-strict`) add their destroy verbs.
+  Listing the individual rules anywhere but the profile is how they drift —
+  don't.
 - `<lang>/permissions.allow.json` carries the language toolchain and nothing
-  else — the floor above is where `Edit`/`Write` and git live, so the two sets
-  are disjoint and a no-profile stack still gets one. Grant only commands that
+  else — what every stack shares is the floor above, so the two sets are
+  disjoint and a no-profile stack still gets one. Grant only commands that
   actually prompt. Read-only built-ins
   (`ls`, `grep`, `cat`, read-only `git`) never prompt, so an allow rule for them
   is a no-op — never emit one. Broad env-runners (`npx *`) are excluded; scope
