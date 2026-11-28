@@ -13,7 +13,7 @@
 //! executes its own correct copy of the command reports coverage it does not
 //! have, which is the failure this repository refuses everywhere else.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -30,21 +30,29 @@ const WRAPUP_VERBS: [&str; 2] = ["observations", "observe"];
 /// that repeats one or drops one fails on the set rather than on a count.
 const EMIT_FLAGS: [&str; 3] = ["tag", "text", "source"];
 
-/// The fields the curate skill reads by name, off the survey, the live layout
-/// and the retirement sweep. Both directions are checked against this list: a
-/// field the envelope drops while the prose still names it, and one the prose
-/// starts naming unwatched.
-const DRAIN_READS: &[&str] = &[
-    "observations_read",
-    "decisions_read",
-    "groups_considered",
-    "groups_resolved",
-    "instance_count",
-    "sources",
-    "kinds_processed",
-    "kinds_skipped",
-    "resolved",
-    "decision",
+/// The fields the curate skill reads by name, each under the shape it reads it
+/// off. A field is held to that shape, so one a shape drops is caught even
+/// where another still spells the name. Both directions are checked: a field a
+/// shape drops while the prose still names it, and one the prose starts naming
+/// unwatched.
+const DRAIN_READS: &[(&str, &[&str])] = &[
+    (
+        "the survey",
+        &[
+            "observations_read",
+            "decisions_read",
+            "groups_considered",
+            "groups_resolved",
+        ],
+    ),
+    ("a candidate", &["instance_count", "sources"]),
+    ("the live layout", &["tags"]),
+    ("a tag", &["sources", "resolved"]),
+    ("a closed wording", &["decision", "sources"]),
+    (
+        "the retirement sweep",
+        &["kinds_processed", "kinds_skipped"],
+    ),
 ];
 
 fn template(relative: &str) -> String {
@@ -343,94 +351,95 @@ fn the_spec_skill_may_run_every_command_its_wrapup_instructs() {
 
 #[test]
 fn the_drain_prose_is_written_against_fields_the_envelopes_carry() {
+    fn keys(value: serde_json::Value) -> BTreeSet<String> {
+        value
+            .as_object()
+            .expect("an object")
+            .keys()
+            .cloned()
+            .collect()
+    }
     let project = scaffolded();
-    let survey = data(project.path(), &["lifecycle", "candidates"]);
-    let mut carried: BTreeSet<String> = survey
-        .as_object()
-        .expect("the survey answers with an object")
-        .keys()
-        .cloned()
-        .collect();
-    // A candidate's own fields are part of what the drain reads, and an empty
-    // ledger carries no candidate to read them off.
-    carried.extend(
-        serde_json::to_value(harness_core::lifecycle::ObservationGroup {
-            tag: String::new(),
-            normalized_text: String::new(),
-            instance_count: 0,
-            span_days: 0,
-            first_seen: jiff::Timestamp::UNIX_EPOCH,
-            last_seen: jiff::Timestamp::UNIX_EPOCH,
-            sources: Vec::new(),
-        })
-        .expect("a candidate serialises")
-        .as_object()
-        .expect("into an object")
-        .keys()
-        .cloned(),
-    );
-    // The live layout the skill reads beside the survey, and a tag's own
-    // fields — an empty ledger lists no tag to read them off.
-    carried.extend(
-        data(project.path(), &["lifecycle", "observations"])
-            .as_object()
-            .expect("the live layout answers with an object")
-            .keys()
-            .cloned(),
-    );
-    carried.extend(
-        serde_json::to_value(harness_core::lifecycle::TagObservations {
-            tag: String::new(),
-            sources: Vec::new(),
-            groups: Vec::new(),
-            resolved: Vec::new(),
-        })
-        .expect("a tag serialises")
-        .as_object()
-        .expect("into an object")
-        .keys()
-        .cloned(),
-    );
-    carried.extend(
-        serde_json::to_value(harness_core::lifecycle::ResolvedGroup {
-            normalized_text: String::new(),
-            decision: harness_core::lifecycle::PromotionDecision::Deferred,
-            sources: Vec::new(),
-        })
-        .expect("a closed wording serialises")
-        .as_object()
-        .expect("into an object")
-        .keys()
-        .cloned(),
-    );
-    // The retirement sweep, whose coverage the skill reads to decide what it
-    // judges by hand.
-    carried.extend(
-        data(project.path(), &["lifecycle", "retire"])
-            .as_object()
-            .expect("the sweep answers with an object")
-            .keys()
-            .cloned(),
-    );
-
-    let watched: BTreeSet<String> = DRAIN_READS.iter().map(|f| (*f).to_string()).collect();
-    for field in &watched {
-        assert!(
-            carried.contains(field),
-            "this guard watches `{field}` and the survey carries {carried:?} — \
-             the envelope dropped a field the drain is written against"
-        );
+    // The envelopes as the binary emits them, and the records inside them as
+    // they serialise — an empty ledger carries no candidate, tag or closed
+    // wording to read their fields off.
+    let shapes: BTreeMap<&str, BTreeSet<String>> = BTreeMap::from([
+        (
+            "the survey",
+            keys(data(project.path(), &["lifecycle", "candidates"])),
+        ),
+        (
+            "a candidate",
+            keys(
+                serde_json::to_value(harness_core::lifecycle::ObservationGroup {
+                    tag: String::new(),
+                    normalized_text: String::new(),
+                    instance_count: 0,
+                    span_days: 0,
+                    first_seen: jiff::Timestamp::UNIX_EPOCH,
+                    last_seen: jiff::Timestamp::UNIX_EPOCH,
+                    sources: Vec::new(),
+                })
+                .unwrap(),
+            ),
+        ),
+        (
+            "the live layout",
+            keys(data(project.path(), &["lifecycle", "observations"])),
+        ),
+        (
+            "a tag",
+            keys(
+                serde_json::to_value(harness_core::lifecycle::TagObservations {
+                    tag: String::new(),
+                    sources: Vec::new(),
+                    groups: Vec::new(),
+                    resolved: Vec::new(),
+                })
+                .unwrap(),
+            ),
+        ),
+        (
+            "a closed wording",
+            keys(
+                serde_json::to_value(harness_core::lifecycle::ResolvedGroup {
+                    normalized_text: String::new(),
+                    decision: harness_core::lifecycle::PromotionDecision::Deferred,
+                    sources: Vec::new(),
+                })
+                .unwrap(),
+            ),
+        ),
+        (
+            "the retirement sweep",
+            keys(data(project.path(), &["lifecycle", "retire"])),
+        ),
+    ]);
+    for (shape, fields) in DRAIN_READS {
+        let carried = &shapes[shape];
+        for field in *fields {
+            assert!(
+                carried.contains(*field),
+                "the curate skill reads `{field}` off {shape}, which carries \
+                 {carried:?} — the envelope dropped a field the drain is written against"
+            );
+        }
     }
 
     // Compared whole, never intersected with what the envelope carries: an
     // intersection cannot see a citation of a field that does NOT exist, and
     // a document still naming the retired `total` is the regression this
     // series exists to prevent.
+    let watched: BTreeSet<String> = DRAIN_READS
+        .iter()
+        .flat_map(|(_, fields)| fields.iter().map(|f| (*f).to_string()))
+        .collect();
     let cited = cited_identifiers(CURATE, &template(CURATE));
     assert_eq!(
         cited, watched,
         "the curate skill names {cited:?} on their own and this guard watches \
-         {watched:?}. Register a new citation in DRAIN_READS, restore the field \
-         the prose still names, or stop naming one the envelope never carried"
+         {watched:?}. Register a new citation in DRAIN_READS under the shape it \
+         is read off, restore the field the prose still names, or stop naming \
+         one the envelope never carried"
     );
 }
