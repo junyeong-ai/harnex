@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use harness_core::policy::PermissionProfile;
+use harness_core::policy::{PermissionProfile, ProfileRules};
 
 fn template(rel: &str) -> BTreeSet<String> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -25,46 +25,53 @@ fn template(rel: &str) -> BTreeSet<String> {
     rules.into_iter().collect()
 }
 
-fn profile_set(name: &str, field: fn(&PermissionProfile) -> &[&'static str]) -> BTreeSet<String> {
-    let p = PermissionProfile::from_str(name).expect("profile must exist");
-    field(&p).iter().map(|s| s.to_string()).collect()
+fn rule_set(rules: &[&'static str]) -> BTreeSet<String> {
+    rules.iter().map(|s| s.to_string()).collect()
 }
 
-/// `(profile name, template path)` for every `<lang>-dev` profile, derived
-/// from the registry. A language added to `PermissionProfile::ALL` joins
-/// every check below without an edit here — the pairing is what a
-/// hand-listed set silently omits.
-fn dev_profile_templates() -> Vec<(&'static str, String)> {
+/// `(profile, template path)` for every `<lang>-dev` profile, derived from
+/// the registry. A language added to `PermissionProfile::ALL` joins every
+/// check below without an edit here — the pairing is what a hand-listed set
+/// silently omits.
+fn dev_profile_templates() -> Vec<(PermissionProfile, String)> {
     PermissionProfile::ALL
         .iter()
-        .filter_map(|name| {
-            name.strip_suffix("-dev")
-                .map(|lang| (*name, format!("{lang}/permissions.allow.json")))
+        .filter_map(|profile| {
+            profile
+                .as_str()
+                .strip_suffix("-dev")
+                .map(|lang| (*profile, format!("{lang}/permissions.allow.json")))
         })
         .collect()
 }
 
-/// The two language-agnostic templates and the profiles they project. Both
-/// land on the foundation tier, so a stack with no language profile still
-/// receives a deny floor and an allow floor.
-const FOUNDATION_TEMPLATES: &[(&str, &str)] = &[
-    ("common/permissions.deny.json", "baseline"),
-    ("common/permissions.allow.json", "workspace"),
+/// Which of a profile's lists a template projects.
+type RuleList = fn(&ProfileRules) -> &[&'static str];
+
+/// The two language-agnostic templates, the profile each projects, and which
+/// of its lists. Both land on the foundation tier, so a stack with no
+/// language profile still receives a deny floor and an allow floor.
+const FOUNDATION_TEMPLATES: &[(&str, PermissionProfile, RuleList)] = &[
+    (
+        "common/permissions.deny.json",
+        PermissionProfile::Baseline,
+        |r| &r.deny,
+    ),
+    (
+        "common/permissions.allow.json",
+        PermissionProfile::Workspace,
+        |r| &r.allow,
+    ),
 ];
 
 #[test]
 fn foundation_templates_match_their_profiles() {
-    for (rel, profile) in FOUNDATION_TEMPLATES {
-        let p = PermissionProfile::from_str(profile).expect("profile must exist");
-        let rules = if rel.contains("deny") {
-            &p.deny
-        } else {
-            &p.allow
-        };
+    for (rel, profile, list) in FOUNDATION_TEMPLATES {
         assert_eq!(
             template(rel),
-            rules.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>(),
-            "{rel} drifted from the `{profile}` profile"
+            rule_set(list(&profile.rules())),
+            "{rel} drifted from the `{}` profile",
+            profile.as_str()
         );
     }
 }
@@ -90,8 +97,9 @@ fn lang_allow_templates_match_dev_profiles() {
     for (profile, rel) in dev_profile_templates() {
         assert_eq!(
             template(&rel),
-            profile_set(profile, |p| &p.allow),
-            "{rel} drifted from the `{profile}` profile allow set"
+            rule_set(&profile.rules().allow),
+            "{rel} drifted from the `{}` profile allow set",
+            profile.as_str()
         );
     }
 }
@@ -100,24 +108,23 @@ fn lang_allow_templates_match_dev_profiles() {
 fn no_profile_or_template_carries_duplicate_rules() {
     // Set comparison alone would hide a rule listed twice on one side. Assert
     // exact-mirror integrity: neither profiles nor templates carry duplicates.
-    fn assert_unique(label: &str, rules: &[String]) {
-        let unique: BTreeSet<&String> = rules.iter().collect();
+    fn assert_unique<T: Ord>(label: &str, rules: &[T]) {
+        let unique: BTreeSet<&T> = rules.iter().collect();
         assert_eq!(
             unique.len(),
             rules.len(),
             "{label} contains duplicate rules"
         );
     }
-    for name in PermissionProfile::ALL {
-        let p = PermissionProfile::from_str(name).unwrap();
-        let deny: Vec<String> = p.deny.iter().map(|s| s.to_string()).collect();
-        let allow: Vec<String> = p.allow.iter().map(|s| s.to_string()).collect();
-        assert_unique(&format!("profile '{name}' deny"), &deny);
-        assert_unique(&format!("profile '{name}' allow"), &allow);
+    for profile in PermissionProfile::ALL {
+        let (rules, name) = (profile.rules(), profile.as_str());
+        assert_unique(&format!("profile '{name}' deny"), &rules.deny);
+        assert_unique(&format!("profile '{name}' allow"), &rules.allow);
+        assert_unique(&format!("profile '{name}' ask"), &rules.ask);
     }
     let mut templates: Vec<String> = FOUNDATION_TEMPLATES
         .iter()
-        .map(|(rel, _)| (*rel).to_string())
+        .map(|(rel, ..)| (*rel).to_string())
         .collect();
     templates.extend(dev_profile_templates().into_iter().map(|(_, rel)| rel));
     for rel in templates {
@@ -138,12 +145,13 @@ fn all_profile_bash_rules_use_canonical_space_wildcard() {
     // set comparison cannot see. Forbidding `:*)` at the source removes the
     // class without the false positives a normalized-base dedup would hit
     // (e.g. `rm -rf /` vs `rm -rf /*`).
-    for name in PermissionProfile::ALL {
-        let p = PermissionProfile::from_str(name).unwrap();
-        for rule in p.deny.iter().chain(&p.allow).chain(&p.ask) {
+    for profile in PermissionProfile::ALL {
+        let rules = profile.rules();
+        for rule in rules.deny.iter().chain(&rules.allow).chain(&rules.ask) {
             assert!(
                 !rule.contains(":*)"),
-                "profile '{name}' rule '{rule}' uses colon-style wildcard; use ` *`"
+                "profile '{}' rule '{rule}' uses colon-style wildcard; use ` *`",
+                profile.as_str()
             );
         }
     }
@@ -153,13 +161,14 @@ fn all_profile_bash_rules_use_canonical_space_wildcard() {
 fn every_dev_profile_has_a_committed_allow_template() {
     // Guards the reverse gap: a new `*-dev` profile must ship a template so
     // the plugin can scaffold it without the binary.
-    for (name, rel) in dev_profile_templates() {
+    for (profile, rel) in dev_profile_templates() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../plugins/harnex/templates")
             .join(&rel);
         assert!(
             path.exists(),
-            "dev profile '{name}' has no plugin template at {rel}"
+            "dev profile '{}' has no plugin template at {rel}",
+            profile.as_str()
         );
     }
 }

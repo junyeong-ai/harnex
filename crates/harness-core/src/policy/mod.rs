@@ -26,7 +26,7 @@ pub use permissions::{
     PermissionAuditor, PermissionFinding, PermissionFindingKind, PermissionGenerator,
     PermissionsBlock,
 };
-pub use profiles::PermissionProfile;
+pub use profiles::{PermissionProfile, ProfileRules};
 pub use rule::{
     InertReason, InertRule, MisleadingReason, MisleadingRule, PermissionRule, RuleDirection,
     RuleEffect,
