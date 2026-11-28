@@ -48,10 +48,11 @@ Recurrence is counted per `(tag, text)`, the text after case and whitespace
 and the tag exactly as spelled. A constraint the ledger already knows,
 rephrased or filed under a differently-spelled tag, starts a second count, and
 neither entry then proves the recurrence both were recording.
-`harnex lifecycle observations --tag <topic>` lists the standing wordings;
-reuse one before appending. An empty tag is
-refused: a record is surfaced under its tag, and one with no tag is one no
-pass would ever reach.
+`harnex lifecycle observations --tag <topic>` lists every wording the tag
+holds, open and closed; reuse one before appending — a sighting under a
+deferred wording is the recurrence it waits for. An empty tag is refused: a
+record is surfaced under its tag, and one with no tag is one no pass would
+ever reach.
 
 Do not record observations in always-loaded memory — that pays context cost
 every session for a candidate that has not earned a rule yet.
@@ -113,10 +114,11 @@ The commands are deterministic and never invent text:
   is reported only for a kind that declares the record naming its artifacts;
   every other kind reads `unmeasured`, which is not a candidate.
 
-Record each decision in a commit body, or with the oracle:
+Record a decision on an observed wording with the oracle:
 `harnex lifecycle {promote|reject|defer|demote} --tag <t> --text <text>
---decision-text "<rationale>"`. The decision text is the operator's, never
-the model's.
+--decision-text "<rationale>"`, the text as `harnex lifecycle observations`
+prints it. Any other decision goes in a commit body. The decision text is the
+operator's, never the model's.
 
 ## Rejection reasons
 

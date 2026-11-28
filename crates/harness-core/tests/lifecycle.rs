@@ -5,10 +5,11 @@ use harness_core::config::{
     ConsumerDetectorDecl, KindDecl, LifecycleConfig, RetirementConfig, RetirementExemptDecl,
 };
 use harness_core::error::Error;
+use harness_core::error::ErrorCode;
 use harness_core::lifecycle::{
-    ConsumerAsk, ConsumerDetector, DecisionLedger, LastChange, LedgerReader,
-    LifecycleDecisionRecorder, ObservationLedger, PromotionDecision, RetirementClassifier,
-    RetirementSignal, RetirementSweeper, SilenceState, last_changes,
+    ConsumerAsk, ConsumerDetector, DecisionLedger, DecisionRecord, LastChange, LedgerReader,
+    LifecycleDecisionRecorder, Observation, ObservationLedger, PromotionDecision,
+    RetirementClassifier, RetirementSignal, RetirementSweeper, SilenceState, last_changes,
 };
 use harness_core::telemetry::{Event, JsonlStorage, TelemetryAppender, TelemetryQuery};
 use jiff::{SignedDuration, Timestamp};
@@ -83,7 +84,7 @@ fn mk_promoter<'a>(
 ) -> TestPromoter<'a> {
     TestPromoter {
         reader: LedgerReader::new(cfg, observations, decisions),
-        recorder: LifecycleDecisionRecorder::new(decisions),
+        recorder: LifecycleDecisionRecorder::new(observations, decisions),
     }
 }
 
@@ -315,7 +316,7 @@ fn a_record_the_ledger_accepted_is_a_record_it_reads_back() {
     let tmp = TempDir::new().unwrap();
     let ledger = ObservationLedger::new(tmp.path().join("observations"));
     let decisions = DecisionLedger::new(tmp.path().join("decisions"));
-    let recorder = LifecycleDecisionRecorder::new(&decisions);
+    let recorder = LifecycleDecisionRecorder::new(&ledger, &decisions);
 
     for tag in ["", "   "] {
         assert!(
@@ -330,7 +331,7 @@ fn a_record_the_ledger_accepted_is_a_record_it_reads_back() {
                 recorder.reject(tag, "a real constraint", "no"),
                 Err(Error::LifecycleTagEmpty)
             ),
-            "a decision under tag {tag:?} must be refused, or the suppression set loses it"
+            "a decision under tag {tag:?} must be refused, or the reading of what stands loses it"
         );
     }
 
@@ -526,12 +527,23 @@ fn live_excludes_what_a_decision_closed_and_counts_it_under_its_tag() {
         .defer("naming", "use snake case", "revisit after spec-z")
         .unwrap();
     let deferred = promoter.reader.live().unwrap();
+    let naming = deferred
+        .tags
+        .iter()
+        .find(|t| t.tag == "naming")
+        .expect("naming is listed");
+    assert_eq!(naming.groups.len(), 1, "a deferral closes its wording");
+    assert_eq!(naming.resolved[0].decision, PromotionDecision::Deferred);
     assert_eq!(
-        deferred.tags[0].groups.len(),
-        2,
-        "a deferral keeps a wording open"
+        naming.resolved[0].sources,
+        ["spec-a", "spec-b", "spec-c"],
+        "a deferred wording still says where it was observed from"
     );
-    assert!(deferred.tags[0].resolved.is_empty());
+    assert_eq!(
+        serde_json::to_value(&naming.resolved[0]).unwrap()["sources"],
+        serde_json::json!(["spec-a", "spec-b", "spec-c"]),
+        "and the envelope carries it"
+    );
 
     promoter
         .recorder
@@ -570,16 +582,20 @@ fn live_excludes_what_a_decision_closed_and_counts_it_under_its_tag() {
     assert_eq!(errors.resolved.len(), 1);
     assert_eq!(errors.resolved[0].decision, PromotionDecision::Approved);
 
-    // A wording closed twice shows the latest closing decision, and a later
-    // deferral does not reopen or relabel it.
+    // A demotion relabels the approval it retracts, and a deferral cannot
+    // unsettle a rejection: the recorder refuses one.
     promoter
         .recorder
         .demote("errors", "wrap at the boundary", "the rule misfired")
         .unwrap();
-    promoter
-        .recorder
-        .defer("naming", "use snake case", "revisit after spec-z")
-        .unwrap();
+    assert_eq!(
+        promoter
+            .recorder
+            .defer("naming", "use snake case", "revisit after spec-z")
+            .unwrap_err()
+            .code(),
+        ErrorCode::LifecycleDeferAfterVerdict
+    );
     let live = promoter.reader.live().unwrap();
     assert_eq!(
         live.tags[1].resolved[0].decision,
@@ -1379,21 +1395,110 @@ fn promote_rejects_empty_decision_text() {
     );
 }
 
+/// One verb of the recorder, by the decision it records. Exhaustive, so a new
+/// decision is one more arm here and every test iterating the verbs runs it.
+fn record(
+    recorder: &LifecycleDecisionRecorder<'_>,
+    decision: PromotionDecision,
+    tag: &str,
+    text: &str,
+    decision_text: &str,
+) -> harness_core::error::Result<DecisionRecord> {
+    match decision {
+        PromotionDecision::Approved => recorder.promote(tag, text, decision_text),
+        PromotionDecision::Rejected => recorder.reject(tag, text, decision_text),
+        PromotionDecision::Deferred => recorder.defer(tag, text, decision_text),
+        PromotionDecision::Demoted => recorder.demote(tag, text, decision_text),
+    }
+}
+
 #[test]
-fn reject_and_defer_share_text_validation() {
+fn every_verb_names_bad_input_before_any_state_guard() {
+    // An empty rationale or tag is named as such, never as the state guard a
+    // verb would have failed on next — `demote` here holds no approval.
     let tmp = TempDir::new().unwrap();
     let cfg = default_lifecycle(tmp.path().to_path_buf());
     let ledger = ObservationLedger::new(tmp.path().to_path_buf());
     let decisions = decisions_for(&tmp);
     let promoter = mk_promoter(&cfg, &ledger, &decisions);
-    assert_eq!(
-        promoter.recorder.reject("t", "x", "").unwrap_err().code(),
-        harness_core::error::ErrorCode::LifecycleDecisionTextEmpty
-    );
-    assert_eq!(
-        promoter.recorder.defer("t", "x", "").unwrap_err().code(),
-        harness_core::error::ErrorCode::LifecycleDecisionTextEmpty
-    );
+    for decision in PromotionDecision::ALL.iter().copied() {
+        assert_eq!(
+            record(&promoter.recorder, decision, "t", "x", " ")
+                .unwrap_err()
+                .code(),
+            ErrorCode::LifecycleDecisionTextEmpty,
+            "{}",
+            decision.as_str()
+        );
+        assert_eq!(
+            record(&promoter.recorder, decision, " ", "x", "why")
+                .unwrap_err()
+                .code(),
+            ErrorCode::LifecycleTagEmpty,
+            "{}",
+            decision.as_str()
+        );
+    }
+    assert!(decisions.load_all().unwrap().is_empty());
+}
+
+#[test]
+fn a_decision_on_a_wording_nothing_observed_is_refused() {
+    // A decision closes the group its wording names, so a paraphrase, or the
+    // wording under another tag, would be recorded and close nothing. Every
+    // verb refuses it, `demote` before the approval it would look for.
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    for decision in PromotionDecision::ALL.iter().copied() {
+        for (tag, text) in [
+            ("naming", "use snake-case identifiers"),
+            ("style", "use snake case"),
+        ] {
+            assert_eq!(
+                record(&promoter.recorder, decision, tag, text, "no")
+                    .unwrap_err()
+                    .code(),
+                ErrorCode::LifecycleDecisionUnobserved,
+                "{} ({tag}, {text}) names no observed group",
+                decision.as_str()
+            );
+        }
+    }
+    assert!(decisions.load_all().unwrap().is_empty());
+    assert!(matches!(
+        promoter.recorder.reject("style", "use snake case", "no"),
+        Err(Error::LifecycleDecisionUnobserved {
+            observations_read: 3,
+            ..
+        })
+    ));
+
+    promoter
+        .recorder
+        .reject(
+            "naming",
+            "Use  Snake Case",
+            "the linter already enforces it",
+        )
+        .unwrap();
+    assert!(promoter.reader.survey().unwrap().candidates.is_empty());
+
+    // An observation ledger that holds nothing says so in the refusal, so a
+    // ledger that was not found is not read as a wording that was not kept.
+    let empty = TempDir::new().unwrap();
+    let none = ObservationLedger::new(empty.path().join("observations"));
+    let recorder = LifecycleDecisionRecorder::new(&none, &decisions);
+    assert!(matches!(
+        recorder.reject("naming", "use snake case", "no"),
+        Err(Error::LifecycleDecisionUnobserved {
+            observations_read: 0,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -1432,7 +1537,7 @@ fn reject_also_excludes() {
 }
 
 #[test]
-fn defer_keeps_surfacing() {
+fn a_deferral_holds_a_candidate_until_it_is_observed_again() {
     let tmp = TempDir::new().unwrap();
     let cfg = default_lifecycle(tmp.path().to_path_buf());
     let ledger = ObservationLedger::new(tmp.path().to_path_buf());
@@ -1443,7 +1548,416 @@ fn defer_keeps_surfacing() {
         .recorder
         .defer("naming", "use snake case", "revisit after spec-z")
         .unwrap();
-    assert_eq!(promoter.reader.survey().unwrap().candidates.len(), 1);
+    let held = promoter.reader.survey().unwrap();
+    assert!(held.candidates.is_empty());
+    assert_eq!(held.groups_resolved, 1);
+
+    // A sighting a merge brings in carries the clock of the branch that
+    // recorded it, which may predate the deferral; the deferral counts what it
+    // saw, so this one still reopens the wording.
+    let merged = Observation {
+        tag: "naming".into(),
+        text: "use snake case".into(),
+        source: "spec-d".into(),
+        timestamp: "2000-01-01T00:00:00Z".parse().unwrap(),
+    };
+    harness_core::path_guard::append_line(
+        &tmp.path().join("naming.jsonl"),
+        serde_json::to_string(&merged).unwrap().as_bytes(),
+    )
+    .unwrap();
+    let reopened = promoter.reader.survey().unwrap();
+    assert_eq!(reopened.groups_resolved, 0);
+    assert_eq!(
+        reopened.candidates[0].instance_count, 4,
+        "the sightings from before the deferral still count"
+    );
+}
+
+/// A record as an earlier version, or another branch, appended it.
+fn appended(
+    tag: &str,
+    text: &str,
+    decision: PromotionDecision,
+    seen: Option<u32>,
+) -> DecisionRecord {
+    DecisionRecord {
+        tag: tag.into(),
+        normalized_text: text.into(),
+        decision,
+        decision_text: "recorded elsewhere".into(),
+        timestamp: Timestamp::now(),
+        instance_count: seen,
+    }
+}
+
+#[test]
+fn a_reopened_wording_can_be_deferred_again() {
+    // The latest deferral stands, so deferring a wording that reopened holds
+    // it at the count it reopened with.
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    promoter
+        .recorder
+        .defer("naming", "use snake case", "one session so far")
+        .unwrap();
+    ledger.append("naming", "use snake case", "spec-d").unwrap();
+    let again = promoter
+        .recorder
+        .defer("naming", "use snake case", "still one claim")
+        .unwrap();
+    assert_eq!(again.instance_count, Some(4));
+    assert_eq!(promoter.reader.survey().unwrap().groups_resolved, 1);
+    ledger.append("naming", "use snake case", "spec-e").unwrap();
+    assert_eq!(
+        promoter.reader.survey().unwrap().candidates[0].instance_count,
+        5
+    );
+}
+
+#[test]
+fn a_deferral_written_without_a_count_holds_nothing() {
+    // Versions before the count was kept read a deferral as informational, so
+    // a ledger they wrote reads the same way here — alone, or merged in after
+    // a deferral that does count.
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let legacy = appended(
+        "naming",
+        "use snake case",
+        PromotionDecision::Deferred,
+        None,
+    );
+    decisions.append(&legacy).unwrap();
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    let survey = promoter.reader.survey().unwrap();
+    assert_eq!(survey.groups_resolved, 0);
+    assert_eq!(survey.candidates.len(), 1);
+
+    promoter
+        .recorder
+        .defer("naming", "use snake case", "wait for a second context")
+        .unwrap();
+    let mut merged = legacy;
+    merged.timestamp = "2099-01-01T00:00:00Z".parse().unwrap();
+    decisions.append(&merged).unwrap();
+    assert_eq!(promoter.reader.survey().unwrap().groups_resolved, 1);
+}
+
+#[test]
+fn a_deferral_never_unsettles_a_verdict() {
+    // A ledger an earlier version wrote can hold a deferral after a verdict;
+    // the verdict still stands, a later sighting joins its closed group, and
+    // the recorder refuses to write such a deferral after any verdict.
+    for verdict in PromotionDecision::ALL
+        .iter()
+        .copied()
+        .filter(|d| d.is_verdict())
+    {
+        let tmp = TempDir::new().unwrap();
+        let cfg = default_lifecycle(tmp.path().to_path_buf());
+        let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+        let decisions = decisions_for(&tmp);
+        seed_three_observations(&ledger);
+        let promoter = mk_promoter(&cfg, &ledger, &decisions);
+        if verdict == PromotionDecision::Demoted {
+            promoter
+                .recorder
+                .promote("naming", "use snake case", "landed")
+                .unwrap();
+        }
+        record(
+            &promoter.recorder,
+            verdict,
+            "naming",
+            "use snake case",
+            "settled",
+        )
+        .unwrap();
+        assert_eq!(
+            promoter
+                .recorder
+                .defer("naming", "use snake case", "not yet")
+                .unwrap_err()
+                .code(),
+            ErrorCode::LifecycleDeferAfterVerdict,
+            "{}",
+            verdict.as_str()
+        );
+        let mut later = appended(
+            "naming",
+            "use snake case",
+            PromotionDecision::Deferred,
+            Some(3),
+        );
+        later.timestamp = "2099-01-01T00:00:00Z".parse().unwrap();
+        decisions.append(&later).unwrap();
+        ledger.append("naming", "use snake case", "spec-d").unwrap();
+        let live = promoter.reader.live().unwrap();
+        assert!(live.tags[0].groups.is_empty(), "{}", verdict.as_str());
+        assert_eq!(live.tags[0].resolved[0].decision, verdict);
+    }
+}
+
+#[test]
+fn a_decision_recorded_behind_a_fast_clock_still_stands() {
+    // An approval a machine with a fast clock recorded is dated after now; the
+    // recorder dates the demotion that follows it later still, so it stands.
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let mut ahead = appended(
+        "naming",
+        "use snake case",
+        PromotionDecision::Approved,
+        Some(3),
+    );
+    ahead.timestamp = "2099-01-01T00:00:00Z".parse().unwrap();
+    decisions.append(&ahead).unwrap();
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    let demoted = promoter
+        .recorder
+        .demote("naming", "use snake case", "the rule misfired")
+        .unwrap();
+    assert!(demoted.timestamp > ahead.timestamp);
+    assert_eq!(
+        promoter
+            .recorder
+            .demote("naming", "use snake case", "again")
+            .unwrap_err()
+            .code(),
+        ErrorCode::LifecycleDemoteWithoutApproval
+    );
+    let live = promoter.reader.live().unwrap();
+    assert_eq!(
+        live.tags[0].resolved[0].decision,
+        PromotionDecision::Demoted
+    );
+}
+
+#[test]
+fn decisions_stand_by_timestamp_whatever_order_a_merge_left_them_in() {
+    // A union merge puts one side's lines after the other's, whichever way it
+    // ran; an approval recorded on a branch before this demotion stays the
+    // earlier decision when its line lands last.
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    promoter
+        .recorder
+        .promote("naming", "use snake case", "landed")
+        .unwrap();
+    promoter
+        .recorder
+        .demote("naming", "use snake case", "the rule misfired")
+        .unwrap();
+    let mut branch = appended(
+        "naming",
+        "use snake case",
+        PromotionDecision::Approved,
+        Some(3),
+    );
+    branch.timestamp = "2000-01-01T00:00:00Z".parse().unwrap();
+    decisions.append(&branch).unwrap();
+    let live = promoter.reader.live().unwrap();
+    assert_eq!(
+        live.tags[0].resolved[0].decision,
+        PromotionDecision::Demoted
+    );
+    assert_eq!(
+        promoter
+            .recorder
+            .demote("naming", "use snake case", "again")
+            .unwrap_err()
+            .code(),
+        ErrorCode::LifecycleDemoteWithoutApproval
+    );
+}
+
+#[test]
+fn a_tie_two_branches_recorded_is_decided_the_same_whichever_was_merged_last() {
+    // Two branches behind a decision dated ahead of both clocks each date
+    // theirs one nanosecond after it; the one made over more sightings
+    // stands, in either line order.
+    for reversed in [false, true] {
+        let tmp = TempDir::new().unwrap();
+        let cfg = default_lifecycle(tmp.path().to_path_buf());
+        let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+        let decisions = decisions_for(&tmp);
+        seed_three_observations(&ledger);
+        ledger.append("naming", "use snake case", "spec-d").unwrap();
+        let at: Timestamp = "2099-01-01T00:00:00.000000001Z".parse().unwrap();
+        let mut lines = [Some(3), Some(4)].map(|seen| {
+            let mut record = appended(
+                "naming",
+                "use snake case",
+                PromotionDecision::Deferred,
+                seen,
+            );
+            record.timestamp = at;
+            record
+        });
+        if reversed {
+            lines.reverse();
+        }
+        for record in &lines {
+            decisions.append(record).unwrap();
+        }
+        let promoter = mk_promoter(&cfg, &ledger, &decisions);
+        assert_eq!(
+            promoter.reader.survey().unwrap().groups_resolved,
+            1,
+            "reversed: {reversed}"
+        );
+    }
+}
+
+#[test]
+fn a_verdict_stands_over_a_later_dated_deferral_read_before_it() {
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let mut ahead = appended(
+        "naming",
+        "use snake case",
+        PromotionDecision::Deferred,
+        Some(3),
+    );
+    ahead.timestamp = "2099-01-01T00:00:00Z".parse().unwrap();
+    decisions.append(&ahead).unwrap();
+    decisions
+        .append(&appended(
+            "naming",
+            "use snake case",
+            PromotionDecision::Rejected,
+            Some(3),
+        ))
+        .unwrap();
+    ledger.append("naming", "use snake case", "spec-d").unwrap();
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    let live = promoter.reader.live().unwrap();
+    assert!(live.tags[0].groups.is_empty());
+    assert_eq!(
+        live.tags[0].resolved[0].decision,
+        PromotionDecision::Rejected
+    );
+}
+
+#[test]
+fn a_decision_after_an_older_one_is_dated_now() {
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let mut old = appended(
+        "naming",
+        "use snake case",
+        PromotionDecision::Approved,
+        Some(3),
+    );
+    old.timestamp = "2000-01-01T00:00:00Z".parse().unwrap();
+    decisions.append(&old).unwrap();
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    let start = Timestamp::now();
+    let demoted = promoter
+        .recorder
+        .demote("naming", "use snake case", "the rule misfired")
+        .unwrap();
+    assert!(demoted.timestamp >= start);
+}
+
+#[test]
+fn no_decision_is_recorded_after_one_dated_at_the_last_instant() {
+    // No instant follows it, so a decision recorded now would not stand; the
+    // recorder refuses rather than report one that changes nothing.
+    let tmp = TempDir::new().unwrap();
+    let cfg = default_lifecycle(tmp.path().to_path_buf());
+    let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+    let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
+    let mut last = appended(
+        "naming",
+        "use snake case",
+        PromotionDecision::Approved,
+        Some(3),
+    );
+    last.timestamp = Timestamp::MAX;
+    decisions.append(&last).unwrap();
+    let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    assert_eq!(
+        promoter
+            .recorder
+            .demote("naming", "use snake case", "the rule misfired")
+            .unwrap_err()
+            .code(),
+        ErrorCode::LifecycleObservationCorrupt
+    );
+    assert_eq!(decisions.load_all().unwrap().len(), 1);
+}
+
+#[test]
+fn a_ledger_record_outside_its_schema_is_refused_at_load() {
+    // A misspelled field would read as absent and a key written unnormalized
+    // would name no group; both change what stands without a word, so the
+    // load fails instead.
+    for (file, line) in [
+        (
+            "decisions/naming.jsonl",
+            r#"{"tag":"naming","normalized_text":"use snake case","decision":"deferred","decision_text":"x","timestamp":"2026-01-01T00:00:00Z","instance_cout":1}"#,
+        ),
+        (
+            "decisions/naming.jsonl",
+            r#"{"tag":"naming","normalized_text":" Use  Snake CASE ","decision":"rejected","decision_text":"x","timestamp":"2026-01-01T00:00:00Z"}"#,
+        ),
+        (
+            "naming.jsonl",
+            r#"{"tag":"naming","text":"use snake case","source":"spec-a","timestamp":"2026-01-01T00:00:00Z","sourc":"x"}"#,
+        ),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let cfg = default_lifecycle(tmp.path().to_path_buf());
+        let ledger = ObservationLedger::new(tmp.path().to_path_buf());
+        let decisions = decisions_for(&tmp);
+        harness_core::path_guard::append_line(&tmp.path().join(file), line.as_bytes()).unwrap();
+        let promoter = mk_promoter(&cfg, &ledger, &decisions);
+        assert_eq!(
+            promoter.reader.survey().unwrap_err().code(),
+            ErrorCode::LifecycleObservationCorrupt,
+            "{line}"
+        );
+    }
+
+    // What the load refuses, the append refuses first.
+    let tmp = TempDir::new().unwrap();
+    let decisions = decisions_for(&tmp);
+    assert_eq!(
+        decisions
+            .append(&appended(
+                "naming",
+                " Use  Snake CASE ",
+                PromotionDecision::Rejected,
+                Some(1),
+            ))
+            .unwrap_err()
+            .code(),
+        ErrorCode::LifecycleObservationCorrupt
+    );
+    assert!(decisions.load_all().unwrap().is_empty());
 }
 
 #[test]
@@ -1452,6 +1966,7 @@ fn demote_refused_without_prior_approval() {
     let cfg = default_lifecycle(tmp.path().to_path_buf());
     let ledger = ObservationLedger::new(tmp.path().to_path_buf());
     let decisions = decisions_for(&tmp);
+    seed_three_observations(&ledger);
     let promoter = mk_promoter(&cfg, &ledger, &decisions);
     let err = promoter
         .recorder
@@ -1467,9 +1982,8 @@ fn demote_refused_without_prior_approval() {
 fn promote_after_demote_is_allowed_and_resuppresses() {
     // State machine: Approved → Demoted → Approved is legitimate
     // "rehabilitation" — operator may re-promote after demotion. Each
-    // decision is an append-only record; surfacing is suppressed as long
-    // as ANY suppressing decision exists in the ledger. Re-promoting
-    // simply appends a new Approved record on top of the prior Demoted.
+    // decision is an append-only record, and the re-approval, recorded after
+    // it, stands over the demotion it follows.
     let tmp = TempDir::new().unwrap();
     let cfg = default_lifecycle(tmp.path().to_path_buf());
     let ledger = ObservationLedger::new(tmp.path().to_path_buf());
@@ -1499,13 +2013,13 @@ fn promote_after_demote_is_allowed_and_resuppresses() {
         .map(|d| d.decision)
         .collect();
     assert_eq!(naming_decisions.len(), 3);
-    // Surfacing remains suppressed regardless of which decision is latest
+    // The re-approval stands, so the wording stays closed.
     assert!(promoter.reader.survey().unwrap().candidates.is_empty());
 }
 
 #[test]
 fn second_demote_without_re_approval_is_refused() {
-    // State machine: after Approved → Demoted, the LATEST state is Demoted.
+    // State machine: after Approved → Demoted, the standing decision is Demoted.
     // A second demote without an intervening Approved must be refused —
     // there's no "approved state" to retract from.
     let tmp = TempDir::new().unwrap();
@@ -1513,6 +2027,7 @@ fn second_demote_without_re_approval_is_refused() {
     let ledger = ObservationLedger::new(tmp.path().to_path_buf());
     let decisions = decisions_for(&tmp);
     let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    seed_three_observations(&ledger);
 
     promoter
         .recorder
@@ -1535,13 +2050,14 @@ fn second_demote_without_re_approval_is_refused() {
 
 #[test]
 fn demote_after_rehab_re_approval_is_allowed() {
-    // After Approved → Demoted → re-Approved, latest is Approved.
+    // After Approved → Demoted → re-Approved, the re-approval stands.
     // A demote should succeed (operator can re-retract).
     let tmp = TempDir::new().unwrap();
     let cfg = default_lifecycle(tmp.path().to_path_buf());
     let ledger = ObservationLedger::new(tmp.path().to_path_buf());
     let decisions = decisions_for(&tmp);
     let promoter = mk_promoter(&cfg, &ledger, &decisions);
+    ledger.append("naming", "v", "spec-a").unwrap();
 
     promoter.recorder.promote("naming", "v", "v1").unwrap();
     promoter.recorder.demote("naming", "v", "rollback").unwrap();
@@ -1549,7 +2065,7 @@ fn demote_after_rehab_re_approval_is_allowed() {
         .recorder
         .promote("naming", "v", "v2 rehab")
         .unwrap();
-    // Now latest is Approved again — demote should succeed
+    // The standing decision is Approved again — demote should succeed
     let again = promoter
         .recorder
         .demote("naming", "v", "second rollback")
@@ -1578,16 +2094,9 @@ fn demote_succeeds_after_approval_and_excludes_from_listing() {
         )
         .unwrap();
     assert_eq!(demoted.decision, PromotionDecision::Demoted);
-    // Both Approved AND Demoted live in the ledger; both suppress surfacing.
+    // Both Approved and Demoted live in the ledger; the demotion stands and
+    // still closes the wording.
     assert!(promoter.reader.survey().unwrap().candidates.is_empty());
-}
-
-#[test]
-fn suppression_predicate_matches_documented_set() {
-    assert!(PromotionDecision::Approved.suppresses_resurfacing());
-    assert!(PromotionDecision::Rejected.suppresses_resurfacing());
-    assert!(PromotionDecision::Demoted.suppresses_resurfacing());
-    assert!(!PromotionDecision::Deferred.suppresses_resurfacing());
 }
 
 // ---------- DecisionLedger filtering ----------
@@ -1599,7 +2108,9 @@ fn decision_ledger_round_trips_all_four_decisions() {
     let cfg = default_lifecycle(tmp.path().join("obs"));
     let obs = ObservationLedger::new(tmp.path().join("obs"));
     let promoter = mk_promoter(&cfg, &obs, &ledger);
-
+    for (tag, text) in [("t1", "x"), ("t2", "y"), ("t3", "z"), ("t4", "w")] {
+        obs.append(tag, text, "spec-a").unwrap();
+    }
     promoter.recorder.promote("t1", "x", "promoted").unwrap();
     promoter.recorder.reject("t2", "y", "rejected").unwrap();
     promoter.recorder.defer("t3", "z", "deferred").unwrap();
@@ -1612,6 +2123,10 @@ fn decision_ledger_round_trips_all_four_decisions() {
 
     let records = ledger.load_all().unwrap();
     assert_eq!(records.len(), 5);
+    assert!(
+        records.iter().all(|r| r.instance_count == Some(1)),
+        "each decision records the sightings it was made over"
+    );
 
     let approved: Vec<_> = records
         .iter()

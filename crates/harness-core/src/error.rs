@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use thiserror::Error as ThisError;
 
 use crate::envelope::Location;
+use crate::lifecycle::PromotionDecision;
 use crate::wire_enum::wire_enum;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -43,6 +44,8 @@ wire_enum! {
         LifecycleDemoteWithoutApproval => "LIFECYCLE_DEMOTE_WITHOUT_APPROVAL",
         LifecycleDecisionTextEmpty => "LIFECYCLE_DECISION_TEXT_EMPTY",
         LifecycleTagEmpty => "LIFECYCLE_TAG_EMPTY",
+        LifecycleDeferAfterVerdict => "LIFECYCLE_DEFER_AFTER_VERDICT",
+        LifecycleDecisionUnobserved => "LIFECYCLE_DECISION_UNOBSERVED",
         GuardHookInputInvalid => "GUARD_HOOK_INPUT_INVALID",
         AuditGitFailure => "AUDIT_GIT_FAILURE",
         CheckGitFailure => "CHECK_GIT_FAILURE",
@@ -124,7 +127,9 @@ pub enum Error {
     #[error("observation ledger corrupt at {path:?}: {message}")]
     LifecycleObservationCorrupt { path: PathBuf, message: String },
 
-    #[error("demote refused: no prior Approved decision for ({tag}, {normalized_text})")]
+    #[error(
+        "demote refused: the decision standing over ({tag}, {normalized_text}) is not Approved"
+    )]
     LifecycleDemoteWithoutApproval {
         tag: String,
         normalized_text: String,
@@ -135,6 +140,22 @@ pub enum Error {
 
     #[error("tag is empty — a ledger record is grouped by its tag")]
     LifecycleTagEmpty,
+
+    #[error("defer refused: ({tag}, {normalized_text}) is settled as {}", .verdict.as_str())]
+    LifecycleDeferAfterVerdict {
+        tag: String,
+        normalized_text: String,
+        verdict: PromotionDecision,
+    },
+
+    #[error(
+        "no observation under tag '{tag}' holds the wording '{normalized_text}' ({observations_read} observations read)"
+    )]
+    LifecycleDecisionUnobserved {
+        tag: String,
+        normalized_text: String,
+        observations_read: usize,
+    },
 
     #[error("guard hook input invalid: {message}")]
     GuardHookInputInvalid { message: String },
@@ -213,6 +234,8 @@ impl Error {
             }
             Self::LifecycleDecisionTextEmpty => ErrorCode::LifecycleDecisionTextEmpty,
             Self::LifecycleTagEmpty => ErrorCode::LifecycleTagEmpty,
+            Self::LifecycleDeferAfterVerdict { .. } => ErrorCode::LifecycleDeferAfterVerdict,
+            Self::LifecycleDecisionUnobserved { .. } => ErrorCode::LifecycleDecisionUnobserved,
             Self::GuardHookInputInvalid { .. } => ErrorCode::GuardHookInputInvalid,
             Self::AuditGitFailure { .. } => ErrorCode::AuditGitFailure,
             Self::CheckGitFailure { .. } => ErrorCode::CheckGitFailure,
@@ -275,7 +298,7 @@ impl Error {
                 "retirement asks git which files the project owns and when each last changed, which needs git installed, a repository with its full history, and each path readable under the name its directory lists; the message names what failed",
             ),
             Self::LifecycleDemoteWithoutApproval { .. } => Some(
-                "demote applies only to previously Approved patterns; use reject for never-approved patterns",
+                "demote retracts the approval standing over a wording; reject one that was never approved",
             ),
             Self::LifecycleDecisionTextEmpty => Some(
                 "pass a non-empty --decision-text; the toolkit refuses to invent promotion rationale",
@@ -283,6 +306,12 @@ impl Error {
             Self::LifecycleTagEmpty => {
                 Some("pass a non-empty --tag naming the topic this record groups under")
             }
+            Self::LifecycleDeferAfterVerdict { .. } => Some(
+                "a deferral holds only an undecided wording; record promote, reject or demote to change a verdict",
+            ),
+            Self::LifecycleDecisionUnobserved { .. } => Some(
+                "copy the wording from `harnex lifecycle observations --tag <tag>`, and with no observations read check [lifecycle] observation_dir; a decision on anything but an observed wording goes in a commit body",
+            ),
             Self::SessionRootUnreadable { .. } => Some(
                 "check [session] roots in harness.toml: every root must name a readable directory",
             ),

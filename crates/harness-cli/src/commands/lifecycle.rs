@@ -44,10 +44,11 @@ pub enum LifecycleCommand {
     Promote(DecisionArgs),
     /// Record a Rejected decision — pattern declined
     Reject(DecisionArgs),
-    /// Record a Deferred decision — pattern suspended pending more evidence
+    /// Record a Deferred decision — pattern held until it is observed again
+    /// (refused once a verdict settles it)
     Defer(DecisionArgs),
     /// Record a Demoted decision — previously approved pattern retracted
-    /// (requires prior Approved decision for the same pattern)
+    /// (requires the decision standing over the same pattern to be Approved)
     Demote(DecisionArgs),
     /// Classify a path under retirement signals (stale/no-consumers/silent)
     Classify {
@@ -83,6 +84,8 @@ pub enum LifecycleCommand {
 pub struct DecisionArgs {
     #[arg(long)]
     pub tag: String,
+    /// The wording, as `harnex lifecycle observations` prints it under the
+    /// tag. One no observation holds is refused.
     #[arg(long)]
     pub text: String,
     /// Mandatory: human-authored rationale. Empty values are rejected.
@@ -133,7 +136,7 @@ pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
     let ledger = ObservationLedger::new(resolve(&lc.observation_dir));
     let decisions = DecisionLedger::new(resolve(&lc.decision_dir));
     let reader = LedgerReader::new(lc, &ledger, &decisions);
-    let recorder = LifecycleDecisionRecorder::new(&decisions);
+    let recorder = LifecycleDecisionRecorder::new(&ledger, &decisions);
 
     match cmd {
         LifecycleCommand::Routines => unreachable!("answered before the ledgers are required"),

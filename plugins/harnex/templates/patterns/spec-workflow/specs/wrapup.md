@@ -37,8 +37,8 @@ on; a list kept for its own sake grows at the rate reviews file findings.>
 enforce. Write what this spec saw; whether it has recurred enough to promote
 is the ledger's answer, not this file's.>
 
-Record one observation per proposal before this directory is retired, in the
-standing wording where the tag already holds one:
+Record one observation per proposal before this directory is retired, in a
+wording the tag already holds, open or closed, where one says it:
 
 ```
 harnex lifecycle observations --tag <topic>
