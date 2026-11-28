@@ -79,3 +79,98 @@ fn a_sweep_with_no_declared_kind_says_it_walked_nothing() {
         "{json}"
     );
 }
+
+/// The shipped routines hook, run in `root` with `harnex` first on its `PATH`
+/// and `env` set.
+fn routines_hook(root: &Path, harnex: &Path, env: &[(&str, &str)]) -> String {
+    let bin = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(harnex, bin.path().join("harnex")).unwrap();
+    let hook = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/harnex/templates/patterns/routines/session-routines.sh");
+    let path = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = Command::new("bash")
+        .arg(&hook)
+        .current_dir(root)
+        .env("PATH", path)
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "the hook must never block a session");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn built() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_harnex"))
+}
+
+/// A schedule the oracle cannot read is reported with the cause its envelope
+/// names, on one line, so a release the pin refuses is not mistaken for a
+/// broken schedule.
+#[test]
+fn the_routines_hook_names_why_it_could_not_read_the_schedule() {
+    let tmp = tempfile::tempdir().unwrap();
+    let seed = seed_config();
+    write_atomic(&tmp.path().join("harness.toml"), seed.as_bytes()).unwrap();
+    assert_eq!(
+        routines_hook(tmp.path(), built(), &[]),
+        "",
+        "a schedule that owes nothing says nothing"
+    );
+
+    let refused: String = seed
+        .lines()
+        .map(|line| match line.starts_with("harnex_version") {
+            true => "harnex_version = \">=99.0.0\"",
+            false => line,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    write_atomic(&tmp.path().join("harness.toml"), refused.as_bytes()).unwrap();
+    let out = Command::new(built())
+        .current_dir(tmp.path())
+        .args(["lifecycle", "routines"])
+        .output()
+        .unwrap();
+    let error = &serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["error"];
+    assert_eq!(error["code"], "CONFIG_VERSION_MISMATCH");
+    assert_eq!(
+        routines_hook(tmp.path(), built(), &[]),
+        format!(
+            "Routines: schedule not read — {}: {} — {}\n",
+            error["code"].as_str().unwrap(),
+            error["message"].as_str().unwrap(),
+            error["hint"].as_str().unwrap()
+        )
+    );
+
+    // A parser diagnostic spans lines; the notice does not.
+    write_atomic(
+        &tmp.path().join("harness.toml"),
+        b"[meta\nharnex_version = 1\n",
+    )
+    .unwrap();
+    let said = routines_hook(tmp.path(), built(), &[]);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.starts_with("Routines: schedule not read — CONFIG_"),
+        "{said}"
+    );
+}
+
+/// An inherited `errexit` reaches the hook through `SHELLOPTS`; output it
+/// cannot parse still ends in a notice and exit 0.
+#[test]
+fn the_routines_hook_survives_output_it_cannot_parse() {
+    let tmp = tempfile::tempdir().unwrap();
+    let stub = tmp.path().join("stub-harnex");
+    write_atomic(&stub, b"#!/bin/sh\necho not-json\n").unwrap();
+    std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert_eq!(
+        routines_hook(tmp.path(), &stub, &[("SHELLOPTS", "errexit")]),
+        "Routines: schedule not read — harnex answered with no error envelope\n"
+    );
+}
