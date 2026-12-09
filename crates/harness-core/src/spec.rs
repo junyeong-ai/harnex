@@ -12,8 +12,9 @@
 //! A stamp closes the loop without a network call. Each surface records the
 //! date it was verified and a digest of exactly what was verified. The digest
 //! is what makes the date honest: `spec_stamps_match_live_vocabularies` fails
-//! the build when a set changes without its stamp, so a stamp cannot quietly
-//! describe a vocabulary it no longer covers. Staleness is then a date
+//! the build when a set changes and its digest does not, so a stamp cannot
+//! quietly describe a vocabulary it no longer covers; moving the date with
+//! the digest is the author's act. Staleness is then a date
 //! comparison — it reports that an answer is old, never that it is wrong,
 //! which is the only claim available offline.
 //!

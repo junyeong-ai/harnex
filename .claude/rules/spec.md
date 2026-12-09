@@ -51,9 +51,9 @@ enforcement.
 2. Edit the constant.
 3. Set `measured` to today and `digest` to the value the failing test prints.
 
-Steps 1 and 3 are the same act: the test refuses to pass until the stamp moves,
-and moving the stamp without step 1 is the one failure no mechanism here can
-catch.
+Steps 1 and 3 are the same act. The test refuses to pass until `digest` moves
+and checks nothing else: moving `measured` with it is the author's act, and
+moving either without step 1 is the one failure no mechanism here can catch.
 
 A stamp records when a surface was read and the commit records the build, so
 comments and docs carry neither — a version stays only where it marks a
