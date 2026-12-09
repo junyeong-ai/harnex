@@ -57,8 +57,8 @@ flag_side_effect_verbs = true
 reject_unknown_keys = true
 
 # Shape gate for .claude/routines/*.md (the routines pattern installs the
-# first ones). Schedule state is `harnex lifecycle routines`' answer, never
-# a check finding.
+# first ones): a routine without a `when:` fails it. Whether one is due is
+# `harnex lifecycle routines`' answer, never a check finding.
 [validate.routines]
 
 [validate.output_styles]
@@ -160,7 +160,7 @@ roots = ["~/.claude/projects"]
 # records harness-element invocations, together with the hook that feeds it.
 #
 # Keep `.harness/telemetry/` and `.harness/session-baselines.jsonl` out of git,
-# since they measure this machine. A `.gitignore` of `.harness/*` followed by
-# `!.harness/records/` does that and still tracks the records routines write.
+# since they measure this machine; a `.gitignore` line of `.harness/` does
+# that.
 [telemetry]
 storage_dir = ".harness/telemetry"

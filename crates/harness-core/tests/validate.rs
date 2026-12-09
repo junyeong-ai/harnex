@@ -1,10 +1,12 @@
 //! Integration tests for validate.
 
-use harness_core::config::{AgentsPolicy, OutputStylesPolicy, RulesPolicy, SkillsPolicy};
+use harness_core::config::{
+    AgentsPolicy, OutputStylesPolicy, RoutinesPolicy, RulesPolicy, SkillsPolicy,
+};
 use harness_core::envelope::Severity;
 use harness_core::validate::{
-    AgentValidator, OutputStyleValidator, RuleValidator, SettingsScope, SettingsValidator,
-    SkillScope, SkillValidator, agents,
+    AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SettingsScope,
+    SettingsValidator, SkillScope, SkillValidator, agents,
 };
 use std::path::Path;
 use tempfile::TempDir;
@@ -1838,6 +1840,42 @@ fn output_style_validator_accepts_a_style_without_a_name() {
     let md = "---\ndescription: A style\n---\nBody\n";
     let findings = v.validate_text(md, Path::new(".claude/output-styles/terse.md"));
     assert!(findings.is_empty(), "unexpected: {findings:?}");
+}
+
+#[test]
+fn routine_validator_accepts_a_scheduled_routine() {
+    let v = RoutineValidator::new(&RoutinesPolicy::default());
+    let md = "---\nwhen: 2027-03-26\ncadence: semiannual\nowner: harness\nprompt: run the pass\n---\n\nLast measured 2026-09-26.\n";
+    let findings = v.validate_text(md, Path::new(".claude/routines/recheck.md"));
+    assert!(findings.is_empty(), "unexpected: {findings:?}");
+}
+
+#[test]
+fn routine_validator_flags_a_routine_never_given_its_first_tick() {
+    // Without a `when` nothing ever makes it due, so it would sit in the tree
+    // with no surface naming it.
+    let v = RoutineValidator::new(&RoutinesPolicy::default());
+    let md = "---\ncadence: semiannual\nowner: harness\nprompt: run the pass\n---\n";
+    let findings = v.validate_text(md, Path::new(".claude/routines/recheck.md"));
+    let slugs: Vec<&str> = findings.iter().map(|f| f.slug.as_str()).collect();
+    assert_eq!(slugs, ["routine-invalid"], "{findings:?}");
+    assert_eq!(findings[0].severity, Severity::Major);
+    assert!(findings[0].message.contains("first tick"), "{findings:?}");
+}
+
+#[test]
+fn routine_validator_refuses_a_field_outside_the_grammar() {
+    // A tick leaves no file and a routine retires by deletion, so neither a
+    // record path nor a status is part of the grammar.
+    let v = RoutineValidator::new(&RoutinesPolicy::default());
+    for extra in ["produces: records/q3.md", "status: superseded"] {
+        let md = format!(
+            "---\nwhen: 2027-03-26\ncadence: semiannual\nowner: harness\nprompt: run the pass\n{extra}\n---\n"
+        );
+        let findings = v.validate_text(&md, Path::new(".claude/routines/recheck.md"));
+        let slugs: Vec<&str> = findings.iter().map(|f| f.slug.as_str()).collect();
+        assert_eq!(slugs, ["routine-invalid"], "{extra}: {findings:?}");
+    }
 }
 
 #[test]

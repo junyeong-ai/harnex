@@ -96,12 +96,10 @@ roots = ["~/.claude/projects"]
 # A rule is cited by file name — an evidence claim on its path, the
 # documentation map, another rule's prose — and never by bare slug: `check`
 # is a slug and an English word, and matched bare it names most of the tree.
-# The records routines write under .harness/ are past measurements, not
-# readers of a rule.
 [[lifecycle.consumer_detectors]]
 kind = "rule"
 pattern = "{slug}.md"
-exclude_globs = [".claude/rules/{slug}.md", ".harness/**"]
+exclude_globs = [".claude/rules/{slug}.md"]
 
 # The always-loaded pair is load-bearing by construction; retiring either is
 # a governance decision, not a sweep verdict. The constitution is carved out

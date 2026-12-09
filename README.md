@@ -206,9 +206,8 @@ harnex session baseline save --label <name>            # freeze the window; resu
 harnex session baseline diff [--from <a>] [--to <b>]   # rates across two windows, with each window's span
 harnex session baseline trend [--project <dir>]        # every window of one scope, side by side
 
-harnex lifecycle routines                             # schedule states: produced |
-                                                      # scheduled | overdue |
-                                                      # unscheduled | superseded
+harnex lifecycle routines                             # schedule states: scheduled |
+                                                      # overdue
 harnex lifecycle classify --kind K --path P --silence silent|active|unmeasured
 harnex lifecycle retire [--window N]
 

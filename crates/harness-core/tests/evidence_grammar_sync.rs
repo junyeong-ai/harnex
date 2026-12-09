@@ -218,8 +218,6 @@ fn every_tracked_file_carrying_the_marker_is_accounted_for() {
             || GRAMMAR.iter().any(|(document, _)| *document == path)
             // Source and tests: the marker is code.
             || (path.starts_with("crates/") && path.ends_with(".rs"))
-            // Routine records: the marker is data.
-            || path.starts_with(".harness/")
     };
     let stray: Vec<&str> = carrying
         .iter()

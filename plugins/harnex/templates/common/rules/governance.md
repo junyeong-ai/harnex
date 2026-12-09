@@ -160,6 +160,3 @@ artifacts, and any check of the artifact itself — a test that reads its file,
 a hook that exists to quote it. A check of the behaviour it described stays:
 a rule retired because a test already holds its invariant leaves that test as
 the only protection.
-
-A routine is the exception: it retires in place with `status: superseded`, as
-`.claude/rules/routines.md` says, because its file is its own record.

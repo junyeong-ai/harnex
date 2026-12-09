@@ -1,10 +1,11 @@
 //! Validator for `.claude/routines/*.md`.
 //!
 //! Shape only: the closed frontmatter grammar `harness_core::routines`
-//! owns. Where a routine STANDS — produced, overdue, unscheduled — is the
-//! query's answer, deliberately not a finding: a gate whose result moves
-//! with the clock alone gives a different verdict every day over an
-//! unchanged tree.
+//! owns, `when` included — a routine without one was installed and never
+//! given its first tick, and a missing field is tree shape, not calendar.
+//! Where a routine STANDS — scheduled or overdue — is the query's answer,
+//! deliberately not a finding: a gate whose result moves with the clock alone
+//! gives a different verdict every day over an unchanged tree.
 //!
 //! ## What this module refuses to do
 //!
@@ -34,19 +35,6 @@ impl RoutineValidator {
 
     pub fn validate_text(&self, content: &str, path: &Path) -> Vec<Finding> {
         match RoutineDecl::from_file(content, path) {
-            // Field presence is tree shape, not calendar: half a schedule is
-            // a lost half-tick wearing the unscheduled state's clothes.
-            Ok(decl) if decl.when.is_some() != decl.produces.is_some() => vec![Finding {
-                slug: "routine-invalid".into(),
-                severity: Severity::Major,
-                location: Location::line(path.to_path_buf(), 1),
-                message: "half-scheduled: `when` and `produces` come as a pair".into(),
-                hint: Some(
-                    "declare both to schedule the tick, or neither to leave it deliberately \
-                     unscheduled"
-                        .into(),
-                ),
-            }],
             Ok(_) => Vec::new(),
             Err(e) => vec![Finding {
                 slug: "routine-invalid".into(),
@@ -54,9 +42,8 @@ impl RoutineValidator {
                 location: Location::line(path.to_path_buf(), 1),
                 message: e.to_string(),
                 hint: Some(
-                    "a routine declares `cadence`, `owner`, `prompt`, and — once scheduled — \
-                     `when` (YYYY-MM-DD) and `produces`; `status: superseded` retires it in \
-                     place"
+                    "a routine declares `when` (YYYY-MM-DD, its next tick), `cadence`, `owner` \
+                     and `prompt`; one that should not run is deleted, never left unscheduled"
                         .into(),
                 ),
             }],

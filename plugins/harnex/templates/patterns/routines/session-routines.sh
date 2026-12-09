@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# SessionStart: surface routines that are overdue or never scheduled, so a
-# session opens knowing what the harness is owed. Absence of the oracle is
-# install-to-enable silence; one that cannot read the schedule — a release the
-# pin refuses, among others — says why in one line, with the cause its envelope
+# SessionStart: surface routines that are due, so a session opens knowing what
+# the harness is owed. Absence of the oracle is install-to-enable silence; one
+# that cannot read the schedule — a release the pin refuses, a routine with no
+# `when`, among others — says why in one line, with the cause its envelope
 # names, because a blank surface over a broken schedule is indistinguishable
 # from a clean one. Always exit 0 — this hook never blocks a session.
 set -uo pipefail
@@ -21,7 +21,7 @@ if [ "$(printf '%s' "$envelope" | jq -r '.ok' 2>/dev/null)" != "true" ]; then
 fi
 printf '%s' "$envelope" | jq -r '
   .data.items[]
-  | select(.state == "overdue" or .state == "unscheduled")
-  | "Routine \(.state): \(.slug) (\(.cadence), owner \(.owner)) — produces \(.produces // "unset")"
+  | select(.state == "overdue")
+  | "Routine overdue: \(.slug) (\(.cadence), owner \(.owner)) — due \(.when)"
 ' 2>/dev/null || echo "Routines: schedule not read — its items did not parse"
 exit 0

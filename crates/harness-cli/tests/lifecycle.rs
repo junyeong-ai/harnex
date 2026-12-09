@@ -241,6 +241,37 @@ fn the_routines_hook_names_why_it_could_not_read_the_schedule() {
     );
 }
 
+/// Each overdue routine is one line naming what the session owes and since
+/// when; one not yet due says nothing, and one never scheduled is a schedule
+/// the oracle refuses to read, which the hook says.
+#[test]
+fn the_routines_hook_names_each_overdue_routine_and_its_due_date() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_atomic(&tmp.path().join("harness.toml"), seed_config().as_bytes()).unwrap();
+    let routine = |slug: &str, when: &str| {
+        write_atomic(
+            &tmp.path().join(format!(".claude/routines/{slug}.md")),
+            format!("---\n{when}cadence: quarterly\nowner: harness\nprompt: run the pass\n---\n")
+                .as_bytes(),
+        )
+        .unwrap();
+    };
+    routine("census", "when: 2000-01-01\n");
+    routine("curate", "when: 9999-12-31\n");
+    assert_eq!(
+        routines_hook(tmp.path(), built(), &[]),
+        "Routine overdue: census (quarterly, owner harness) — due 2000-01-01\n"
+    );
+
+    routine("unscheduled", "");
+    let said = routines_hook(tmp.path(), built(), &[]);
+    assert!(
+        said.starts_with("Routines: schedule not read — CONFIG_INVALID: ")
+            && said.contains("first tick"),
+        "{said}"
+    );
+}
+
 /// An inherited `errexit` reaches the hook through `SHELLOPTS`; output it
 /// cannot parse still ends in a notice and exit 0.
 #[test]

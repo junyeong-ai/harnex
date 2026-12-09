@@ -183,11 +183,12 @@ Settings validator:
   collapses the equivalent `cmd:*` / `cmd *` / bare wildcard forms, so both
   spellings are caught and a scoped rule (`rm:./tmp/*`) is not.
 
-Routine validator: shape only, one finding slug (`routine-invalid`) —
-`harness_core::routines::ShapeError` for the field grammar, plus the
-half-schedule arm (`when` xor `produces` is a lost half-tick, and field
-presence is tree shape). Schedule state is deliberately not validated: the
-calendar belongs to `harnex lifecycle routines`, never to a gate.
+Routine validator: shape only, one finding slug (`routine-invalid`) for
+every `harness_core::routines::ShapeError`. A missing `when` is one: a
+routine installed and never given its first tick is never due, so nothing
+else would name it, and field presence is tree shape. Schedule state is
+deliberately not validated: the calendar belongs to `harnex lifecycle
+routines`, never to a gate.
 
 Glob-driven validators (rules / skills / agents / output styles / routines)
 implement

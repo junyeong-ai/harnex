@@ -45,7 +45,7 @@ files = [
 
 [[pattern]]
 slug = "routines"
-analyze = ["first when/produces for each shipped routine", "the records directory produces paths land in", "SessionStart hook entry wiring session-routines.sh"]
+analyze = ["first when for each shipped routine", "SessionStart hook entry wiring session-routines.sh"]
 files = [
   { template = "routines.md", destination = ".claude/rules/routines.md" },
   { template = "review-stale-learnings.md", destination = ".claude/routines/review-stale-learnings.md" },

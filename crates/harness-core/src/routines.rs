@@ -1,15 +1,15 @@
-//! # routines — scheduled harness tasks whose record is a file
+//! # routines — scheduled harness tasks whose record is git
 //!
 //! A routine (`.claude/routines/<slug>.md`) gives a recurring harness task a
-//! cadence and a record: `when` is the next due date, `produces` the file
-//! whose presence IS completion, `prompt` the work, and the body the record.
-//! [`states`] computes where each stands against a date the caller supplies;
-//! the shape gate is [`crate::validate::RoutineValidator`], which consumes
-//! [`RoutineDecl::from_file`].
-//!
-//! Scheduling the next tick is deliberately manual — an auto-derived date
-//! would drift the cadence toward whenever the last run happened to land. A
-//! retired routine keeps `status: superseded` in place as its own record.
+//! cadence: `when` is the next due date, `prompt` the work, and the body what
+//! the next tick compares against. A tick ends in the commit that does its
+//! work, which moves `when` to the next tick and carries the result in its
+//! body — git keeps every tick, so a tick leaves no file behind. [`states`]
+//! computes where each routine stands against a date the caller supplies; the
+//! shape gate is [`crate::validate::RoutineValidator`], which consumes
+//! [`RoutineDecl::from_file`]. A routine without `when` is a shape error, so
+//! one installed and never scheduled fails the gate instead of idling. A
+//! retired routine is a deleted file, its reason in the deleting commit.
 //!
 //! ## What this module refuses to do
 //!
@@ -18,7 +18,9 @@
 //!   through `check` — a finding that appears by clock alone would make
 //!   every gate's answer a function of the day it runs.
 //! - **Never derive the next tick.** Completion dates are when work
-//!   happened; cadence is when it should.
+//!   happened; cadence is when it should. A date derived from the last run
+//!   drifts the cadence toward whenever that run happened to land, so the
+//!   commit that does a tick's work sets the next `when` by hand.
 //! - **Never run the prompt.** The work is the operator's session's; this
 //!   module answers only what is due.
 
@@ -35,17 +37,10 @@ wire_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
     #[serde(rename_all = "kebab-case")]
     pub enum RoutineState {
-        /// The declared record exists.
-        Produced => "produced",
-        /// Not yet due, record not yet produced.
+        /// Not yet due: `when` is after today.
         Scheduled => "scheduled",
-        /// Due — today or earlier — with no record.
+        /// Due — today or earlier. The commit that does the work moves `when`.
         Overdue => "overdue",
-        /// `when` or `produces` is undeclared — installed but never given
-        /// its first tick, which the session surface reports loudly.
-        Unscheduled => "unscheduled",
-        /// Retired in place; the file stays as the record.
-        Superseded => "superseded",
     }
 }
 
@@ -53,44 +48,27 @@ wire_enum! {
 /// this toolkit's, so an unknown key is a typo, never an extension.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct RoutineDecl {
-    /// Next due date. Absent = never scheduled. Parsed at the boundary so
-    /// an invalid date is unrepresentable rather than silently unschedulable.
-    pub when: Option<jiff::civil::Date>,
+    /// Next due date. Parsed at the boundary so an invalid date is
+    /// unrepresentable rather than silently unschedulable.
+    pub when: jiff::civil::Date,
     /// The human rhythm, in prose (`quarterly`, `each release`).
     pub cadence: String,
-    /// The record whose presence is completion, project-relative. Absent =
-    /// never scheduled.
-    pub produces: Option<String>,
     /// Who answers for it.
     pub owner: String,
     /// The work, addressed to the session that picks it up.
     pub prompt: String,
-    /// `active` (default) or `superseded`.
-    pub status: RoutineStatus,
-}
-
-wire_enum! {
-    /// Declared lifecycle of the routine file itself.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-    #[serde(rename_all = "kebab-case")]
-    pub enum RoutineStatus {
-        Active => "active",
-        Superseded => "superseded",
-    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRoutine {
+    // Optional here so its absence is named for what it is — a routine never
+    // given its first tick — rather than as a generic missing field.
     #[serde(default)]
     when: Option<String>,
     cadence: String,
-    #[serde(default)]
-    produces: Option<String>,
     owner: String,
     prompt: String,
-    #[serde(default)]
-    status: Option<String>,
 }
 
 /// How a routine file failed to declare. The validator maps each to a
@@ -100,12 +78,10 @@ pub enum ShapeError {
     /// No frontmatter, unterminated frontmatter, or a shape the closed
     /// schema refuses.
     Malformed(String),
+    /// No `when`: installed and never given its first tick.
+    MissingWhen,
     /// `when` is not a `YYYY-MM-DD` date.
     BadDate(String),
-    /// `produces` is not a literal project-relative path.
-    BadPath(String),
-    /// `status` is outside the closed set.
-    BadStatus(String),
     /// A required field is empty.
     Empty(&'static str),
 }
@@ -114,19 +90,10 @@ impl std::fmt::Display for ShapeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Malformed(m) => write!(f, "routine frontmatter does not parse: {m}"),
-            Self::BadDate(d) => write!(f, "`when: {d}` is not a YYYY-MM-DD date"),
-            Self::BadPath(p) => {
-                write!(f, "`produces: {p}` is not a literal project-relative path")
+            Self::MissingWhen => {
+                write!(f, "no `when`: the routine was never given its first tick")
             }
-            Self::BadStatus(s) => write!(
-                f,
-                "`status: {s}` is outside {}",
-                RoutineStatus::ALL
-                    .iter()
-                    .map(|v| v.as_str())
-                    .collect::<Vec<_>>()
-                    .join("|")
-            ),
+            Self::BadDate(d) => write!(f, "`when: {d}` is not a YYYY-MM-DD date"),
             Self::Empty(field) => write!(f, "`{field}` is empty"),
         }
     }
@@ -142,23 +109,9 @@ impl RoutineDecl {
             })?;
         let raw: RawRoutine = yaml_serde::from_str(&fm.yaml_text)
             .map_err(|e| ShapeError::Malformed(e.to_string()))?;
-        let when = raw
-            .when
-            .map(|w| {
-                jiff::civil::Date::strptime("%Y-%m-%d", &w).map_err(|_| ShapeError::BadDate(w))
-            })
-            .transpose()?;
-        if let Some(produces) = &raw.produces
-            && !crate::path_guard::literal_relative(produces)
-        {
-            return Err(ShapeError::BadPath(produces.clone()));
-        }
-        let status = match &raw.status {
-            None => RoutineStatus::Active,
-            Some(s) => {
-                RoutineStatus::from_str(s).ok_or_else(|| ShapeError::BadStatus(s.clone()))?
-            }
-        };
+        let when = raw.when.ok_or(ShapeError::MissingWhen)?;
+        let when = jiff::civil::Date::strptime("%Y-%m-%d", &when)
+            .map_err(|_| ShapeError::BadDate(when))?;
         for (field, value) in [
             ("cadence", &raw.cadence),
             ("owner", &raw.owner),
@@ -171,28 +124,15 @@ impl RoutineDecl {
         Ok(Self {
             when,
             cadence: raw.cadence,
-            produces: raw.produces,
             owner: raw.owner,
             prompt: raw.prompt.trim_end().to_string(),
-            status,
         })
     }
 
     /// Where this routine stands on `today`.
-    pub fn state(&self, root: &Path, today: jiff::civil::Date) -> RoutineState {
-        if self.status == RoutineStatus::Superseded {
-            return RoutineState::Superseded;
-        }
-        let (Some(due), Some(produces)) = (self.when, &self.produces) else {
-            return RoutineState::Unscheduled;
-        };
-        // The record, not merely a node at its path: a directory or socket
-        // proves nothing was produced.
-        if root.join(produces).is_file() {
-            return RoutineState::Produced;
-        }
+    pub fn state(&self, today: jiff::civil::Date) -> RoutineState {
         // Due on the day itself: `when` is when the work becomes actionable.
-        if due <= today {
+        if self.when <= today {
             RoutineState::Overdue
         } else {
             RoutineState::Scheduled
@@ -206,9 +146,9 @@ pub struct RoutineReport {
     /// The file's stem under `.claude/routines/`.
     pub slug: String,
     pub state: RoutineState,
-    pub when: Option<String>,
+    /// The next due date, `YYYY-MM-DD`.
+    pub when: String,
     pub cadence: String,
-    pub produces: Option<String>,
     pub owner: String,
     /// Present so the session that picks an overdue routine up has the work
     /// in hand.
@@ -266,10 +206,9 @@ pub fn states(root: &Path, today: jiff::civil::Date) -> Result<Vec<RoutineReport
             .to_string();
         out.push(RoutineReport {
             slug,
-            state: decl.state(root, today),
-            when: decl.when.map(|d| d.to_string()),
+            state: decl.state(today),
+            when: decl.when.to_string(),
             cadence: decl.cadence,
-            produces: decl.produces,
             owner: decl.owner,
             prompt: decl.prompt,
         });
@@ -289,10 +228,6 @@ mod tests {
             let json = serde_json::to_string(state).unwrap();
             assert_eq!(json, format!("\"{}\"", state.as_str()));
         }
-        for status in RoutineStatus::ALL {
-            let json = serde_json::to_string(status).unwrap();
-            assert_eq!(json, format!("\"{}\"", status.as_str()));
-        }
     }
 
     fn date(s: &str) -> jiff::civil::Date {
@@ -301,71 +236,39 @@ mod tests {
 
     fn routine(extra: &str) -> String {
         format!(
-            "---\ncadence: quarterly\nowner: harness\nprompt: run the pass\n{extra}---\nrecord\n"
+            "---\ncadence: quarterly\nowner: harness\nprompt: run the pass\n{extra}---\nstate\n"
         )
     }
 
     #[test]
     fn every_state_is_reachable_and_deterministic() {
-        let root = tempfile::tempdir().unwrap();
         let today = date("2026-09-01");
-        let cases = [
-            (
-                "when: 2026-10-01\nproduces: out/q4.md\n",
-                RoutineState::Scheduled,
-            ),
-            (
-                "when: 2026-08-01\nproduces: out/q3.md\n",
-                RoutineState::Overdue,
-            ),
+        for (when, expect) in [
+            ("2026-10-01", RoutineState::Scheduled),
+            ("2026-08-01", RoutineState::Overdue),
             // Actionable on the due day itself.
-            (
-                "when: 2026-09-01\nproduces: out/q4.md\n",
-                RoutineState::Overdue,
-            ),
-            ("", RoutineState::Unscheduled),
-            ("when: 2026-08-01\n", RoutineState::Unscheduled),
-            (
-                "when: 2026-08-01\nproduces: out/q3.md\nstatus: superseded\n",
-                RoutineState::Superseded,
-            ),
-        ];
-        for (extra, expect) in cases {
-            let decl = RoutineDecl::from_file(&routine(extra), Path::new("r.md")).unwrap();
-            assert_eq!(decl.state(root.path(), today), expect, "{extra}");
+            ("2026-09-01", RoutineState::Overdue),
+        ] {
+            let decl =
+                RoutineDecl::from_file(&routine(&format!("when: {when}\n")), Path::new("r.md"))
+                    .unwrap();
+            assert_eq!(decl.state(today), expect, "{when}");
         }
-        // A directory at the produces path proves nothing was produced.
-        std::fs::create_dir_all(root.path().join("out/q4.md")).unwrap();
-        let dir_at_path = RoutineDecl::from_file(
-            &routine("when: 2026-10-01\nproduces: out/q4.md\n"),
-            Path::new("r.md"),
-        )
-        .unwrap();
-        assert_eq!(
-            dir_at_path.state(root.path(), today),
-            RoutineState::Scheduled
-        );
-        std::fs::write(root.path().join("out/q3.md"), "done").unwrap();
-        let done = RoutineDecl::from_file(
-            &routine("when: 2026-08-01\nproduces: out/q3.md\n"),
-            Path::new("r.md"),
-        )
-        .unwrap();
-        assert_eq!(done.state(root.path(), today), RoutineState::Produced);
     }
 
     #[test]
     fn each_shape_deviation_is_its_own_error() {
         for (extra, expect) in [
-            ("when: next-quarter\nproduces: out.md\n", "YYYY-MM-DD"),
-            ("when: 2026-10-01\nproduces: /abs\n", "project-relative"),
-            ("status: retired\n", "outside"),
-            ("unknown_key: x\n", "does not parse"),
+            ("when: next-quarter\n", "YYYY-MM-DD"),
+            ("", "never given its first tick"),
+            ("when:\n", "never given its first tick"),
+            ("when: 2026-10-01\nunknown_key: x\n", "does not parse"),
         ] {
             let err = RoutineDecl::from_file(&routine(extra), Path::new("r.md")).unwrap_err();
             assert!(err.to_string().contains(expect), "{extra}: {err}");
         }
-        let empty = "---\ncadence: quarterly\nowner: harness\nprompt: \"  \"\n---\n";
+        let empty =
+            "---\nwhen: 2026-10-01\ncadence: quarterly\nowner: harness\nprompt: \"  \"\n---\n";
         let err = RoutineDecl::from_file(empty, Path::new("r.md")).unwrap_err();
         assert_eq!(err, ShapeError::Empty("prompt"));
         assert!(
@@ -376,28 +279,31 @@ mod tests {
 
     #[test]
     fn a_fence_inside_the_prompt_is_the_prompts_text() {
-        let text = "---\ncadence: quarterly\nowner: harness\nprompt: |\n  Compare snapshots.\n  --- separator ---\n  Keep dispositions.\nstatus: superseded\n---\n";
+        let text = "---\ncadence: quarterly\nowner: harness\nprompt: |\n  Compare snapshots.\n  --- separator ---\n  Keep dispositions.\nwhen: 2026-10-01\n---\n";
         let decl = RoutineDecl::from_file(text, Path::new("r.md")).unwrap();
         assert!(decl.prompt.ends_with("Keep dispositions."), "{decl:?}");
-        assert_eq!(decl.status, RoutineStatus::Superseded);
+        assert_eq!(decl.when, date("2026-10-01"));
     }
 
     #[test]
     fn a_fence_may_trail_whitespace() {
-        let text = "--- \ncadence: quarterly\nowner: harness\nprompt: run the pass\n---  \n";
+        let text = "--- \nwhen: 2026-10-01\ncadence: quarterly\nowner: harness\nprompt: run the pass\n---  \n";
         let decl = RoutineDecl::from_file(text, Path::new("r.md")).unwrap();
         assert_eq!(decl.prompt, "run the pass");
 
         // Only YAML's blanks may: a line other whitespace follows is text.
-        let text = "---\ncadence: quarterly\nowner: harness\nprompt: \"first\n---\u{3000}\n third\"\n---\n";
+        let text = "---\nwhen: 2026-10-01\ncadence: quarterly\nowner: harness\nprompt: \"first\n---\u{3000}\n third\"\n---\n";
         let decl = RoutineDecl::from_file(text, Path::new("r.md")).unwrap();
         assert_eq!(decl.prompt, "first ---\u{3000} third");
     }
 
     #[test]
     fn a_routine_behind_a_byte_order_mark_is_read() {
-        let decl =
-            RoutineDecl::from_file(&format!("\u{feff}{}", routine("")), Path::new("r.md")).unwrap();
+        let decl = RoutineDecl::from_file(
+            &format!("\u{feff}{}", routine("when: 2026-10-01\n")),
+            Path::new("r.md"),
+        )
+        .unwrap();
         assert_eq!(decl.cadence, "quarterly");
     }
 
@@ -406,19 +312,17 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join(".claude/routines");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("curate.md"),
-            routine("when: 2026-08-01\nproduces: out.md\n"),
-        )
-        .unwrap();
-        std::fs::write(dir.join("census.md"), routine("")).unwrap();
+        std::fs::write(dir.join("curate.md"), routine("when: 2026-08-01\n")).unwrap();
+        std::fs::write(dir.join("census.md"), routine("when: 2026-10-01\n")).unwrap();
         let reports = states(root.path(), date("2026-09-01")).unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0].slug, "census");
-        assert_eq!(reports[0].state, RoutineState::Unscheduled);
+        assert_eq!(reports[0].state, RoutineState::Scheduled);
+        assert_eq!(reports[0].when, "2026-10-01");
         assert_eq!(reports[1].state, RoutineState::Overdue);
 
-        std::fs::write(dir.join("broken.md"), "---\ncadence: q\n---\n").unwrap();
+        // Never scheduled is a hole in the schedule, not a state of it.
+        std::fs::write(dir.join("unscheduled.md"), routine("")).unwrap();
         assert!(states(root.path(), date("2026-09-01")).is_err());
     }
 }

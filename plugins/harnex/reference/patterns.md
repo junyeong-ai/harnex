@@ -76,15 +76,14 @@ blank-page problem in disguise.
   It is install-to-enable and silent without the oracle. State whether the
   retirement sweep should read this ledger; only the element's slug and the
   outcome ever cross.
-- `routines` — recurring harness work with a cadence and a record: hygiene
-  routines, the rule they follow, and a SessionStart hook that reports a
-  routine overdue or never scheduled. Schedule the first tick of each shipped routine (`when:` +
-  `produces:`) or leave them deliberately unscheduled and say so — the
-  session surface reports `unscheduled` loudly until they are. Pick the
-  records directory the `produces:` paths land in from where the project
-  keeps long-lived records. Wire `hooks/session-routines.sh` as a
-  SessionStart hook entry in `.claude/settings.json`, alongside the
-  scaffold's own; it is install-to-enable and silent without the oracle.
+- `routines` — recurring harness work on a cadence, recorded in the commit
+  that does each tick: hygiene routines, the rule they follow, and a
+  SessionStart hook that reports a routine overdue. Schedule the first tick
+  of each shipped routine (`when:`); `check` fails a routine without one, so
+  leave out a routine the project will not run rather than ship it
+  unscheduled. Wire `hooks/session-routines.sh` as a SessionStart hook entry
+  in `.claude/settings.json`, alongside the scaffold's own; it is
+  install-to-enable and silent without the oracle.
 - `enforcement-floor` — the freeze that keeps the Edit tools off the files
   defining the project's gates, and its rule. The tripwire beside it is
   already wired by every scaffold (`hooks/check-floor.sh`, matcher

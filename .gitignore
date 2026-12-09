@@ -2,10 +2,8 @@ target/
 mutants.out/
 mutants.out.old/
 .symora/
-# Machine-local measurement stays local; the records routines write are
-# tracked.
-.harness/*
-!.harness/records/
+# Machine-local measurement stays local.
+.harness/
 *.swp
 .DS_Store
 .claude/scheduled_tasks.lock

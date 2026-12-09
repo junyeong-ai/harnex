@@ -2,10 +2,11 @@
 when: 2027-03-26
 cadence: semiannual
 owner: harness
-produces: .harness/records/2027-h1-floor-git.md
 prompt: |
   Re-measure the git behaviours `guard::floor::bypass` is built on, against
-  the git installed today, and write the result to the path in produces:.
+  the git installed today. The result goes in the body of the commit that
+  sets the next when:, and that commit replaces this file's body with what
+  the next tick compares against.
 
   The module's tests assert harnex's verdict on a command line. They cannot
   assert the half the verdict rests on — that git still reads that line the
@@ -38,22 +39,14 @@ prompt: |
   not worth routing around the floor for.
 
   A claim that moved is a floor that no longer holds: fix the module in the
-  same pass. Name the git version in the file produces: points at, and add a
-  dated line to the record below, because that is where the next tick reads
-  what the last one measured against.
+  same pass. Name the git version in the commit body and in the body below.
 ---
 
-# Record
+# Last measured
 
-## 2026-09-26 — baseline, git 2.55.0
+2026-09-26, git 2.55.0: every claim above held.
 
-Every claim above measured true. Established while closing the gap where
-core.hooksPath carried in through the environment reached git's configuration
-and the floor passed it: `GIT_CONFIG_PARAMETERS`, the `GIT_CONFIG_KEY_<n>`
-triple, and `--config-env` in both spellings. The enumerated set of
-value-taking global options was short by two, which turned their value into a
-false subcommand and hid the flag behind it.
-
-Abbreviations of `--config-env` were rejected by git (exit 129), and an
-unquoted `GIT_CONFIG_PARAMETERS` was refused as `bogus format`, so neither is
-a spelling the floor has to carry.
+- Abbreviations of `--config-env` are rejected by git with exit 129, so none
+  is a spelling the floor has to carry.
+- An unquoted `GIT_CONFIG_PARAMETERS` is refused as `bogus format`, so it is
+  not a spelling the floor has to carry.

@@ -16,8 +16,8 @@ sets.
 ## 1. Gather
 
 Candidates are read where the work left them, since the last pass — the date
-the invocation names, the last curate record where the routines pattern keeps
-one, or else the date the operator gives:
+the invocation names, the commit that last moved the curate routine's `when:`
+where the routines pattern schedules one, or else the date the operator gives:
 
 - **What the operator repeats.** The candidates the latest `/harnex:measure`
   report names: instructions retyped across sessions and gaps the operator

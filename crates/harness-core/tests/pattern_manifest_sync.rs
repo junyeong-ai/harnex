@@ -354,7 +354,21 @@ fn every_pattern_surface_file_validates() {
                 }
                 Surface::Routine => {
                     seen.insert("routine");
-                    RoutineValidator::new(&routines).validate_text(&body, &landed)
+                    // A shipped routine leaves its first `when:` to the fill
+                    // marker the skill resolves at install — no date written
+                    // here is in the future of every install — so it is
+                    // judged as it lands: scheduled.
+                    assert!(
+                        harness_core::sentinel::fill_markers(&body)
+                            .iter()
+                            .any(|m| m.wanted.contains("when:")),
+                        "pattern '{}' routine '{}' leaves no fill marker asking for its \
+                         first `when:`",
+                        pattern.slug,
+                        file.template
+                    );
+                    let scheduled = body.replacen("---\n", "---\nwhen: 2000-01-01\n", 1);
+                    RoutineValidator::new(&routines).validate_text(&scheduled, &landed)
                 }
                 Surface::OutputStyle => {
                     seen.insert("output-style");
@@ -1001,9 +1015,8 @@ fn the_session_hook_reads_the_envelope_the_oracle_writes() {
     let report = harness_core::routines::RoutineReport {
         slug: "curate".into(),
         state: harness_core::routines::RoutineState::Overdue,
-        when: Some("2026-08-01".into()),
+        when: "2026-08-01".into(),
         cadence: "quarterly".into(),
-        produces: Some("records/q3.md".into()),
         owner: "harness".into(),
         prompt: "run the pass".into(),
     };
@@ -1052,14 +1065,13 @@ fn the_session_hook_reads_the_envelope_the_oracle_writes() {
         checked += 1;
     }
     assert!(checked >= 4, "the guard stopped seeing the script's fields");
-    for state in ["overdue", "unscheduled"] {
-        assert!(
-            script.contains(&format!("\"{state}\"")),
-            "the script no longer selects {state}"
-        );
-        assert!(
-            harness_core::routines::RoutineState::from_str(state).is_some(),
-            "the script selects '{state}', which is not a wire state"
-        );
-    }
+    let state = "overdue";
+    assert!(
+        script.contains(&format!("\"{state}\"")),
+        "the script no longer selects {state}"
+    );
+    assert!(
+        harness_core::routines::RoutineState::from_str(state).is_some(),
+        "the script selects '{state}', which is not a wire state"
+    );
 }
