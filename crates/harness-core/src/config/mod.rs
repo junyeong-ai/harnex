@@ -539,6 +539,16 @@ impl Config {
 
     /// Load + validate from a specific file. Lower-level than [`Self::load`].
     pub fn load_from(path: &Path) -> Result<Self> {
+        let meta = std::fs::metadata(path).map_err(|e| Error::IoFailure {
+            path: path.to_path_buf(),
+            source: e,
+        })?;
+        if !meta.is_file() {
+            return Err(Error::ConfigInvalid {
+                message: format!("{CONFIG_FILE_NAME} must be a regular file"),
+                location: Some(crate::envelope::Location::file(path.to_path_buf())),
+            });
+        }
         let contents = std::fs::read_to_string(path).map_err(|e| Error::IoFailure {
             path: path.to_path_buf(),
             source: e,
@@ -1078,17 +1088,14 @@ fn has_glob_meta(component: &str) -> bool {
     component.contains(['*', '?', '['])
 }
 
-fn find_config_file(working_dir: &Path) -> Option<PathBuf> {
-    let mut current = working_dir.to_path_buf();
-    loop {
-        let candidate = current.join(CONFIG_FILE_NAME);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-        if !current.pop() {
-            return None;
-        }
-    }
+/// The nearest `harness.toml` at or above `working_dir`. An entry of that name
+/// that is not a readable file is still the one found, so loading it fails
+/// rather than a broken file passing for an absent one.
+pub(crate) fn find_config_file(working_dir: &Path) -> Option<PathBuf> {
+    working_dir
+        .ancestors()
+        .map(|dir| dir.join(CONFIG_FILE_NAME))
+        .find(|candidate| candidate.symlink_metadata().is_ok())
 }
 
 /// The pin every release of this minor satisfies. A fixture states it instead
@@ -1359,6 +1366,17 @@ mod tests {
         assert_eq!(
             Config::load_from(&path).unwrap_err().code(),
             ErrorCode::ConfigVersionMismatch
+        );
+    }
+
+    #[test]
+    fn a_harness_toml_that_is_not_a_file_fails_load_instead_of_passing_for_absent() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(CONFIG_FILE_NAME)).unwrap();
+        std::fs::create_dir(dir.path().join("nested")).unwrap();
+        assert_eq!(
+            Config::load(&dir.path().join("nested")).unwrap_err().code(),
+            ErrorCode::ConfigInvalid
         );
     }
 
