@@ -47,7 +47,7 @@ pub const MAX_AGE_DAYS: i64 = 90;
 /// One Claude Code documentation surface and everything harnex carries from it.
 #[derive(Debug, Clone, Copy)]
 pub struct SpecSurface {
-    /// Stable identifier, reported in findings.
+    /// Stable identifier, named by the release gate's failure.
     pub name: &'static str,
     /// Documentation page the surface was read from.
     pub doc: &'static str,

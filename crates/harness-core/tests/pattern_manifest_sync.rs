@@ -531,9 +531,9 @@ fn every_skill_directory_has_its_entry_point_at_install_time() {
 /// both are installed. Grouping per pattern to answer the first silently gave up
 /// the second, and nothing noticed for a round.
 ///
-/// Short directory names make this reachable rather than exotic — `plan` and
-/// `review` are already taken, and the next pattern picks from the same small
-/// vocabulary.
+/// Short directory names make this reachable rather than exotic — `review` and
+/// `critique` are already taken, and the next pattern picks from the same
+/// small vocabulary.
 #[test]
 fn no_two_patterns_claim_the_same_skill_directory() {
     no_shared_skill_directory(&load_manifest().pattern).unwrap_or_else(|e| panic!("{e}"));
