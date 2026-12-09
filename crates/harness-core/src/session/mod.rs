@@ -15,10 +15,7 @@
 //!
 //! Every result carries [`record::Coverage`], and two failures are distinguished
 //! that otherwise arrive looking identical: a corpus that is empty, and a run
-//! that read nothing. The second is an error. This is not hypothetical — a
-//! verification pass written while designing this module opened zero files
-//! because of a relative path, swallowed the error, and printed a confident
-//! zero percent.
+//! that read nothing. The second is an error.
 //!
 //! [`require_coverage`] is the gate for commands that report rates. It is not
 //! applied to commands whose subject *is* the coverage, which is why it lives
@@ -30,9 +27,9 @@
 //!   after a commit is `post_commit_reedit`, not "regression", because a name
 //!   in the envelope hardens into a finding.
 //! - Never identify a turn by its wording. Where the runtime marks only part
-//!   of a population — interruptions are the standing example, marked on 216
-//!   of 394 — the marked subset is published as a floor carrying its measured
-//!   coverage, and the remainder is left to a reader of the transcript.
+//!   of a population — interruptions are the standing example — the marked
+//!   subset is published as a floor, and the remainder is left to a reader of
+//!   the transcript.
 //!   Matching the runtime's wording to close the gap reports zero the day the
 //!   wording moves.
 //! - Never write into a project. Reading is the whole of it; the one file
@@ -106,10 +103,8 @@ pub struct CollectOptions {
 /// context: a compaction of the parent leaves a running subagent's own window
 /// untouched, so its turns ran on nothing the summary had to carry. Counting
 /// them would answer a rate question with a denominator from another thread,
-/// and how much that is depends on how a project works: of the turns a boundary
-/// would otherwise claim, one project's subagents supply 41.6% and two others
-/// none at all. Both spans therefore read the main thread, and together they
-/// still cover all of it.
+/// and how much that is depends on how a project works. Both spans therefore
+/// read the main thread, and together they still cover all of it.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TurnSpan {
     pub agent_turns: usize,
@@ -119,18 +114,14 @@ pub struct TurnSpan {
 /// What a compaction cost, against what an uncompacted turn costs.
 ///
 /// The obvious proxy does not work. Whether the agent re-reads a file it had
-/// already read separates the two spans by nothing — measured over three
-/// projects, 75.3% of the file touches inside a window against 77.4% outside
-/// one — because a compaction lands where work turns over, and both spans are
-/// mostly an agent iterating on files it has open. What separates them is the
-/// operator: corrections per thousand main-thread turns run 93.0 against 1.4,
-/// 29.3 against 1.2, and 15.4 against 0.9 on those same three projects —
-/// between sixteen and sixty-nine times, on projects sharing no language, size
-/// or rhythm.
+/// already read does not separate the two spans, because a compaction lands
+/// where work turns over, and both spans are mostly an agent iterating on
+/// files it has open. What separates them is the operator: how often they
+/// correct the agent inside each span.
 ///
-/// That second number is why this is a pair. A recovery rate published alone
-/// reads as the compaction's fault when part of it is the rate of any work at
-/// all, so neither span ships without the other.
+/// That is why this is a pair. A recovery rate published alone reads as the
+/// compaction's fault when part of it is the rate of any work at all, so
+/// neither span ships without the other.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecoveryFacts {
     /// Between a boundary and the next instruction that is not itself an
@@ -146,14 +137,12 @@ pub struct RecoveryFacts {
 ///
 /// The runtime writes a `/compact` record into the transcript *after* the
 /// boundary it produced, carrying the earlier timestamp it was typed at, so the
-/// two are joined by time rather than by position. Measured over 378 boundaries,
-/// this join and a search forward through the file agree on all 369 either
-/// resolves, disagree on none, and the nine left over are the compactions the
-/// runtime made on its own.
+/// two are joined by time rather than by position. A boundary no command
+/// claims is a compaction the runtime made on its own.
 ///
 /// Each command is claimed once and each boundary takes the latest still
-/// unclaimed before it, so a `/compact` that produced no boundary — 54 over the
-/// same corpus — is passed over rather than charged to a later compaction.
+/// unclaimed before it, so a `/compact` that produced no boundary is passed
+/// over rather than charged to a later compaction.
 fn attach_instructions(compactions: &mut [Compaction], commands: &mut Vec<(Timestamp, String)>) {
     commands.sort_by_key(|(at, _)| *at);
     compactions.sort_by_key(|c| c.citation.timestamp);
@@ -225,11 +214,10 @@ pub struct SessionFacts {
 /// One session's transcripts as a single sequence, each file's own order intact.
 ///
 /// A transcript is append-ordered, so its order is the order things happened.
-/// Its timestamps are not: over the local corpus's 921,963 adjacent pairs of
-/// consumed records, 0.18% carry a timestamp earlier than the one before them
-/// and 0.74% carry the same one. The inversions are mostly the operator — 59%
-/// a user record behind another and 25% one behind the boundary that compacted
-/// it — so they sit exactly where an instruction is being read. Sorting the
+/// Its timestamps are not: a record can carry a timestamp earlier than the one
+/// before it, or the same one. The inversions are mostly the operator — a user
+/// record behind another, or one behind the boundary that compacted it — so
+/// they sit exactly where an instruction is being read. Sorting the
 /// concatenation would rewrite that order, including for a session with no
 /// subagent, where there is nothing to interleave at all.
 ///

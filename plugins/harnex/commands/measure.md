@@ -62,12 +62,11 @@ harnex session submissions [--since <t>] [--project <dir>] --with-text [--sample
 
 `--sample` defaults to `[session] submission_sample`. **Absent, that returns
 the window whole**, and §3 dispatches an agent per 25 of them. Divide before
-dispatching and say the number then: measured, 97 instructions cost four agents
-and 648k tokens, and a first run with no baseline takes the corpus whole, which
-is every project on the machine unless `--project` narrows it. Above a handful
-of batches, tell the operator the count and let them cap it. Evidence the
-envelopes do not carry does not exist — do not supply it from reading
-transcripts by hand.
+dispatching and say the number then: a first run with no baseline takes the
+corpus whole, which is every project on the machine unless `--project` narrows
+it. Above a handful of batches, tell the operator the count and let them cap
+it. Evidence the envelopes do not carry does not exist — do not supply it from
+reading transcripts by hand.
 
 **If a cost source is installed, take it too.** The transcripts time a run and
 never a call, and they carry no price at all. A telemetry collector keyed by
@@ -128,9 +127,8 @@ Report per kind — instructions, median `agent_turns`, `tokens.output`,
 against that kind's own instruction count**, never as a share. `min_support` is
 the floor for subtracting two rates in a comparison and this is one window
 described, where the denominator is on the page: applied here it withholds
-everything, because a kind holds a fraction of a window and the smallest would
-need a thousand instructions to clear it — measured over 97, the largest kind
-was 28.
+every kind holding fewer instructions than the floor, and a kind holds only a
+fraction of a window.
 
 A median answers what a kind costs *each time*, which is the question for
 every kind but one. `continue` — "keep going", "next round" — carries no
@@ -187,9 +185,9 @@ same constraint has to be supplied by hand across sessions, its home is
 operator runs an output style, an appended system prompt, or a hook that
 rewrites their input, that text arrives inside the turn the runtime records as
 typed — so it counts as them repeating themselves, and neither a field nor a
-ratio separates the two (`session::prompt` refuses both, and says what was
-measured). Prescribing a rule for one of those installs what is installed.
-Reading the citation is what tells them apart, and it is cheap on exactly the
+ratio separates the two (`session::prompt` refuses both, and says why).
+Prescribing a rule for one of those installs what is installed. Reading the
+citation is what tells them apart, and it is cheap on exactly the
 widest paragraphs, which is where the prescription would land.
 
 **Look at consecutive instructions, not only at each one.** Two shapes, and the
@@ -221,9 +219,8 @@ are three findings with three fixes. Open the citations and let the judge
 separate them; where `compactions` is non-empty, the timestamps settle the
 first case outright.
 
-Report the two separately and never sum them — over one real corpus the split
-is 15% to 72%, and reading the total as the first prescribes installation for
-something installation does not touch.
+Report the two separately and never sum them: reading the total as the first
+prescribes installation for something installation does not touch.
 
 **`across_sessions` is null where the window holds instructions from fewer
 than two sessions**, which any window scoped with `--session` does. Say that
@@ -231,8 +228,7 @@ the question was not asked; a null there is not an answer of none.
 
 **Say what the instrument looked at before saying what it found.**
 `block_chars` against `authored_chars` is the share of the operator's writing
-that was long enough to be a paragraph at all — measured, 93% and 96% over two
-projects. The rest is invisible to both fields, and so is anything restated in
+that was long enough to be a paragraph at all. The rest is invisible to both fields, and so is anything restated in
 different words, because matching is exact by design: a similarity threshold is
 a language-dependent constant and this module refuses one. So a low repetition
 figure means either that little was repeated or that little was examined, and
@@ -241,9 +237,8 @@ only these two numbers together say which.
 The floor is a length, and a character is not a constant amount of meaning: the
 same instruction is two to three times shorter in a language that writes a word
 in one or two characters than in one that spells it out. Say how many
-instructions fell under it and what share of `agent_turns` they carried —
-measured over a Korean-language window, 19 of 75 instructions and 17% of the
-turns. Where that share is large the floor is set for another language and
+instructions fell under it and what share of `agent_turns` they carried. Where
+that share is large the floor is set for another language and
 belongs in `harness.toml`.
 
 **Neither field says a paragraph is a constraint.** It is an exact paragraph
@@ -253,9 +248,8 @@ Open the citations and read the text before calling any of them a rule.
 **Then check whether the constraint is already installed before prescribing
 that it be.** `rule_loads` lists the memory the transcript records the runtime
 attaching, the always-loaded set among it. Read the files its rows name before
-calling a paragraph uninstalled — measured over one window, the largest of
-these paragraphs were that project's always-loaded rule file in translation, in
-force the whole time.
+calling a paragraph uninstalled: a paragraph retyped in another language can
+be an always-loaded rule file, in force the whole time.
 
 **Then report what survived as candidates — and record nothing.** What is
 left is a candidate for the promotion gate the harness's governance rule sets:
@@ -345,9 +339,9 @@ whoever wants to reopen the file, not in the sentence doing the work.
 **2. What leaks every session.** §5, plus `interventions` by kind and
 `post_commit_reedits`. Say over how many distinct `commit` values it is spread
 before saying it per commit: re-edits concentrated in one interval are one
-commit called done early, and the same count spread across many is a habit of
-declaring early — measured, 244 of 246 fell in a single interval, where
-"commit later" is the wrong prescription. Compaction belongs here when present: report
+commit called done early, for which "commit later" is the wrong prescription,
+and the same count spread across many is a habit of declaring early. Compaction
+belongs here when present: report
 tokens in and out, that `resumed_tokens` is what the request after the boundary
 actually carried — the saving is measured against that and not against the
 summary, which the runtime rebuilds a prompt on top of — and that the runtime's
@@ -383,8 +377,7 @@ compaction what to keep (absent = the runtime compacted on its own, `0` = they
 compacted and said nothing); under `--with-text`, `instruction` is what they
 said. Do not report a with-instruction against without-instruction comparison:
 absent means the runtime hit its own limit, so the two groups differ by who
-decided as well as by what was said, and the smaller one is 11 of 317 over the
-local corpus — under `min_support` before the confound is even reached.
+decided as well as by what was said.
 
 Open the largest recurring paragraph and quote it the way section 1 quotes
 its cases — the count names a leak and the paragraph is what leaks. Then
@@ -408,8 +401,7 @@ is what was actually called; an element the operator built and never invoked is 
 `--project`, where the tree can be listed. Read an agent's spawn count beside
 the skill that owns its procedure: an agent dispatched an order of magnitude
 more often than the loop built to drive it says the procedure is being run
-ad hoc, without the convergence accounting the skill carries — measured, one
-reviewer agent at 668 spawns against 13 invocations of its loop. Report the
+ad hoc, without the convergence accounting the skill carries. Report the
 ratio, not a verdict; the operator knows which dispatches were deliberate. `blocked` is where the harness and
 their habits disagree — report the concentration first (attempts against
 distinct calls), because diffuse friction points at a broad rule and repeated
@@ -441,9 +433,8 @@ describing the change. Everything else goes in an appendix.
 - `blocked` lists only calls refused more than once; a single refusal is not a
   pattern and most refusals never repeat
 - a commit is a floor: the runtime records some and not others, so
-  `repository.authored_in_span` is what `commits` is a floor against — measured,
-  41 of 115 over one project and 1,724 of 4,502 over another. A per-commit
-  **rate** is not high for that reason:
+  `repository.authored_in_span` is what `commits` is a floor against. A
+  per-commit **rate** is not high for that reason:
   a re-edit is only found against a commit the window observed, so both sides
   of the ratio are over the same commits. Re-denominating it in
   `authored_in_span` assumes the unobserved commits were never re-edited
@@ -455,9 +446,8 @@ describing the change. Everything else goes in an appendix.
   Per-call time comes from a cost source or from nowhere; `elapsed_ms` is the
   span from an instruction to the last record made under it, so it holds the
   agent's work and not the wait before the next instruction. The runtime's own
-  `turn_duration` is not read: it measures stop to stop, which over the local
-  corpus reaches 245 hours for one record and charges a session left open to
-  whoever spoke last
+  `turn_duration` is not read: it measures stop to stop, which charges a
+  session left open to whoever spoke last
 - `written` names what `Write` and `Edit` were pointed at, so work done through
   a shell leaves nothing there; `committed` is where the work landed, and needs
   `--project` over a git work tree. Both are absolute, so what an instruction
@@ -479,8 +469,7 @@ describing the change. Everything else goes in an appendix.
   rates taken over the text are withheld, and the window answers about
   everything else
 - `rule_loads` is the memory the transcript records the runtime attaching. A
-  window whose up-front set went unrecorded — 8 of 235 sessions and 109 of 886
-  compacted windows over the local corpus — leaves it out, so this is a floor
+  window whose up-front set went unrecorded leaves it out, so this is a floor
   on what was in force. `sidechain` says whether a subagent's window received
   it, and every subagent lands in the one row, so no row is any single context's
   size — rank the two sides apart and read either as what the file cost the run.
@@ -496,9 +485,7 @@ describing the change. Everything else goes in an appendix.
   by its uuid, a message by the transcript that wrote it — and
   `records_duplicated` says how many were discarded. One shape escapes: where
   the transcript that reported a message first had its stream cut, its partial
-  count is the one kept. Seen at 201 of 285,233 messages on one corpus and at
-  none on a later, smaller one, so it is a shape to know about rather than a
-  rate to expect
+  count is the one kept
 - a path containing a control character is reported as git spells it, escaped
 - `unreachable` is not undone, and a hand-undone change is not `reverted_by`
 - §3's judged findings are readings by the model in `session-judge`, over the

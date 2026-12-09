@@ -628,9 +628,8 @@ fn a_fragment_never_replaces_an_incumbent_of_a_different_shape() {
 /// This is the common case, not the exceptional one. Claude Code reads a root
 /// `CLAUDE.md` with no `.claude/` directory at all, so "no `.claude/`" — the
 /// condition scaffold mode is defined by — says nothing about whether a
-/// `CLAUDE.md` exists; seven of the repositories this was measured against
-/// were in exactly that state, one of them 306 lines. A repo with git hooks
-/// already has `hooks/`, which is where four `copy` artifacts land.
+/// `CLAUDE.md` exists. A repo with git hooks already has `hooks/`, which is
+/// where four `copy` artifacts land.
 #[test]
 fn scaffolding_over_an_incumbent_preserves_it() {
     let templates = plugin_templates();
@@ -754,11 +753,10 @@ fn scaffolding_over_an_incumbent_preserves_it() {
 /// A repository with two stacks gets both, and neither displaces the other.
 ///
 /// Detection answers with a set: a lockfile is evidence a stack is present,
-/// never evidence it is the only one. Two of the repositories this was measured
-/// against carry `pnpm-lock.yaml` and `uv.lock` together — one of them 17,085
-/// `.py` files beside 3,433 `.ts` — so resolving the pair by row order would
-/// wire a formatter that silently skips most of the source and grant a
-/// toolchain the majority language never uses.
+/// never evidence it is the only one. In a repository carrying
+/// `pnpm-lock.yaml` and `uv.lock` together, resolving the pair by row order
+/// would wire one stack's formatter, which silently skips the other's source,
+/// and grant one toolchain while withholding the other.
 #[test]
 fn a_two_stack_repo_gets_both_language_tiers() {
     let templates = plugin_templates();

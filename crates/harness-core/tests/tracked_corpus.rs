@@ -1,9 +1,7 @@
 //! The pin for `common::tracked`: an untracked file is not in the corpus.
 //!
-//! Proven once by hand with an untracked rule the plugin guard could not see
-//! and the same rule, tracked, that failed it — and a defect worth fixing is
-//! worth holding in place, because the walk it replaced is the natural thing
-//! to write back.
+//! A directory walk is the natural thing to write in its place, and it reads
+//! an untracked file, so the behaviour is held here.
 
 mod common;
 

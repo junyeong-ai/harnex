@@ -1,10 +1,9 @@
 //! # record — the transcript shapes this module consumes, and what it could not read
 //!
 //! A Claude Code transcript is JSONL whose vocabulary is undocumented and
-//! moves: the local corpus spans 21 runtime versions and 23 record `type`
-//! values this binary does not read, several of which arrived recently.
-//! Modelling that vocabulary as a closed enum would make a future record type a
-//! parse failure, and a parse failure that is skipped reads as a shorter
+//! moves: a runtime release can add record `type` values this binary does not
+//! read. Modelling that vocabulary as a closed enum would make a future record
+//! type a parse failure, and a parse failure that is skipped reads as a shorter
 //! session — a *better* number, arrived at silently. So only the types this
 //! module consumes are closed; every other value is counted into [`Coverage`]
 //! under its own name, and `system`, whose subtypes are read only in part, is
@@ -22,8 +21,7 @@
 //! A denied tool call is attributed the same way. The runtime writes its reason
 //! into the result's message text, which would have to be pattern-matched; it
 //! also writes `tool_use_id`, which resolves to the call that was denied
-//! through the ordinary Anthropic tool protocol. Measured over 1,085 denials,
-//! that link resolves 100% of them, so the text is never read.
+//! through the ordinary Anthropic tool protocol, so the text is never read.
 //!
 //! ## What this module refuses to do
 //!
@@ -63,25 +61,21 @@ const AUTHORED_PROMPT_SOURCES: &[&str] = &["typed", "queued"];
 /// This is what makes a submission boundary observable rather than guessed. A
 /// person sending three messages before the agent replies has sent one
 /// instruction, and asking a clock how close together they arrived is a proxy
-/// for a fact the runtime already wrote down. Measured across 430 consecutive
-/// pairs under ten seconds, 79% end in this source; the gap threshold that
-/// would have stood in for it is deleted rather than tuned.
+/// for a fact the runtime already wrote down, so no gap threshold stands in
+/// for it.
 ///
 /// It says the operator did not wait, not what they meant by it — see
 /// [`UserTurn::follows_agent_output`].
 const QUEUED_PROMPT_SOURCE: &str = "queued";
 
 /// The attachment carrying a memory file the runtime loaded because work
-/// reached its path. Its path and content are present on all 25,876 in the
-/// local corpus.
+/// reached its path.
 const NESTED_MEMORY_ATTACHMENT: &str = "nested_memory";
 
 /// The attachment carrying the memory a session is given without reaching a
 /// path — the operator's `CLAUDE.md`, the project's, and every rule without
-/// `paths:`. Over the local corpus's main threads it arrives before the first
-/// answer of 227 of 235 sessions and of 777 of 886 compacted windows, and 223
-/// times inside a window; all 14,931 of its file entries carry a path and
-/// content.
+/// `paths:`. It usually arrives before the first answer of a session or of a
+/// compacted window, and can also arrive inside one.
 const INSTRUCTIONS_ATTACHMENT: &str = "instructions";
 
 /// The system record carrying one Stop event's hook accounting.
@@ -101,8 +95,8 @@ const COMMAND_ARGS_CLOSE: &str = "</command-args>";
 /// The runtime writes the command into a record of its own and the operator
 /// never types that wrapper, so a turn it attributes to the operator quoting the
 /// tag — a prompt about this very feature — is their prose and not a command.
-/// Both conditions are the measured shape: over the local corpus all 373 command
-/// records open with the tag and none carries a prompt source.
+/// Both conditions are the shape the runtime writes: a command record opens
+/// with the tag and carries no prompt source.
 ///
 /// `None` where the turn is not a compact command. `Some("")` where it is one
 /// given no arguments — the operator compacting without saying what to keep,
@@ -130,8 +124,8 @@ pub(crate) fn compact_instruction(turn: &UserTurn) -> Option<String> {
 /// the operator wrote — which is what lets it be reported plainly. The charge
 /// key's value IS operator-written, so only its size is ever read; the text
 /// stays out of this crate, which is why no verbatim-text option reaches it.
-/// `Task` and `Agent` both appear because the runtime renamed the tool and the
-/// corpus spans both. Slash commands are absent: their `command` carries
+/// `Task` and `Agent` both appear because the runtime renamed the tool and a
+/// corpus can span both. Slash commands are absent: their `command` carries
 /// arguments as well as a name, so it is operator text and not an element.
 ///
 /// Public because the telemetry emit hook's matcher must name exactly these
@@ -149,15 +143,13 @@ pub struct AssetCall {
     pub kind: String,
     pub name: String,
     /// Characters of what the call handed the element — an agent's `prompt`,
-    /// a skill's `args`. A floor where the key is optional: every one of the
-    /// 2,430 `Agent` calls in the local corpus carries a `prompt`, while 202
-    /// of 249 `Skill` calls carry `args` and the other 47 pass the skill's
-    /// name alone, which is zero characters handed and not an unread one.
+    /// a skill's `args`. A floor where the key is optional: a `Skill` call can
+    /// pass the skill's name alone, which is zero characters handed and not an
+    /// unread one.
     ///
     /// Only a string is read, so a charge the record carries as some other
-    /// shape reads as zero beside those 47. No such call is in the corpus the
-    /// figures above count, and a reader that needs the two apart needs a
-    /// record that distinguishes them first.
+    /// shape reads as zero beside those, and a reader that needs the two apart
+    /// needs a record that distinguishes them first.
     pub chars: usize,
 }
 
@@ -233,9 +225,8 @@ wire_enum! {
         /// A subagent transcript turn.
         Sidechain => "sidechain",
         /// No `origin.kind`. The runtime made no authorship claim, so neither does
-        /// this module. Measured at roughly 45% of text-bearing user records across
-        /// every runtime version in the local corpus — it is the ordinary shape of
-        /// interrupts, resumptions and injected context, not a defect.
+        /// this module. It is the ordinary shape of interrupts, resumptions and
+        /// injected context, not a defect.
         Unclaimed => "unclaimed",
     }
 }
@@ -282,17 +273,14 @@ pub struct Denial {
 /// A refused call is not a failure — it never ran, and it is grouped in
 /// `harness.denials` instead. The runtime marks a refusal with its own field
 /// and marks the result an error as well, so counting the error flag alone
-/// would report the harness's refusals as the tool's failures: measured over
-/// one corpus, 528 of 1,944 flagged results are refusals, and no refusal
-/// arrives without the flag.
+/// would report the harness's refusals as the tool's failures.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
 )]
 pub struct ToolUse {
     pub calls: usize,
     /// A floor: a result whose call is recorded in another transcript cannot be
-    /// attributed to a tool and is not counted here — 1 of 7,194 over the local
-    /// corpus.
+    /// attributed to a tool and is not counted here.
     pub failed: usize,
 }
 
@@ -322,8 +310,7 @@ pub struct ToolResult {
     /// Characters of its text.
     pub chars: usize,
     /// Whether text is all it carried, so `chars` is its whole size. An image
-    /// or a tool reference enters context with no characters to count — 4,949
-    /// of the local corpus's 450,677 results carry one.
+    /// or a tool reference enters context with no characters to count.
     pub text_only: bool,
 }
 
@@ -336,14 +323,13 @@ pub struct UserTurn {
     /// when there are none: a tool result is a tool result, not a turn.
     pub text: Option<String>,
     /// Whether the text is all the turn carried beside its tool results, so
-    /// its characters are the turn's whole size. A pasted image is not text —
-    /// 76 of the local corpus's 1,702 text turns sent as blocks carry one.
+    /// its characters are the turn's whole size. A pasted image is not text.
     pub text_only: bool,
     /// The tool results this record carried, in block order.
     pub results: Vec<ToolResult>,
     /// Whether the runtime marked this turn as the summary a compaction left
-    /// for the next window. All 913 in the local corpus carry no `origin`, so
-    /// without the mark each reads as an unclaimed turn.
+    /// for the next window. A summary carries no `origin`, so without the mark
+    /// each reads as an unclaimed turn.
     pub compact_summary: bool,
     /// Whether the runtime marked this turn as submitted while the agent was
     /// working. Only meaningful on an [`Authorship::Authored`] turn.
@@ -353,24 +339,22 @@ pub struct UserTurn {
     /// The two readings of [`UserTurn::queued`] separate here and nowhere
     /// else. A queued turn with nothing produced yet is the operator still
     /// composing; a queued turn after the agent has spoken is the operator
-    /// reacting to what it did. Measured across the local corpus the split is
-    /// 430 to 437, so treating every queued turn as one instruction folds half
-    /// of them into an instruction they were arguing with.
+    /// reacting to what it did, so treating every queued turn as one
+    /// instruction folds the second kind into an instruction it was arguing
+    /// with.
     pub follows_agent_output: bool,
     /// Whether the runtime recorded this turn as the point an agent turn was
     /// cut short.
     ///
-    /// A floor, not a count: measured against the runtime's own wording over
-    /// the local corpus the field is present on 216 of 394 interruptions
-    /// (54.8%). Reading it as the number of interruptions understates them.
+    /// A floor, not a count: the runtime writes the field on only some of the
+    /// interruptions its own wording records. Reading it as the number of
+    /// interruptions understates them.
     pub interrupted: bool,
     /// The commit a tool result on this record reported.
     ///
     /// A floor. The runtime attaches `gitOperation` to some commits and not
-    /// others — measured against one project's history, 29 of git's 42 over
-    /// the span it recorded any at all. Anything denominated in observed
-    /// commits therefore reads high, and `repository.authored_in_span` is what
-    /// makes the gap visible.
+    /// others. Anything denominated in observed commits therefore reads high,
+    /// and `repository.authored_in_span` is what makes the gap visible.
     pub commit: Option<String>,
     /// The file a tool result on this record reported editing.
     pub edited_file: Option<PathBuf>,
@@ -381,9 +365,8 @@ pub struct UserTurn {
     /// [`UserTurn::denial`] and never both.
     pub failed_tool: Option<String>,
     /// The runtime's id for the prompt this record was made under, which hook
-    /// payloads carry as `prompt_id`. Only user records carry it — 10,875 of
-    /// this project's 10,899 main-thread ones — and a subagent's records carry
-    /// the parent's: every id in its 186 subagent transcripts is in the parent's.
+    /// payloads carry as `prompt_id`. Only user records carry it, and a
+    /// subagent's records carry the parent's.
     pub prompt_id: Option<String>,
 }
 
@@ -419,15 +402,15 @@ pub struct AssistantTurn {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Compaction {
     pub citation: Citation,
-    /// The runtime's own word for why. `manual` and `auto` over the local
-    /// corpus, kept as a string because the vocabulary is upstream.
+    /// The runtime's own word for why, such as `manual` or `auto`, kept as a
+    /// string because the vocabulary is upstream.
     pub trigger: String,
     pub pre_tokens: u64,
     pub post_tokens: u64,
     /// The session's running total, not this event's drop. It equals
-    /// `pre_tokens - post_tokens` only on a session's first compaction — 52 of
-    /// 53 measured — and rises monotonically after, so summing it across a
-    /// session counts the same tokens again at every boundary.
+    /// `pre_tokens - post_tokens` only on a session's first compaction and
+    /// rises monotonically after, so summing it across a session counts the
+    /// same tokens again at every boundary.
     pub cumulative_dropped_tokens: u64,
     pub duration_ms: u64,
     /// What the next main-thread request actually carried.
@@ -436,15 +419,12 @@ pub struct Compaction {
     /// on top of it. Their difference is an upper bound on what the runtime
     /// rebuilds — the system prompt, the tool definitions and the always-loaded
     /// memory, none of which a compaction can drop — because it also carries
-    /// whatever else reached the first charged message. Measured over 397
-    /// boundaries in the local corpus it ran 33.2k to 79.8k, against summaries
-    /// whose median was 17.5k.
+    /// whatever else reached the first charged message.
     ///
     /// `None` where no charged main-thread request reached this boundary before
-    /// the window ended or the session compacted again — 6 of the local corpus's
-    /// 403, every one of them the last boundary its session had. A subagent's
-    /// turn is passed over: it runs on its own context, which this boundary did
-    /// not touch, and so is a subagent's own boundary, for the same reason
+    /// the window ended or the session compacted again. A subagent's turn is
+    /// passed over: it runs on its own context, which this boundary did not
+    /// touch, and so is a subagent's own boundary, for the same reason
     /// `recovery` reads only the main thread.
     pub resumed_tokens: Option<u64>,
     /// How much the operator asked the compaction to keep, in characters.
@@ -457,10 +437,7 @@ pub struct Compaction {
     pub instruction: Option<String>,
     /// Whether a subagent's window was compacted rather than the main thread's.
     /// A subagent's transcript carries its parent's session id, so this is what
-    /// separates the two boundaries. None of the local corpus's 422 boundary
-    /// records was a subagent's, which makes this a guard rather than a
-    /// population; those 422 become the 403 counted above once fork replays and
-    /// records repeated across transcripts are dropped.
+    /// separates the two boundaries.
     pub sidechain: bool,
 }
 
@@ -505,7 +482,7 @@ impl TokenUse {
 pub struct Attachment {
     pub citation: Citation,
     /// The runtime's name for it, kept as a string because the vocabulary is
-    /// upstream and grows: 48 names over the local corpus.
+    /// upstream and grows.
     pub kind: String,
     /// Characters the runtime recorded rendering into context. Present on every
     /// memory attachment from runtime 2.1.263 and on none before 2.1.261, so
@@ -514,9 +491,8 @@ pub struct Attachment {
     /// Memory files it carried. Empty for every attachment that is not memory.
     pub memory: Vec<LoadedFile>,
     /// Whether a subagent's window received it rather than the main thread's.
-    /// Measured over the local corpus, 71.2% of memory characters were a
-    /// subagent's, and 601 of 1,722 files entered both — so which window a
-    /// load reached is most of what a total hides.
+    /// A subagent loads memory into its own window, and the same file can
+    /// enter both, so a total across them hides which window a load reached.
     pub sidechain: bool,
 }
 
@@ -592,9 +568,7 @@ pub struct Coverage {
     pub records_malformed: usize,
     /// Records the runtime carried in from the session this one was forked
     /// from. The work they describe happened there and is counted there, so a
-    /// window that reads both files counts it once — measured over one corpus,
-    /// 54,965 such records, every one of which is also in the file it came
-    /// from.
+    /// window that reads both files counts it once.
     ///
     /// Zero on a baseline whose `oracle_version` predates this counter, which
     /// is what that field is for.
@@ -605,8 +579,8 @@ pub struct Coverage {
     pub records_duplicated: usize,
     /// Turns that reported what they spent without naming the message they
     /// belong to, so the charge could not be held against its message and was
-    /// taken as new. Zero across every record of the local corpus; a non-zero
-    /// here says the shape moved and the token counts are a ceiling.
+    /// taken as new. A non-zero here says the shape moved and the token counts
+    /// are a ceiling.
     pub turns_charged_without_a_message: usize,
     /// Record kinds present in the input that this module does not consume.
     /// A type with a sub-vocabulary is keyed `type:subtype`, so consuming one
@@ -878,8 +852,8 @@ fn tool_result(
 }
 
 /// Characters of what a record says it rendered into context, or `None` where
-/// `rendered` is in a shape this reader does not know. Every one in the local
-/// corpus is a list of `{content}` strings.
+/// `rendered` is in a shape this reader does not know. The shape it knows is a
+/// list of `{content}` strings.
 fn rendered_chars(rendered: &serde_json::Value) -> Option<usize> {
     rendered
         .as_array()?
@@ -973,12 +947,12 @@ pub struct Window<'a> {
 /// What a transcript's thread holds, taken from every record in the file before
 /// any is filtered.
 ///
-/// A transcript is one thread: every record in the local corpus's subagent
-/// files is marked sidechain, and none in a main file. Its context carries
-/// records a window leaves out — those before `since`, outside `project`, the
-/// conversation a fork replays — and records this reader cannot emit, so each
-/// record is taken in once, in file order, and what is read off the thread does
-/// not depend on which window asked.
+/// A transcript is one thread: every record in a subagent file is marked
+/// sidechain, and none in a main file. Its context carries records a window
+/// leaves out — those before `since`, outside `project`, the conversation a
+/// fork replays — and records this reader cannot emit, so each record is taken
+/// in once, in file order, and what is read off the thread does not depend on
+/// which window asked.
 #[derive(Default)]
 struct Thread {
     /// Each tool call by id. A call always precedes its result inside one
@@ -1174,9 +1148,7 @@ pub fn read_transcript(
                 let text = content.and_then(text_of);
                 // A tool result is a `user` record carrying no turn. Counting
                 // one as a turn the runtime declined to attribute describes the
-                // protocol rather than the operator — measured over one
-                // project, 3,751 of the 3,859 records that would land in
-                // `unclaimed` are tool results.
+                // protocol rather than the operator.
                 if text.is_some() {
                     coverage.count_authorship(authorship);
                 }
@@ -1228,7 +1200,7 @@ pub fn read_transcript(
                     match block.get("type").and_then(serde_json::Value::as_str) {
                         Some("tool_use") => {}
                         // `redacted_thinking` is the API's other thinking
-                        // block; none is in the local corpus.
+                        // block.
                         Some("thinking" | "redacted_thinking") => {
                             thinking += 1;
                             continue;

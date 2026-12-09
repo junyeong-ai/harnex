@@ -43,7 +43,6 @@ wire_enum! {
         /// and later — carries the full thinking, restored from the block's
         /// signature, while the transcript holds only what the display setting
         /// returned: nothing under `omitted`, a summary under `summarized`.
-        /// 259,378 of the local corpus's 300,033 thinking blocks hold no text.
         AgentThinking => "agent-thinking",
         /// A user turn's text, named by its [`Authorship`].
         UserTurn => "user-turn",

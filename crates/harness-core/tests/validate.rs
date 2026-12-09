@@ -1145,8 +1145,7 @@ fn the_no_deny_advisory_is_project_scope_only() {
     // deny in `settings.local.json` withholds nothing — and that file is where
     // the generated `governance.md` sends a developer to record an override, so
     // flagging it made the harness scold an operator for following its own
-    // instructions. Measured against two real harnesses, this was the only
-    // finding either of them drew.
+    // instructions.
     let v = SettingsValidator::new();
     let json = r#"{ "permissions": { "allow": ["Bash(pnpm *)"] } }"#;
     for (scope, path) in [

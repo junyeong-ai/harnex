@@ -6,15 +6,13 @@
 //! boundary: the interval between two commits is bounded by the commits
 //! themselves.
 //!
-//! The alternative was an episode delimited by elapsed time, and it was
-//! measured rather than assumed. Gaps between authored turns decay smoothly —
-//! 26% fall in 10–30 minutes, 9% in 30–45, 5% in 45–60, 8% in 1–2 hours — with
-//! no valley anywhere to put a boundary in. Commits do not delimit work either:
-//! 44% of sessions contain none, and 61% of commit intervals contain no
-//! authored submission at all, because commits cluster inside a unit rather
-//! than bounding one. So neither a clock nor a commit gives a work unit, and
-//! this module claims neither. It reports the one thing both measurements
-//! support: a file was committed, and then edited again before the next commit.
+//! An episode delimited by elapsed time would need a gap length that separates
+//! units of work, and gaps between authored turns decay smoothly with no valley
+//! anywhere to put a boundary in. Commits do not delimit work either: a session
+//! can contain none, and commits cluster inside a unit rather than bounding
+//! one. So neither a clock nor a commit gives a work unit, and this module
+//! claims neither. It reports the one thing that needs neither: a file was
+//! committed, and then edited again before the next commit.
 //!
 //! ## What this module refuses to do
 //!

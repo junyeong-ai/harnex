@@ -61,8 +61,7 @@ pub enum EmitOutcome {
 /// only the element's own name-shaped field ever crosses, never a tool's
 /// arguments; and it stays a strict subset of what `session::asset_of` records
 /// with no validation at all. Proving membership would cost a project-tree read
-/// on every tool call, on the hot path, to reject a value already inert — a
-/// price the port source does not pay either (it checks shape, not membership).
+/// on every tool call, on the hot path, to reject a value already inert.
 ///
 /// A plugin element's invocation carries the namespace separator `:`
 /// (`plugin:name`) and so declines — correctly: the retirement sweep globs the

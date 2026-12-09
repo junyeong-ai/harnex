@@ -22,10 +22,10 @@ single-package scaffold), NOT a fallback that swallows an unrecognized stack.
 
 Row order is presentation, never precedence. Resolving two present stacks by
 which row comes first is a tiebreak wearing a decision's clothes, and it fails
-loudest exactly where it matters most: a measured repository here carries
-`pnpm-lock.yaml` beside `uv.lock` with 17,085 `.py` files against 3,433 `.ts`,
-so first-match-wins would wire `biome` as its formatter, grant `pnpm` and never
-`uv`, and skip 83% of the source in silence. That is the wrong-profile
+loudest exactly where it matters most: in a repository whose `pnpm-lock.yaml`
+sits beside a `uv.lock` and whose source is mostly Python, first-match-wins
+would wire `biome` as its formatter, grant `pnpm` and never `uv`, and skip most
+of the source in silence. That is the wrong-profile
 meta-failure arriving through the front door.
 
 | Signal | Stack |

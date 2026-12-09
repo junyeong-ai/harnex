@@ -31,10 +31,9 @@ use super::record::{Authorship, Citation, Record, TokenUse, ToolUse, UserTurn};
 /// The tool the runtime records when the agent stops and asks the operator
 /// rather than choosing for them.
 ///
-/// An exact floor on ambiguity, not a count of it: the tool resolves 257 times
-/// over the local corpus while a question asked in prose carries no marker at
-/// all. Zero here means the agent never used the tool, never that it never
-/// asked.
+/// An exact floor on ambiguity, not a count of it: a question asked in prose
+/// carries no marker at all. Zero here means the agent never used the tool,
+/// never that it never asked.
 pub(crate) const CLARIFYING_QUESTION_TOOL: &str = "AskUserQuestion";
 
 /// The submission boundary, and the only place it is decided.
@@ -93,9 +92,8 @@ pub struct Submission {
     /// prompt for what it delivers as well as for what the operator types — a
     /// background task's notification, a peer session's message — and those
     /// fall under the instruction standing. A message queued after the agent
-    /// spoke opens a new instruction yet kept its prompt's id 32 times of 45
-    /// over this project's corpus, so one id can sit in two consecutive
-    /// instructions.
+    /// spoke opens a new instruction yet can keep its prompt's id, so one id
+    /// can sit in two consecutive instructions.
     pub prompt_ids: Vec<String>,
     /// Operator turns folded into this instruction.
     pub turns: usize,
@@ -108,10 +106,9 @@ pub struct Submission {
     ///
     /// Taken from the records' own timestamps rather than from the runtime's
     /// `turn_duration`, which measures the interval between two stops and so
-    /// counts the operator's idle time as the agent's: measured over the local
-    /// corpus its longest value is 245 hours, matching the gap since the
-    /// previous stop to within a percent. This ends at the agent's last output,
-    /// so time spent waiting for the next instruction is nobody's work.
+    /// counts the operator's idle time as the agent's. This ends at the agent's
+    /// last output, so time spent waiting for the next instruction is nobody's
+    /// work.
     pub elapsed_ms: u64,
     /// Tool calls made under it, by tool. How the work was actually done,
     /// which is the half of a costly instruction its wording does not show.
@@ -119,9 +116,8 @@ pub struct Submission {
     /// Summing these across a window is a floor on the window's own counts,
     /// not a second way to compute them: a result that arrives with no
     /// instruction open belongs to no instruction and is counted only where
-    /// the window counts it. Measured over three projects the failures that
-    /// land that way are 3 of 98, 12 of 3,856, and none of 549 — the same
-    /// shortfall `denials`, `edits` and `commits` carry, for the same reason.
+    /// the window counts it. `denials`, `edits` and `commits` carry the same
+    /// shortfall, for the same reason.
     pub tools: BTreeMap<String, ToolUse>,
     /// Models that answered it. More than one means a comparison of token
     /// counts against another instruction is comparing model mixes too.

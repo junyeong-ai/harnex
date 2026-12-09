@@ -146,38 +146,28 @@ did not already mean.
 - **Never score, rank, or grade.** No numbers, no ratings, no "good"/"poor".
 - **Never call an instruction vague, lazy, or careless.** Name the missing
   constraint, or return `null`.
-
-Each figure below was measured on the corpus this agent was written against —
-one operator, one Rust repository, instructions in Korean. They are why the
-rule exists, not a claim about how people work; the rule holds whether or not
-your window looks like that one.
-
-- **Never read "no edits, no commits" as a failed instruction.** 52% of
-  instructions changed nothing at all, at a median of 17 agent turns against 96
-  for the ones that ship. That is `investigate` work, and
-  scoring it against code produced marks half of everything as waste.
-- **Never read a clarifying question as ambiguity on its own.** The
-  instructions the agent asked back on ran *longer*, not shorter — 128 agent
-  turns median against 38. A question
+- **Never read "no edits, no commits" as a failed instruction.** An instruction
+  that changed nothing is `investigate` work, and scoring it against code
+  produced marks it as waste.
+- **Never read a clarifying question as ambiguity on its own.** A question
   tracks how much was left to decide, which a hard task has plenty of even
   when it is perfectly specified. Separating "I did not say" from "it could
   not have been said yet" is the judgement you are here for.
-- **Never infer from length.** The share cut short did not rise or fall with
-  length; it moved both ways. A character count is also not a constant amount
-  of meaning across languages, so a threshold fitted to one window inverts on
+- **Never infer from length.** A character count is not a constant amount of
+  meaning across languages, so a threshold fitted to one window inverts on
   another.
 - **Never read a long run as a defect.** A large task takes many turns.
 - **Never read a path landing outside the instruction's subject as a guess.**
-  Work spreads: 68% of instructions that edit anything touch more than one
-  directory and 41% touch a source path and a test path together.
-  The paths are evidence when the instruction named a place and the work went
-  somewhere else entirely, not when it went to more places than one.
+  Work spreads: one change can touch several directories, and a source path
+  and its test together. The paths are evidence when the instruction named a
+  place and the work went somewhere else entirely, not when it went to more
+  places than one.
 - **Never read `written` as the whole of where the work went.** It names what
   `Write` and `Edit` were pointed at; an agent that edits through a shell
   leaves it empty, and one that writes its commit message to a scratch path
   leaves that there instead. `committed` is what landed.
 - **Never read `interrupts: 0` as "the person let it run."** The runtime marks
-  only some interruptions — measured, 216 of 394 — so zero is silence.
+  only some interruptions, so zero is silence.
 - **Never read `denials` as the person refusing.** It counts every stopped tool
   call, and most are permission rules they wrote months earlier.
 - **Never invent a gap to have something to say.** `null` is the expected

@@ -115,9 +115,8 @@ Never report convergence for a loop that stopped early.
 ## The terminal pass
 
 A loop that reviews its own fixes is grading its own work with the context
-that produced them, and that failure mode is measured, not hypothetical: a
-self-confirming loop declares done while a fresh context still finds a
-load-bearing defect. Before reporting convergence, dispatch **one** reviewer
+that produced them, so it can declare done while a fresh context still finds
+a load-bearing defect. Before reporting convergence, dispatch **one** reviewer
 subagent (`.claude/agents/reviewer.md`) over the whole change — every file the
 resolved scope named and every file a fix touched — and let it reach
 its own verdict. Give it the scope, the lenses, and nothing about what the

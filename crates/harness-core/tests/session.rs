@@ -1328,7 +1328,7 @@ fn a_metric_the_window_could_not_measure_is_absent_rather_than_zero() {
 
 #[test]
 fn a_record_on_the_boundary_belongs_to_one_of_the_two_windows() {
-    // Both turns land on the same instant, which 5.55% of adjacent records do.
+    // Both turns land on the same instant, which adjacent records can do.
     // Resuming from that instant would put them in the earlier window and the
     // later one, and a comparison would call the pair consecutive.
     let (dir, config) = corpus(&[(
@@ -3052,8 +3052,7 @@ fn a_prompt_the_operator_typed_is_prose_however_it_opens() {
 
 /// The runtime's own records quote the conversation back — a summary, a caveat
 /// wrapper — and a quoted command sits inside that text rather than opening it.
-/// The command record is the one that opens with the tag: measured over the
-/// local corpus, all 373 of them do.
+/// The command record is the one that opens with the tag.
 #[test]
 fn a_runtime_record_quoting_the_command_is_not_the_command() {
     let quoted = "This session is being continued. The operator ran \
@@ -3077,9 +3076,8 @@ fn a_runtime_record_quoting_the_command_is_not_the_command() {
 }
 
 /// A `/compact` that produced no boundary — the operator cancelled, or the
-/// session ended — belongs to no compaction. Measured over the local corpus 54
-/// commands end that way, and giving one to the next boundary would report an
-/// instruction against a compaction nobody gave it to.
+/// session ended — belongs to no compaction. Giving one to the next boundary
+/// would report an instruction against a compaction nobody gave it to.
 #[test]
 fn a_compact_that_produced_no_boundary_is_not_charged_to_the_next_one() {
     let (_dir, config) = corpus(&[(

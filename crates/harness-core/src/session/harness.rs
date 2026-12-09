@@ -15,9 +15,8 @@
 //! reason into the message text — which rule, or which part of a compound
 //! command needed approval — and reading that would be a pattern match against
 //! a literal that reports zero the day it is reworded. `tool_use_id` resolves
-//! the call structurally instead, on 100% of the denials measured, and the
-//! matching rule is simply not recorded anywhere. That limit is reported
-//! rather than worked around.
+//! the call structurally instead, and the matching rule is simply not
+//! recorded anywhere. That limit is reported rather than worked around.
 //!
 //! ## What this module refuses to do
 //!
@@ -45,9 +44,8 @@ use super::record::{Citation, LoadedFile, Record};
 ///
 /// Once is not a pattern, the same threshold `prompt` applies to a paragraph,
 /// and it is what separates a wall the operator keeps walking into from the
-/// ordinary friction of a broad rule. Measured over the local corpus the
-/// distinction matters: 2,848 refusals fall across 2,718 distinct calls, so
-/// listing every one would present diffuse friction as a list of habits.
+/// ordinary friction of a broad rule. Listing every refused call would
+/// present diffuse friction as a list of habits.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct BlockedCall {
     pub tool: Option<String>,
@@ -152,11 +150,10 @@ pub struct DenialGroup {
 ///
 /// Grouped by text rather than by path. A linked worktree checks the
 /// repository out under another root, so one file loads under a path per
-/// checkout, and a checkout is usually gone by the time a window is read —
-/// over one consumer's week, 2,397 of the 2,553 paths its memory loaded from no
-/// longer existed — so a path cannot be traced back to the file it copies. An
-/// edit makes a new text, so a file edited inside the window is a row per
-/// version it was loaded at.
+/// checkout, and a checkout is usually gone by the time a window is read, so
+/// a path cannot be traced back to the file it copies. An edit makes a new
+/// text, so a file edited inside the window is a row per version it was
+/// loaded at.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RuleLoadGroup {
     /// Every path this text was loaded from, most loads first. More than one
@@ -192,10 +189,9 @@ pub struct HookCost {
     /// bought nothing: a Stop wrapper that reports rather than blocks exits 0
     /// by design, and the fields that would show what a hook produced —
     /// `hasOutput`, `hookAdditionalContext` — belong to the Stop event rather
-    /// than to a hook inside it. Every Stop in the measured corpus ran three to
-    /// six hooks (single-hook stops: 0 of 7,195), so none of them resolves to
-    /// one hook even in principle. Cost is attributable here; value is not, and
-    /// a removal gated on this zero would mark every hook there is.
+    /// than to a hook inside it, so a Stop that ran several hooks resolves to
+    /// no one of them even in principle. Cost is attributable here; value is
+    /// not, and a removal gated on this zero would mark every hook there is.
     pub stops_with_prevention: usize,
     pub span: Span,
 }

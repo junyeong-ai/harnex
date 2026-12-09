@@ -492,10 +492,8 @@ fn decode_numeric_escape(rest: &str) -> Result<Option<(char, usize)>, SplitError
 /// as commands of their own.
 ///
 /// It bounds what a line costs as well as the stack: each level reads its own
-/// text, so a byte nested `d` deep is read `d` times. Measured on a release
-/// build over 250 KB of `"$(#)"` repeated, 0.011 s at depth 0 and 0.679 s at
-/// depth 32 — linear in the depth, and the cap is what keeps that a multiple
-/// rather than a ladder.
+/// text, so a byte nested `d` deep is read `d` times — linear in the depth,
+/// and the cap is what keeps that a multiple rather than a ladder.
 const MAX_NESTING_DEPTH: usize = 32;
 
 /// Byte index just past the `)` closing a `$(` that opened before `start`.

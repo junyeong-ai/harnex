@@ -15,12 +15,11 @@
 //! ## What this module refuses to do
 //!
 //! - Never treat a refused tool call as an intervention. `user-rejected` reads
-//!   like the operator saying no, and over the local corpus it is four
-//!   different events sharing one wire value: a compound command whose
-//!   sub-command needed approval (143), an expansion guard (38), a single
-//!   command needing approval (37), and the operator actually refusing (32).
-//!   The four are separable only in the message text. Counting all of them
-//!   would report interventions at thirteen times their observed number.
+//!   like the operator saying no, and it is four different events sharing one
+//!   wire value: a compound command whose sub-command needed approval, an
+//!   expansion guard, a single command needing approval, and the operator
+//!   actually refusing. The four are separable only in the message text.
+//!   Counting all of them would report the other three as interventions.
 //! - Never infer an interruption from wording. The marker is a floor and is
 //!   published as one; the alternative reports zero the day the wording moves.
 
@@ -38,8 +37,8 @@ wire_enum! {
         /// The operator sent an instruction while the agent was working, after it
         /// had already produced output.
         Steering => "steering",
-        /// The runtime recorded an agent turn as cut short. A floor: over the
-        /// local corpus the marker is present on 216 of 394 interruptions (54.8%).
+        /// The runtime recorded an agent turn as cut short. A floor: the runtime
+        /// records the marker on only some interruptions.
         MarkedInterrupt => "marked-interrupt",
     }
 }

@@ -16,8 +16,8 @@ Re-verifying is reading every bullet of a surface, not re-deriving its
 mirrored sets: the stamp's digest vouches for the sets and its date is the
 only thing that speaks for the prose (`spec::SpecSurface`). Where a bullet
 says what the runtime does rather than what a page lists, ask the corpus —
-`harnex session facts` reads transcripts of the runtime doing it, and it has
-already contradicted both a page and the binary's own schema.
+`harnex session facts` reads transcripts of the runtime doing it, which can
+contradict both a page and the binary's own schema.
 
 ## Hooks (/en/hooks)
 
@@ -107,11 +107,9 @@ already contradicted both a page and the binary's own schema.
   that inherits stdout and stderr keeps a hook that is not `async` running for
   up to 10 seconds after its own process exits: `&` does not detach.
   Reproduced — a verifier running `sleep 2 &` costs 2067 ms, and 32 ms once
-  the child's stdout is redirected. Not a rounding error in practice: a
-  backgrounded notification sound was the single largest hook cost in both
-  repositories measured over a fourteen-day window. And a hook that prints an
-  allow and then leaves such a child gets its tool call BLOCKED (`stdio went
-  quiet`). Redirect the child (`>/dev/null 2>&1 &`), or declare the handler
+  the child's stdout is redirected. And a hook that prints an allow and then
+  leaves such a child gets its tool call BLOCKED (`stdio went quiet`).
+  Redirect the child (`>/dev/null 2>&1 &`), or declare the handler
   `async`.
 - **`*` / `""` / an omitted matcher all match everything.** What the other
   spellings mean is the measured grammar above, whose tiers are owned by

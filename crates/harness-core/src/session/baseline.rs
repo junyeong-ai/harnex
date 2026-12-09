@@ -130,12 +130,9 @@ wire_enum! {
         /// rather than a size. A subagent's prompts are in the numerator and
         /// its turns are not in the denominator, the way
         /// `output_tokens_per_submission` also has it: what an instruction
-        /// cost is the whole of what it set running, and across the local
-        /// corpus's 272,706 charged messages a subagent supplied 21.1% of that.
-        /// No command splits tokens by window, so that share is measured off
-        /// the transcripts rather than read back out of a result. Read beside
-        /// `dropped_tokens_per_submission` — emptying the context sooner
-        /// lowers this and raises that, so neither moves alone.
+        /// cost is the whole of what it set running. Read beside
+        /// `dropped_tokens_per_submission` — emptying the context sooner lowers
+        /// this and raises that, so neither moves alone.
         PromptTokensPerSubmission => "prompt_tokens_per_submission",
         /// Times the agent stopped and put the choice to the operator, through
         /// the one tool the runtime records it with.
@@ -149,7 +146,6 @@ wire_enum! {
         /// that asks less and is corrected more decided what it should have
         /// put to the operator, and one that asks more without being corrected
         /// less is spending their attention on choices it could have made.
-        /// Over the local corpus it runs 0.079, and 0.023 to 0.085 by project.
         QuestionsPerSubmission => "questions_per_submission",
         /// Characters the agent put in front of the operator, per instruction.
         ///
@@ -160,10 +156,8 @@ wire_enum! {
         /// calls raises this and is what lets the operator stop a run early,
         /// while a closing report that outgrows the reading time it is given
         /// raises it too. Read it against `steering_per_submission`, which is
-        /// what a report that did not land looks like. Over the local corpus it
-        /// runs 3,578 characters an instruction against 9.2M output tokens in
-        /// one project alone, so what the operator reads is a small part of
-        /// what the agent writes and a rate over tokens says nothing about it.
+        /// what a report that did not land looks like. A rate over tokens says
+        /// nothing about what the operator reads.
         AgentCharsPerSubmission => "agent_chars_per_submission",
     }
 }

@@ -9,9 +9,9 @@
 //! git about what `always_loaded` resolves for a session in the project, beside
 //! the declared `harness_paths`.
 //!
-//! The transcript abbreviates a commit to seven or nine characters — measured,
-//! 2,071 at nine and 241 at seven — so nothing here resolves one itself. Git is
-//! asked, because a prefix is not a commit until a repository says which one.
+//! The transcript abbreviates a commit to seven or nine characters, so nothing
+//! here resolves one itself. Git is asked, because a prefix is not a commit
+//! until a repository says which one.
 //!
 //! ## What this module refuses to do
 //!
@@ -19,9 +19,8 @@
 //!   amend, a reset and an unmerged branch all land there, and a repository
 //!   that squash-merges puts every feature commit there by design.
 //! - Never present the observed commits as every commit. The transcript
-//!   records one only sometimes — 29 of git's 42 over this project — so the
-//!   count git gives for the same span rides beside it rather than being
-//!   assumed equal to it.
+//!   records one only sometimes, so the count git gives for the same span
+//!   rides beside it rather than being assumed equal to it.
 //! - Never claim a revert it cannot see. [`CommitOutcome::reverted_by`] finds
 //!   the line `git revert` writes and nothing else; a change undone by hand
 //!   carries no such line and is invisible here.
@@ -96,9 +95,8 @@ pub struct RepositoryFacts {
     /// which is what the floor above is a floor against. Filtered to that
     /// author because an unfiltered count is the whole team's output, and a
     /// floor read against it would say more about headcount than about what
-    /// the runtime recorded. Measured over this project the transcript held 29
-    /// of git's 42, so a rate denominated in observed commits reads high by
-    /// however much this gap is.
+    /// the runtime recorded. A rate denominated in observed commits reads high
+    /// by however much this gap is.
     ///
     /// Absent when the window observed no span, or when the repository names
     /// no author to filter to.
@@ -424,9 +422,9 @@ fn reverts(project: &Path) -> Result<BTreeMap<String, Vec<String>>> {
 ///
 /// The query goes through a file rather than a pipe. Writing every line to a
 /// piped stdin before reading stdout deadlocks once git's output fills the
-/// kernel buffer and it blocks writing while this blocks writing — measured
-/// between six and eight thousand commits, which one busy project reaches. A
-/// file has no such limit and needs no second thread to drain.
+/// kernel buffer and it blocks writing while this blocks writing, which a long
+/// enough history reaches. A file has no such limit and needs no second thread
+/// to drain.
 fn stdin_query(project: &Path, args: &[&str], query: &str, what: &str) -> Result<String> {
     let scratch = tempfile::tempdir().map_err(|e| Error::CheckGitFailure {
         message: format!("{what} scratch: {e}"),

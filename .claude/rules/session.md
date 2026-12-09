@@ -32,20 +32,21 @@ governs:
 Each module doc argues its own refusals. Read the doc before changing the
 behaviour it argues for; do not restate it here.
 
-## Every constant carries its measurement
+## Every constant states what the runtime does
 
 An upstream string — a prompt source, a record subtype, a tool name, an input
-key — is a guess until it is counted against the corpus. A new one arrives with
-the number that justified it in its doc comment, in the shape the existing ones
-use. A signal the runtime writes on only part of a population is published as a
-floor, named for that, and carries the coverage it was measured at.
+key — is a guess until transcripts show the runtime writing it. Its doc comment
+states the runtime behaviour it stands for, not a count taken on one machine's
+transcripts, which describes that machine rather than the runtime. A signal the
+runtime writes on only part of a population is published as a floor, and named
+for that.
 
 ## Invariants that a change can break silently
 
 - **A transcript's own order is authoritative; its timestamps are not.** A
   session's files are interleaved by `interleave_by_time`
   ([file: crates/harness-core/src/session/mod.rs :: fn interleave_by_time]), which never reorders within
-  one; its doc carries what share of adjacent records is stamped out of order.
+  one, because a record can carry a timestamp earlier than the one before it.
   Sorting the concatenation is the shape that looks equivalent and is not.
 - **One rule decides whether a rate can be compared.** `Measurement::supports`
   ([file: crates/harness-core/src/session/baseline.rs :: pub fn supports]) is what `diff` withholds
@@ -74,8 +75,7 @@ floor, named for that, and carries the coverage it was measured at.
   deadlocks once the child's output fills the kernel buffer and it blocks
   writing while this blocks writing. The one query here that needs stdin
   passes it as a file
-  ([file: crates/harness-core/src/session/repository.rs :: fn stdin_query]),
-  and the scale it was measured at is stated there.
+  ([file: crates/harness-core/src/session/repository.rs :: fn stdin_query]).
 
 ## Adding to a closed set
 

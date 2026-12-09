@@ -18,14 +18,13 @@ The transcript is precise about cost. Every Stop event records each hook's
 `durationMs` separately, so `total_ms` is exact per hook. It is silent about
 value, and not by omission — the fields that would carry it belong to the event
 rather than to a hook inside it. `preventedContinuation`, `hasOutput` and
-`hookAdditionalContext` describe the Stop, and every Stop in the measured
-corpus ran between three and six hooks (single-hook stops: 0 of 7,195), so none
-of them resolves to one hook even in principle.
+`hookAdditionalContext` describe the Stop, so a Stop that ran several hooks
+resolves to no one of them even in principle.
 
 `stops_with_prevention` is therefore not a predicate. Zero means this hook
 never held the agent — which is also true of every hook that was never meant
 to, and a Stop wrapper that reports rather than blocks exits 0 by design. A
-removal gated on that zero would mark every hook in the corpus, including the
+removal gated on that zero would mark every hook in the window, including the
 gates that are working.
 
 So this mode presents evidence and refuses to act on it alone. The operator
@@ -44,8 +43,7 @@ it.
    partition ([file: SKILL.md § Invariants (every mode)]) is reported with its
    location and left
    alone. A hook in `~/.claude/settings.json` is outside `${CLAUDE_PROJECT_DIR}`
-   and therefore always a report — which is where the largest cost in the
-   measured corpus lives.
+   and therefore always a report.
 4. **One revertible commit.** A removal lands alone, so `git revert` restores
    it without carrying anything else back.
 5. **State the limit with the number.** Present cost as cost. Do not describe a
