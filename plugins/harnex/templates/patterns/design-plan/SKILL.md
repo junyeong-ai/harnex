@@ -1,7 +1,6 @@
 ---
 description: "Writes the design file for a change that someone other than its author must approve before it lands, or that lands across several commits: the problem, the decision with each rejected alternative, acceptance criteria and open questions, and nothing the work produces. The landing of its last work deletes the file."
 when_to_use: "Use before starting a change that needs another person's approval before it lands or will land across several commits — \"write a plan\", \"plan this change\", \"draft the design for approval\" — and to revise a plan when its design or remaining work changes. Not for a change that lands at once with no approval step: that one is planned in the session, and its commits record it."
-allowed-tools: Write
 ---
 
 # Design plan
@@ -25,7 +24,10 @@ skill loaded.
 A plan holds the design and nothing the work produces:
 
 - **Problem** — what is wrong or missing, in terms an outsider can check.
-- **Decision** — the approach, and each alternative rejected with the reason.
+- **Decision** — the approach, the files or modules the change touches, and
+  each alternative rejected with the reason. The files it touches are the
+  surface `design-review` reads its trigger against, and a plan naming none is
+  a finding there.
 - **Acceptance** — numbered criteria, each with the command or reading that
   answers it.
 - **Open questions** — what the operator decides, asked before the work

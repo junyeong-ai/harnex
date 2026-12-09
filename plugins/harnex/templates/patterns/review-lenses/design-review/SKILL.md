@@ -1,7 +1,7 @@
 ---
 description: "Forked refutation of a design document before code exists — read-only, default-refute, self-gated on the bookend trigger. A wrong decision found after it is built is the costliest correction, so this pass pays for a forked context exactly where the blast radius warrants one."
 when_to_use: "Invoke before building from a design or plan document — \"design review plans/<slug>.md\", \"refute this design\". Takes the document's path. Consults the trigger first; no signal firing means the pass reports not required and stops."
-argument-hint: "<design-doc path> [prior rounds' reports, on a re-run]"
+argument-hint: "<design-doc path> [prior rounds' report paths, on a re-run]"
 context: fork
 agent: reviewer
 background: false
@@ -36,8 +36,10 @@ rather than walking them file by file — the lens walk is the change-set
 instrument, and this subject is one document.
 
 **A re-run guards against churn by set, not by count.** A caller re-running
-this pass hands over the prior rounds' reports with the document. Form your
-own findings first; only then read those reports — the one sanctioned read of
+this pass saves the prior rounds' reports as files and hands over their paths
+after the document's, never their text: arguments arrive in this context with
+the charge, so a report passed as text is read before your own pass. Form your
+own findings first; only then open those files — the one sanctioned read of
 prior findings, and it shapes the stall verdict, never your set. With none
 handed over there is nothing to compare, and the round proceeds. A round with
 no Critical and no Blocker of its own proceeds; it is never a stall, whatever

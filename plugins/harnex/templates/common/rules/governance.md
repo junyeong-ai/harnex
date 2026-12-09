@@ -32,7 +32,7 @@ while doing it:
 | says how a change came to be — what was measured, what happened | the change's commit body |
 
 A second sighting brings a lesson to the promotion gate below: found in
-another commit body through `git log`, or, for an instruction the operator
+another commit body anywhere in the history through `git log`, or, for an instruction the operator
 keeps typing, in the transcripts through `harnex session facts`. Recurrence is
 judged by the reader who finds the second sighting, so one claim in two
 wordings is still one lesson seen twice.

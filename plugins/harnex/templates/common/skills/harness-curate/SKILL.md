@@ -22,12 +22,19 @@ where the routines pattern schedules one, or else the date the operator gives:
 - **What the operator repeats.** The candidates the latest `/harnex:measure`
   report names: instructions retyped across sessions and gaps the operator
   filled by hand, read from the transcripts Claude Code keeps. It is a command
-  the operator runs — ask for its report, or for a run over the window, rather
-  than reading transcripts by hand.
+  the operator runs — ask for its report, or for a run over the window with
+  `--project` on this project, rather than reading transcripts by hand. Count
+  only a report whose window section names that scope: an unscoped one spans
+  every project on the machine, so it gives no sightings here.
 - **What the work taught.** Commit bodies over the window,
-  `git log --since <date>`. A lesson seen once is written there by the change
-  that met it; the same lesson in another commit, or in a measure candidate,
-  is a second sighting.
+  `git log --since <date>`, hold the new sightings: a lesson seen once is
+  written there by the change that met it. For each, search the whole
+  history's commit bodies for an earlier sighting of the same lesson —
+  `git log --grep <term>` on its key terms, or `git log` read without
+  `--since` — because a first sighting committed before the last pass pairs
+  with one after it, and one lesson in two wordings is still one lesson. The
+  same lesson in another commit, or in a measure candidate, is a second
+  sighting.
 
 Then the retirement side, deterministic, and none of it invents text:
 
@@ -44,8 +51,8 @@ not run, never that nothing is ready to retire — and each one of a
 non-foundation kind in `kinds_skipped`, with that entry's reason stated as the
 limit of the judgment.
 
-No report and no commit over the window is a pass with nothing to read — say
-so, with the window. A lesson seen once is not a candidate yet; it waits in
+No report scoped to this project and no commit over the window is a pass with
+nothing to read — say so, with the window. A lesson seen once is not a candidate yet; it waits in
 its commit body for a second sighting. A pass that always finds something to
 promote is a pass that has started inventing.
 
