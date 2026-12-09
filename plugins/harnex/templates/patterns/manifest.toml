@@ -29,16 +29,10 @@ files = [
 ]
 
 [[pattern]]
-slug = "spec-workflow"
-analyze = ["existing specs/ or docs/adr/ layout the spec directory adapts to", "blast-radius signals that should fire design_review", "where the project keeps learnings a retired spec retargets onto"]
+slug = "design-plan"
+analyze = ["an existing specs/, docs/adr/ or plans/ directory the plan directory joins or replaces — what each document there holds, and whether its change is still in flight", "which changes in this project need another person's approval before they land — CODEOWNERS, required reviewers on a protected branch, a contract another team consumes"]
 files = [
-  { template = "spec-workflow.md", destination = ".claude/rules/spec-workflow.md" },
-  { template = "skill/SKILL.md", destination = ".claude/skills/spec/SKILL.md" },
-  { template = "skill/gates.md", destination = ".claude/skills/spec/gates.md" },
-  { template = "skill/resume.md", destination = ".claude/skills/spec/resume.md" },
-  { template = "specs/spec.md", destination = "specs/_template/spec.md" },
-  { template = "specs/plan.md", destination = "specs/_template/plan.md" },
-  { template = "specs/wrapup.md", destination = "specs/_template/wrapup.md" },
+  { template = "SKILL.md", destination = ".claude/skills/design-plan/SKILL.md" },
 ]
 
 [[pattern]]

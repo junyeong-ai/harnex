@@ -97,36 +97,6 @@ fn reference_patterns_doc_mirrors_the_manifest() {
     );
 }
 
-/// The terminal dispositions a template states: every code span that opens
-/// `[<word>:`.
-fn dispositions(rel: &str) -> BTreeSet<String> {
-    let text = std::fs::read_to_string(patterns_dir().join(rel))
-        .unwrap_or_else(|e| panic!("read {rel}: {e}"));
-    text.split("`[")
-        .skip(1)
-        .filter_map(|rest| rest.split_once(':'))
-        .map(|(word, _)| word)
-        .filter(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase()))
-        .map(str::to_string)
-        .collect()
-}
-
-/// A finding row ends with its terminal disposition in two patterns that
-/// install independently — the spec plan template, where spec-bound rows live,
-/// and the review loop's convergence record — so each states the vocabulary
-/// itself. A token renamed in one leaves the loop writing rows the plan never
-/// taught.
-#[test]
-fn both_patterns_that_record_findings_state_one_disposition_vocabulary() {
-    let plan = dispositions("spec-workflow/specs/plan.md");
-    assert!(!plan.is_empty(), "the plan template states no disposition");
-    assert_eq!(
-        plan,
-        dispositions("review-lenses/skill/convergence.md"),
-        "the plan template and the review loop's record state different dispositions"
-    );
-}
-
 /// Every file a manifest entry declares actually exists on disk.
 #[test]
 fn manifest_declared_files_exist() {
@@ -266,9 +236,6 @@ enum Surface {
     SkillResource,
     /// A lens. Its contract is stated in the review-lens-files rule, which is prose.
     Lens,
-    /// A spec artifact template — the project's own document, not a Claude
-    /// Code surface.
-    SpecTemplate,
     /// A GitHub template, a hook script, or a git pre-commit arm: none is a
     /// Claude Code surface.
     OutsideClaudeCode,
@@ -318,7 +285,6 @@ impl Surface {
         Some(match seg.as_slice() {
             [".claude", "skills", _, f] if f.ends_with(".md") => Self::SkillResource,
             [".claude", "lenses", f] if f.ends_with(".md") => Self::Lens,
-            ["specs", "_template", f] if f.ends_with(".md") => Self::SpecTemplate,
             [".github", "pull_request_template.md"] => Self::OutsideClaudeCode,
             ["hooks", f] if f.ends_with(".sh") => Self::OutsideClaudeCode,
 
@@ -396,10 +362,7 @@ fn every_pattern_surface_file_validates() {
                 }
                 // No oracle validator declares a shape for these. Saying so is
                 // what keeps the gap from reading as coverage.
-                Surface::SkillResource
-                | Surface::Lens
-                | Surface::SpecTemplate
-                | Surface::OutsideClaudeCode => continue,
+                Surface::SkillResource | Surface::Lens | Surface::OutsideClaudeCode => continue,
             };
             assert!(
                 findings.is_empty(),
@@ -554,8 +517,8 @@ fn every_skill_directory_has_its_entry_point_at_install_time() {
 /// both are installed. Grouping per pattern to answer the first silently gave up
 /// the second, and nothing noticed for a round.
 ///
-/// Short directory names make this reachable rather than exotic — `spec` and
-/// `review` are already taken, and the ninth pattern picks from the same small
+/// Short directory names make this reachable rather than exotic — `plan` and
+/// `review` are already taken, and the next pattern picks from the same small
 /// vocabulary.
 #[test]
 fn no_two_patterns_claim_the_same_skill_directory() {
@@ -799,8 +762,8 @@ mod escapes {
     #[test]
     fn a_pattern_may_not_write_into_another_patterns_skill_directory() {
         let ps = [
-            pattern("owner", &[".claude/skills/spec/SKILL.md"]),
-            pattern("guest", &[".claude/skills/spec/extra.md"]),
+            pattern("owner", &[".claude/skills/review/SKILL.md"]),
+            pattern("guest", &[".claude/skills/review/extra.md"]),
         ];
         assert!(entry_point_available_at_install(&ps, &none()).is_err());
     }
@@ -810,10 +773,10 @@ mod escapes {
     #[test]
     fn a_skill_entry_point_filename_typo_is_caught() {
         let ps = [pattern(
-            "spec-workflow",
+            "review-lenses",
             &[
-                ".claude/skills/spec/Skill.md",
-                ".claude/skills/spec/gates.md",
+                ".claude/skills/review/Skill.md",
+                ".claude/skills/review/convergence.md",
             ],
         )];
         assert!(entry_point_available_at_install(&ps, &none()).is_err());
@@ -822,7 +785,7 @@ mod escapes {
     /// A skill directory shipping only resources.
     #[test]
     fn a_skill_directory_needs_an_entry_point() {
-        let ps = [pattern("p", &[".claude/skills/spec/gates.md"])];
+        let ps = [pattern("p", &[".claude/skills/review/convergence.md"])];
         assert!(entry_point_available_at_install(&ps, &none()).is_err());
     }
 
@@ -832,8 +795,8 @@ mod escapes {
         let ps = [pattern(
             "p",
             &[
-                ".claude/skills/spec/SKILL.md",
-                ".claude/skills/spec/SKILL.md",
+                ".claude/skills/review/SKILL.md",
+                ".claude/skills/review/SKILL.md",
             ],
         )];
         assert!(entry_point_available_at_install(&ps, &none()).is_err());
@@ -864,8 +827,11 @@ mod escapes {
             (".claude/agents/reviewer.md", Surface::Agent),
             (".claude/agents/team/reviewer.md", Surface::Agent),
             (".claude/output-styles/terse.md", Surface::OutputStyle),
-            (".claude/skills/spec/SKILL.md", Surface::Skill),
-            (".claude/skills/spec/gates.md", Surface::SkillResource),
+            (".claude/skills/review/SKILL.md", Surface::Skill),
+            (
+                ".claude/skills/review/convergence.md",
+                Surface::SkillResource,
+            ),
         ] {
             assert_eq!(
                 Surface::of(destination),
@@ -889,9 +855,9 @@ mod escapes {
     #[test]
     fn every_skill_the_classifier_names_has_a_skill_directory() {
         for destination in [
-            ".claude/skills/spec/SKILL.md",
-            ".claude/skills/spec/sub/SKILL.md",
-            ".claude/skills/spec/gates.md",
+            ".claude/skills/review/SKILL.md",
+            ".claude/skills/review/sub/SKILL.md",
+            ".claude/skills/review/convergence.md",
             ".claude/skills/a/b/c/SKILL.md",
             ".claude/rules/nested/x.md",
         ] {
@@ -903,7 +869,7 @@ mod escapes {
                 );
             }
         }
-        assert_eq!(Surface::of(".claude/skills/spec/sub/SKILL.md"), None);
+        assert_eq!(Surface::of(".claude/skills/review/sub/SKILL.md"), None);
     }
 
     /// A destination no surface covers fails loudly rather than passing unseen.
@@ -923,10 +889,13 @@ mod escapes {
     #[test]
     fn a_reference_to_a_file_the_pattern_does_not_install_is_caught() {
         let ps = [prose(
-            "spec-workflow",
-            &[("skill/SKILL.md", ".claude/skills/spec/SKILL.md")],
+            "review-lenses",
+            &[("skill/SKILL.md", ".claude/skills/review/SKILL.md")],
         )];
-        let body = body_of(&[("skill/SKILL.md", "Read [resume.md](resume.md) on a resume.")]);
+        let body = body_of(&[(
+            "skill/SKILL.md",
+            "Read [convergence.md](convergence.md) when a pass needs it.",
+        )]);
         assert!(cross_references_resolve(&ps, &none(), body).is_err());
     }
 
@@ -936,17 +905,17 @@ mod escapes {
     #[test]
     fn a_link_resolved_in_template_space_is_not_the_readers_link() {
         let ps = [prose(
-            "spec-workflow",
+            "review-lenses",
             &[
-                ("skill/SKILL.md", ".claude/skills/spec/SKILL.md"),
-                ("spec-workflow.md", ".claude/rules/spec-workflow.md"),
+                ("skill/SKILL.md", ".claude/skills/review/SKILL.md"),
+                ("review-lens-files.md", ".claude/rules/review-lens-files.md"),
             ],
         )];
         assert!(
             cross_references_resolve(
                 &ps,
                 &none(),
-                body_of(&[("skill/SKILL.md", "The rule is [it](spec-workflow.md).")])
+                body_of(&[("skill/SKILL.md", "The rule is [it](review-lens-files.md).")])
             )
             .is_err()
         );
@@ -956,7 +925,7 @@ mod escapes {
                 &none(),
                 body_of(&[(
                     "skill/SKILL.md",
-                    "The rule is [it](../../rules/spec-workflow.md).",
+                    "The rule is [it](../../rules/review-lens-files.md).",
                 )])
             )
             .is_ok()
@@ -979,7 +948,7 @@ mod escapes {
     /// point at it.
     #[test]
     fn a_reference_to_a_foundation_file_is_allowed() {
-        let ps = [prose("p", &[("s.md", ".claude/skills/spec/SKILL.md")])];
+        let ps = [prose("p", &[("s.md", ".claude/skills/review/SKILL.md")])];
         let foundation: BTreeSet<String> = [".claude/rules/constitution.md".to_string()]
             .into_iter()
             .collect();
@@ -995,11 +964,11 @@ mod escapes {
     /// pinned rather than left to the grammar.
     #[test]
     fn a_glob_a_placeholder_and_prose_are_not_references() {
-        let ps = [prose("p", &[("s.md", ".claude/skills/spec/SKILL.md")])];
+        let ps = [prose("p", &[("s.md", ".claude/skills/review/SKILL.md")])];
         let body = body_of(&[(
             "s.md",
             "`.claude/rules/*.md` and `.claude/lenses/<id>.md` and \
-             `.claude/rules/{lang}-conventions.md` and `plan.md ## Outstanding issues` \
+             `.claude/rules/{lang}-conventions.md` and `review/SKILL.md § Report` \
              and [docs](https://example.invalid/x.md) and [run](run.sh) and [a](#anchor)\n\
              ```\n\
              `.claude/skills/gone/SKILL.md`\n\
@@ -1013,7 +982,7 @@ mod escapes {
     #[test]
     fn a_reference_climbing_past_the_root_is_not_resolved() {
         assert_eq!(
-            resolve_relative(".claude/skills/spec/SKILL.md", "../../../../escape.md"),
+            resolve_relative(".claude/skills/review/SKILL.md", "../../../../escape.md"),
             None
         );
     }

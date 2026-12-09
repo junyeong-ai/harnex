@@ -58,10 +58,9 @@ nothing:
 |---|---|
 | `code` | source and its tests — whatever this project's formatter and type checker run over |
 | `prose` | the documentation beside code: `CLAUDE.md`, `.claude/rules/*.md`, package docs. The loop pulls these in as a code file's sibling, so a lens that omits `prose` cannot see the stale-paragraph finding that pairing exists to surface |
-| `spec` | a spec or design document under `specs/` or an ADR directory |
-| `plan` | the implementation plan of a spec, where one exists |
+| `plan` | a design document — a plan under `plans/`, or a record in this project's design-record directory |
 
-<!-- harnex-fill: any file class this project reviews that these four do not
+<!-- harnex-fill: any file class this project reviews that these three do not
      name — a schema, a migration, an infrastructure definition -->
 
 A lens claiming every token is not thereby thorough; it is unscoped, and the

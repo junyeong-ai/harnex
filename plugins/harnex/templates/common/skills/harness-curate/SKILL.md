@@ -1,6 +1,6 @@
 ---
 description: "Periodic harness hygiene pass: surface what the oracle's ledgers have accumulated, judge each candidate against the governance rubric, land the promotions and retirements, and record every decision. Reads `harnex lifecycle candidates`, `harnex lifecycle observations`, `harnex telemetry report` and `harnex lifecycle retire`; writes rules, deletes retired artifacts, and appends decisions."
-when_to_use: "Run on the team's own cadence — a retro, a release, the end of a spec — or when the corpus has visibly drifted: a rule cites a symbol that no longer exists, two rules state the same contract, the same retirement candidate keeps reappearing. Manual only, because it edits rules and deletes artifacts and an unintended pass is not undone by re-running it. Distinct from `harnex check` (the gate, run every commit) and `harnex audit` (spec drift in generated wiring, read-only) — this is the corpus, and it writes."
+when_to_use: "Run on the team's own cadence — a retro, a release, the landing of a large change — or when the corpus has visibly drifted: a rule cites a symbol that no longer exists, two rules state the same contract, the same retirement candidate keeps reappearing. Manual only, because it edits rules and deletes artifacts and an unintended pass is not undone by re-running it. Distinct from `harnex check` (the gate, run every commit) and `harnex audit` (spec drift in generated wiring, read-only) — this is the corpus, and it writes."
 argument-hint: "[--tag <topic>]  — omit to sweep every tag"
 disable-model-invocation: true
 allowed-tools: Read Edit Write Glob Grep AskUserQuestion Bash(harnex *) Bash(git log *) Bash(git show *) Bash(git diff *) Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git rm *)
@@ -25,8 +25,8 @@ harnex lifecycle retire        # Stale / NoConsumers / Silent verdicts
 
 Read `observations_read` before the candidates. Zero is an unwritten ledger:
 the emit half of this loop never fired and this pass has read nothing, so say
-that and go find where the observations went — a wrapup that recorded them
-somewhere the loop does not reach is the usual answer. `groups_considered` and
+that and go find where the observations went — a candidate recorded only in a
+commit body, which no surfacing reads, is the usual answer. `groups_considered` and
 `groups_resolved` split the rest between what the thresholds saw and what an
 earlier pass already closed, and `decisions_read` says whether the ledger
 behind that second number was found at all — zero there, on a corpus this loop
@@ -62,7 +62,7 @@ artifact step 1 sent to be judged by hand. Two failure modes to name out loud ra
 
 - **A candidate that only the model wants.** The rubric's bar is evidence
   across independent contexts, and `sources` is where a candidate says how many
-  it has. `instance_count` counts appends, which one spec raises on its own by
+  it has. `instance_count` counts appends, which one source raises on its own by
   recording twice — a candidate whose sources are one entry is one vivid
   session, which is an observation.
 - **A retirement verdict on a foundation artifact.** Those are exempt. If the

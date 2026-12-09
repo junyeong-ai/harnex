@@ -41,9 +41,7 @@ or set out to fix it. A defect the change did not touch is pre-existing:
 report it after the change's own findings under a `Pre-existing` heading, at
 its severity, as follow-up. The loop never fixes it and never counts it
 toward convergence — folding it in widens the change, and every file it adds is
-one more the passes and the terminal read must cover. Spec-bound, it lands in the plan's `## Risks`
-in prose rather than as a finding row, so the next session reads it where the
-plan keeps what it is leaving standing.
+one more the passes and the terminal read must cover.
 
 ## Authorities
 
@@ -103,7 +101,7 @@ most. The blocking tier stops a gate and starts a fix, and a finding that has
 not shown its defect can justify neither.
 
 The subject is the question asked, not the file extension: a change set under
-review takes the first regime even for the spec and prose files inside it,
+review takes the first regime even for the plan and prose files inside it,
 because an auto-fixer acts on the result; a design not yet built takes the
 second. Side by side the two read as contradictory; they are one rule about
 asymmetric error cost, applied to two subjects.

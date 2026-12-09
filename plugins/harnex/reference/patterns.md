@@ -32,29 +32,24 @@ blank-page problem in disguise.
   filled authorities and trigger signals into the skill, then delete the rule
   and the slug, or the vocabulary has two owners and still loads every
   session.
-- `spec-workflow` — the spec orchestrator as a skill (gate events with a
-  closed decision-token enum, resume from disk), the threshold-and-lifecycle
-  rule, and `specs/_template/`. Check for an existing `specs/` or `docs/adr/` directory.
-  If found, adapt to the existing layout instead of overwriting. Drop any
-  phase whose artifact nobody on this project would review and no later
-  session would read — the pipeline is checkpoints and state, and a phase
-  that is neither is ceremony paid on every spec. `specs/_template/` holds
-  one file per artifact-producing phase, so a phase dropped loses its
-  template file in the same install; the orchestrator derives the phase from
-  which of them exist, so the two cannot disagree. Its fills each need a
-  judgment rather than a lookup — the **blast-radius signals** that fire the
-  design_review gate (take them from the enforcer sweep: a migration surface,
-  a wire contract with a parity gate, an auth or tenancy path, a
-  generated-file guard), **where a retired spec's learning lands** (an ADR
-  directory, a learnings folder, or the commit body when the project keeps
-  neither), and **what the review gate delegates to** (the review skill when
-  that pattern is installed, otherwise this project's own review command).
-  Resolve every marker the pattern ships, not a count stated here. The `<...>`
-  placeholders inside the template files are filled per spec by whoever
-  starts one and are not install-time fill markers. Wrapup records each harness
-  proposal to the observation ledger where `harness.toml` carries `[lifecycle]`,
-  and into the retiring commit's body where it does not; offer `[lifecycle]` to
-  a brownfield project that wants its proposals counted rather than only kept.
+- `design-plan` — one design file per change that another person must approve
+  before it lands or that lands in more than one commit, written by a skill
+  whose description every session lists, so the decision to write one is made
+  with it in view; the file holds the design alone and its last landing
+  deletes it, and every other change is planned in the session and recorded
+  in its commit body. Look for a directory already holding design documents —
+  `specs/`, `docs/adr/`, `plans/` — and read what each document holds. One
+  whose change is still in flight becomes a `plans/<slug>.md` in the form the
+  skill writes, carrying its design alone; one whose change has landed is
+  deleted, git history keeping it. A record of a decision that outlives its change, which an ADR directory
+  keeps, stays where it is: a plan is gone once its change lands, so it cannot
+  replace one. A `plans/` directory is joined as it stands, once what there is
+  not one change's design has moved out: every file there is one a landing
+  deletes. Then find which changes here need another person's approval before
+  they land — a `CODEOWNERS` file, required reviewers on a protected branch, a
+  contract another team consumes — and name them to the operator: the skill
+  sends a change to a plan by that test, and only the operator knows whether
+  the list is whole.
 - `telemetry-kinds` — the closed-schema ledger the harness measures its own
   use with: a hook recording each Skill, Task and Agent invocation, and the
   rule on what may cross into it. Add the `harness_invocation` Kind to

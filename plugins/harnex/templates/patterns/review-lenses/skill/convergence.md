@@ -4,7 +4,7 @@
 - [Stalled](#stalled)
 - [A finding in the last fix](#a-finding-in-the-last-fix)
 - [The record outlives the context](#the-record-outlives-the-context)
-- [A fix is pinned or it is surfaced](#a-fix-is-pinned-or-it-is-surfaced)
+- [A fix is proven or it is surfaced](#a-fix-is-proven-or-it-is-surfaced)
 - [A class that comes back](#a-class-that-comes-back)
 - [A dispute](#a-dispute)
 - [One whole read at the end](#one-whole-read-at-the-end)
@@ -25,14 +25,12 @@ again, and what it finds there is its own reading a second time.
 Narrowing loses no file, because the terminal pass reads the whole change —
 every file the resolved scope named and every file a fix touched — so a file
 leaves a self pass without leaving the review. The self passes end when a pass
-fixes nothing, since its successor would read nothing. Fixes that keep widening
-what the next pass reads are fixes that are not converging, and the exits below
-catch them.
+fixes nothing, since its successor would read nothing.
 
 ## Stalled
 
 A finding whose fix the gate undid, or whose fix did not apply, stays standing
-with the attempt recorded beneath it (§ A fix is pinned or it is surfaced), and
+with the attempt recorded beneath it (§ A fix is proven or it is surfaced), and
 the loop never re-attempts it. When the self passes end, read what stands: a
 fixable Critical or Blocker left standing by any pass ends the loop stalled,
 before the terminal pass. The loop has nothing left to try on it, so report it
@@ -58,7 +56,7 @@ condition to it: the answer to a fix that introduced a defect is a smaller
 fix, never a second one layered over the first. Undoing is an edit, so it
 answers to the same citation boundary as any fix — a judgment-cited finding in
 the last fix escalates with the fix named instead — and the undone fix is
-recorded on its finding's row the way a gate-broken one is (§ A fix is pinned
+recorded on its finding's row the way a gate-broken one is (§ A fix is proven
 or it is surfaced), so no later pass re-derives it. If no simpler form holds,
 escalate with both findings side by side. A finding outside the last fix is
 the loop reaching what was already there, and the pass proceeds.
@@ -67,38 +65,40 @@ the loop reaching what was already there, and the pass proceeds.
 
 Convergence state that lives only in conversation is erased by exactly what a
 long review meets — a compaction, a session end, a re-invocation. So the
-record goes where the invocation can keep it: spec-bound, in the spec's
-decision log and `plan.md ## Outstanding issues`; standalone, the record rides
-the terminal report, and keeping it across invocations belongs to whatever
-invoked the loop — the skill writes nothing outside the files the fixes touch
+record rides the terminal report, and the commit that lands the fixes carries
+it — the skill writes nothing outside the files the fixes touch
 (SKILL § Report). Two things make up the record, both append-only:
 
 - one line per pass — pass number, findings by severity, files touched;
 - every finding's terminal disposition, end-anchored on its row —
-  `[fixed: what pinned it]`, `[refuted: the ground truth]`, or
+  `[fixed: what proves it]`, `[refuted: the ground truth]`, or
   `[accepted: who accepted it and why]`.
 
 A cleared finding keeps its row and gains its disposition. Prose that narrates
-findings away — "these became inexpressible after the redesign" — leaves a gate
-unable to tell a fix from a shrug, which is the shape this record exists to
-prevent. A re-invocation over the same scope reads the record first: an
+findings away — "these became inexpressible after the redesign" — leaves a
+reader unable to tell a fix from a shrug, which is the shape this record exists
+to prevent. A re-invocation over the same scope reads the record first: an
 already-adjudicated finding re-enters as its disposition, not as new work for
 a fresh pass to re-litigate.
 
-## A fix is pinned or it is surfaced
+## A fix is proven or it is surfaced
 
 The next fresh reviewer's opinion is not a regression gate; a check is. An
-auto-fix for a behavioural finding lands together with what pins it, or the
-finding is surfaced instead of fixed. Reach for the pin in this order: an
-assertion added to the test that already exercises the contract, a lint the
-project already runs, and a new test only where nothing covers the contract
-yet. Pin the contract the finding broke, not the edit that repaired it — a
-test of the edit fails on the next refactor and leaves with it, taking the
-protection along. Measured without this, one mirror file took six
-consecutive fix-commits, one arm per round, because nothing pinned "the two
-sides agree over all inputs" and every fresh pass found the next case. A
-convention fix whose authority already re-runs is its own pin and needs no
-new one.
+auto-fix lands together with what proves it, or the finding is surfaced
+instead of fixed.
+
+A finding that names a contract a class of inputs can break — two sides that
+must agree, a boundary a later change can cross — is pinned. Reach for the pin
+in this order: an assertion added to the test that already exercises the
+contract, a lint the project already runs, and a new test only where nothing
+covers the contract yet. Pin the contract the finding broke, not the edit that
+repaired it — a test of the edit fails on the next refactor and leaves with
+it, taking the protection along.
+
+Any other finding is proven once: the command that exercised the fixed
+behaviour and what it showed, recorded with the fix in its commit body. A test
+kept for a defect nothing will re-introduce is cost every later run pays. A
+convention fix whose authority already re-runs is its own proof.
 
 A fix the project's own gate then rejects is undone, and the finding keeps
 its row unchanged — an indented plain line beneath a bullet continues the
@@ -115,7 +115,7 @@ loop runs in place. It surfaces the finding with the attempt beside it.
 A Critical or Blocker outside the last fix, of a class an earlier pass's fix
 claimed to close, says that fix enumerated cases where the class has a shared
 seam. Fix it at the seam, pinned by one check over the whole class (§ A fix is
-pinned or it is surfaced), and name the earlier fix it supersedes. Where the
+proven or it is surfaced), and name the earlier fix it supersedes. Where the
 members share no seam, escalate with the earlier findings of the class beside
 it: another case-by-case fix is the same fix again.
 

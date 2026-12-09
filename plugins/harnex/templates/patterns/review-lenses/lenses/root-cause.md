@@ -1,6 +1,6 @@
 ---
 id: root-cause
-applies_to: [code, spec, plan]
+applies_to: [code, plan]
 anchors:
   - rule:constitution
 ---

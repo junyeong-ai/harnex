@@ -1,6 +1,6 @@
 ---
 id: completeness
-applies_to: [code, prose, spec, plan]
+applies_to: [code, prose, plan]
 anchors:
   - rule:constitution
 ---
@@ -10,7 +10,7 @@ anchors:
 Does the change address the WHOLE requirement, not just the demonstrated path?
 
 - Error and failure paths are handled, not only the happy path.
-- Edge cases named in the spec are tested or explicitly deferred with reason.
+- Edge cases the requirement names are tested or explicitly deferred with reason.
 - A new public surface has the contract documented where consumers look.
 - Each new test fails when its subject is broken. One seeded to the degenerate
   state — an empty fixture, a stub standing in for the thing under test, an

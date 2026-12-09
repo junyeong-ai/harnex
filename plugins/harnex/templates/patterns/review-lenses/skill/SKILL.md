@@ -1,6 +1,6 @@
 ---
 description: "Convergent review loop. Walks every lens in .claude/lenses/ over a scope, fixes what a cited authority confirms, re-walks only what the fixes touched until a pass fixes nothing, then has one fresh-context reviewer that did not watch the loop read the whole change and verifies its fixes the same way. Modifies files — findings-only audits live in the critique skill."
-when_to_use: "Invoke on fix-and-converge intent over a change set — \"review and fix\", \"converge the review\", \"리뷰 수렴해줘\", \"walk the lenses over <path>\" — or as the engine a spec review gate delegates to. Takes a path, a revision range (main..HEAD), or a glob. Read-only asks — findings without edits — route to the critique skill instead of entering the loop."
+when_to_use: "Invoke on fix-and-converge intent over a change set — \"review and fix\", \"converge the review\", \"리뷰 수렴해줘\", \"walk the lenses over <path>\". Takes a path, a revision range (main..HEAD), or a glob. Read-only asks — findings without edits — route to the critique skill instead of entering the loop."
 argument-hint: "<path> | <commit-range> | <glob>"
 allowed-tools: Read Edit Grep Glob Agent Bash(git diff *) Bash(git log *) Bash(git rev-parse *) Bash(git status *)
 ---
@@ -28,6 +28,10 @@ Parse the argument into a concrete file list:
 
 An empty list converges in zero passes. Say so and stop; do not invent a scope.
 
+While the loop runs, the change under review takes no new work: work that
+fixes no finding starts its own change, because each pass would read it as new
+surface and the loop would not end.
+
 **Pull each file's prose sibling in with it.** `harnex governs resolve
 <files>` answers which rules are truth about the files in scope, from their
 own `governs:` declarations — a rule can describe code it does not load
@@ -45,7 +49,7 @@ no lens can reach if the file is not open.
 
 1. **Walk each lens** in `.claude/lenses/` over the files in scope its
    `applies_to:` covers — a lens scoped to source has nothing to say about a
-   spec, and walking it there is how a loop manufactures findings. A lens that
+   plan, and walking it there is how a loop manufactures findings. A lens that
    fires produces findings in the `review-lenses` format; a lens that fires on nothing is
    a result, not a skipped step. Say which lenses were walked over what, since
    a narrowed lens is a narrowed pass.
@@ -71,7 +75,7 @@ no lens can reach if the file is not open.
    restore can tell a fix from the operator's own uncommitted work in the
    same file, so nothing here touches git state. The finding keeps its row,
    with the attempt recorded beneath it
-   ([file: .claude/skills/review/convergence.md § A fix is pinned or it is surfaced]);
+   ([file: .claude/skills/review/convergence.md § A fix is proven or it is surfaced]);
    the other fixes stand. An inverse that no longer applies
    — a later fix overlapped it — escalates that fix as judgment rather than
    improvising a wider undo. A transient flake retries once; a second flake
@@ -120,8 +124,7 @@ its own verdict. Give it the scope, the lenses, and nothing about what the
 loop concluded. Its value is a fresh context, not a different model.
 
 Skip it only for a trivial, one-line, reversible diff — a fresh pass there
-costs more than it catches — and never when a spec gate invoked the loop,
-since that gate is decided by a fresh-context verdict. Every convergence report carries a
+costs more than it catches. Every convergence report carries a
 `Terminal verify:` line — the reviewer's verdict, or the skip with its
 reason. The state is never implicit.
 

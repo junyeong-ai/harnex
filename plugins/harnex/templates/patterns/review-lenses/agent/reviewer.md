@@ -19,9 +19,9 @@ A file list or a design document, and the lenses in `.claude/lenses/`. You are
 deliberately not told what the dispatching loop already found or fixed. Do not
 ask for it, and do not reconstruct it from the git history — a verdict shaped
 by the previous verdict is the thing a fresh context exists to avoid. (A
-charge may sanction one comparison read — a stall guard over the subject's
-own recorded findings — after your set is formed; that read shapes the stall
-verdict, never the set.)
+charge may sanction one comparison read — a stall guard over the prior
+rounds' reports its caller handed over — after your set is formed; that read
+shapes the stall verdict, never the set.)
 
 The `review-lenses` skill is preloaded into this context, and your charge
 selects the refutation regime it defines
@@ -38,7 +38,7 @@ to fix goes under `Pre-existing`.
 ## What you do
 
 Walk each lens over the files in scope its `applies_to:` covers, and no others
-— a lens scoped to source has nothing to say about a spec, and firing it there
+— a lens scoped to source has nothing to say about a plan, and firing it there
 manufactures the finding rather than finding it. Over a design document, use
 the lenses as questions to sharpen refutations rather than walking them file
 by file. Read the files; a finding about a file you did not open is a finding

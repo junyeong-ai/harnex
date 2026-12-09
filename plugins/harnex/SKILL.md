@@ -192,8 +192,8 @@ points validators at them for the first time, so report those findings as part
 of what the scaffold revealed rather than leaving them to be discovered — a
 brownfield harness typically has some, and they are the reason the scaffold was
 worth running. Report what was generated and suggest `extend pattern` additions
-based on what the analysis revealed (e.g., CI deploy stages →
-`extend pattern spec-workflow`).
+based on what the analysis revealed (e.g., a `CODEOWNERS` file →
+`extend pattern design-plan`).
 
 ## Mode: extend (brownfield, additive — closed verb menu)
 
