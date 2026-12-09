@@ -17,7 +17,7 @@
 
 /// Paths the sandbox refuses to write in the project whatever `denyWrite`
 /// says, so a sandboxed command cannot rewrite what configures the session —
-/// read from the 2.1.283 CLI, which adds them for the working directory and
+/// read from the CLI, which adds them for the working directory and
 /// each one above it. A directory covers what is below it. What it refuses in
 /// the working directory alone — shell startup files, `.gitconfig`, `.git/hooks`
 /// and the like — is left out, so a floor path there is still asked for an

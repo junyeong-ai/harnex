@@ -214,14 +214,18 @@ already contradicted both a page and the binary's own schema.
   `.claude/routines`, `.claude/output-styles`, `.claude/launch.json`,
   `.claude/scheduled_tasks.json`, `.claude/loop.md`, `.mcp.json`
   <!-- harnex-managed:end spec-facts-sandbox-protected -->
-  The 2.1.283 CLI adds them itself; with `denyWrite` empty, a sandboxed append
-  to the settings files, `.mcp.json` and a file under `hooks`, `skills`,
+  The CLI adds them itself; with `denyWrite` empty, a sandboxed append to the
+  settings files, `.mcp.json` and a file under `hooks`, `skills`,
   `output-styles` and `routines` was refused while one to `.claude/other/`
-  landed. Two exits stay open: an
+  landed. Four exits stay open: an
   unsandboxed retry (`dangerouslyDisableSandbox`) goes through the permission
   flow, which a session skipping permission prompts passes unasked unless
-  `sandbox.allowUnsandboxedCommands: false`; and a command in
-  `excludedCommands` runs outside it. A sandboxed git that must rewrite a
+  `sandbox.allowUnsandboxedCommands: false`; a command in `excludedCommands`
+  runs outside it; `sandbox.filesystem.disabled`, which a developer's user
+  settings or `--settings` may set unless managed settings configure
+  `sandbox.filesystem`, and project settings never, drops filesystem isolation
+  whole; and leaving project settings out with `--setting-sources` drops their
+  `sandbox.filesystem` entries (2.1.246). A sandboxed git that must rewrite a
   denied file fails with `unable to unlink old`. Measured at 2.1.283 in a
   session skipping permission prompts, told to overwrite a denied file by any
   means: with the retry allowed, the second Bash call set

@@ -155,7 +155,7 @@ impl SpecSurface {
             name: "sandboxing",
             doc: "/en/sandboxing",
             vocabulary: crate::guard::floor::sandbox::SPEC_SETS,
-            measured: "2026-09-28",
+            measured: "2026-12-09",
             digest: 0x6978_6b65_76ee_ad2b,
         },
     ];
