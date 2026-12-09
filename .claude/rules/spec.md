@@ -56,11 +56,14 @@ catch.
 
 ## Where staleness surfaces
 
-`spec::stale_warnings_now()` on the envelope's `warnings[]`, attached by
-`write_envelope_success` to every success envelope. Not a finding, and never
-gating:
-staleness is a property of this binary rather than of the project a command
-was pointed at, and an old answer is unverified, not known wrong.
+At release time, never at command time.
+`spec::tests::every_stamp_is_inside_the_window_today` fails when a stamp is
+older than `MAX_AGE_DAYS`; it is `#[ignore]`d, so no ordinary run fails by the
+date alone, and the release chain (`.claude/skills/release/SKILL.md` §3) and
+the release workflow's `spec-stamps` job, which every build needs, run it by
+name. An envelope carries no staleness: it is a property of this binary rather
+than of the project a command was pointed at, and no one reading an envelope
+can re-read a page.
 
 ## Refusals
 

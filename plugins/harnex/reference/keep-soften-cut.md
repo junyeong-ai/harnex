@@ -48,8 +48,9 @@ a blocking gate.
   a model judges "does this skill perform the side effect" better than `\bsend\b`.
 - Unknown-frontmatter-key rejection — a hardcoded key list lags the upstream
   spec, so the oracle ships it off; a generated harness turns it on, because
-  Claude Code ignores an unknown key without a signal. A stale list is warned
-  on in every envelope, and the section's switch is the hatch.
+  Claude Code ignores an unknown key without a signal. No release ships a
+  list whose page went unread past its re-read window, and the section's
+  switch is the hatch.
 - Any regex/substring over source (await-wrapping, `throw new Error`) — keep
   only with an `allow:`-marker escape hatch.
 

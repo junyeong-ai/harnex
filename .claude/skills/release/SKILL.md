@@ -90,12 +90,20 @@ version (`shipped_pin_sync`). This repository's own
 `harnex check` reads it, which is what the audit job runs. Run both; neither
 alone covers every pin.
 
-The spec stamps ship too. A binary dates each one against the clock of the
-machine running it, so a stamp that passes `spec::MAX_AGE_DAYS` while this
-release is the newest puts `spec-stamp-stale` in every envelope of every
-project that installed it. Before the bump, re-read each surface in
-`SpecSurface::ALL` due to pass the window before the next release is likely,
-by `.claude/rules/spec.md`'s steps — the page whole, not its sets alone.
+The spec stamps ship too, and nothing reports their age once the binary is
+installed. Before the bump, run the test that holds them to
+`spec::MAX_AGE_DAYS` — ignored by every other run, since it fails by the date
+alone:
+
+```
+cargo nextest run -p harness-core --lib --locked --run-ignored only -E 'test(=spec::tests::every_stamp_is_inside_the_window_today)'
+```
+
+The release workflow's `spec-stamps` job runs the same test, and every build
+needs it, so a stamp missed here stops the tag with no asset published —
+answered here, it costs a re-read rather than a re-tag. Re-read each surface it
+names, and each due to pass the window before the next release is likely, by
+`.claude/rules/spec.md`'s steps — the page whole, not its sets alone.
 
 Then: bump, commit, tag, push, and watch CI to completion. `gh run watch
 --exit-status` is the form that fails when the run does.

@@ -20,8 +20,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A binary carries what harnex read from the Claude Code docs, and each
+  # surface's stamp says when. The test fails past `spec::MAX_AGE_DAYS`, so an
+  # ordinary run ignores it and every release runs it by name; nextest fails a
+  # filter that matches no test, so a rename cannot turn it into a pass.
+  spec-stamps:
+    name: spec stamps inside the window
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: nextest@0.9.152
+      - run: >-
+          cargo nextest run -p harness-core --lib --locked --run-ignored only
+          -E 'test(=spec::tests::every_stamp_is_inside_the_window_today)'
+
   create-release:
     name: create release
+    needs: spec-stamps
     if: github.event_name == 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -73,8 +93,9 @@ jobs:
 
   upload-assets:
     name: ${{ matrix.target }}
-    needs: create-release
-    # Runs when create-release succeeded, and when workflow_dispatch skipped it.
+    needs: [spec-stamps, create-release]
+    # Runs once the stamps pass and create-release succeeded, or workflow_dispatch
+    # skipped it.
     if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false

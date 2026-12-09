@@ -20,34 +20,29 @@
 //! ## What this module refuses to do
 //!
 //! - Never fetch. Article I keeps the network out of command time; a
-//!   scheduled job may fetch and open a pull request, and this module reports
-//!   the age of what that job last landed.
+//!   scheduled job may fetch and open a pull request, and a stamp records the
+//!   date of what that job last landed.
 //! - Never parse a rendered doc to re-derive a set. Extraction from prose has
 //!   a false-positive floor, and a wrong auto-update is worse than a stale
 //!   one that says so.
-//! - Never gate, and never become a finding. Staleness is a property of this
-//!   binary, not of the project a command was pointed at, so it rides the
-//!   envelope's `warnings[]` on every success. As a finding it would both
-//!   misattribute the problem and make a zero-findings assertion fail on a
-//!   calendar with no code change behind it.
+//! - Never report staleness at command time. It is a property of this
+//!   binary, not of the project a command was pointed at, and no one reading
+//!   an envelope can re-read a page. The comparison runs where a re-read can
+//!   still happen — before a release, in
+//!   `tests::every_stamp_is_inside_the_window_today`, which an ordinary test
+//!   run ignores so that no suite fails on a calendar with no code change
+//!   behind it.
 
 use jiff::Unit;
 use jiff::civil::Date;
-use jiff::tz::TimeZone;
-
-use crate::envelope::Warning;
 
 use crate::policy::rule;
 use crate::validate::{agents, output_styles, settings, skills};
 
-/// Age past which a surface is reported unverified. Generous on purpose: the
-/// warning asks for a re-read, and one that fires monthly trains the reader to
-/// dismiss it.
+/// Age past which a stamp holds a release back until its page is re-read.
+/// Generous on purpose: a window that closed monthly would turn the re-read
+/// into a chore done to clear the gate rather than a reading.
 pub const MAX_AGE_DAYS: i64 = 90;
-
-/// Envelope warning code for a vocabulary past [`MAX_AGE_DAYS`]. Stable: a
-/// consumer filters on it.
-pub const STALE_WARNING_CODE: &str = "spec-stamp-stale";
 
 /// One Claude Code documentation surface and everything harnex carries from it.
 #[derive(Debug, Clone, Copy)]
@@ -213,32 +208,10 @@ pub fn digest(sets: &[(&str, &[&str])]) -> u64 {
     hash
 }
 
-/// Warnings for every vocabulary past [`MAX_AGE_DAYS`] as of `today`.
-pub fn stale_warnings(today: Date) -> Vec<Warning> {
-    SpecSurface::ALL
-        .iter()
-        .filter_map(|surface| {
-            let age = surface.age_days(today)?;
-            (age > MAX_AGE_DAYS).then(|| Warning {
-                code: STALE_WARNING_CODE.to_string(),
-                message: format!(
-                    "the '{}' vocabulary was last read from {} on {} — {age} days ago, past the \
-                     {MAX_AGE_DAYS}-day window. It is unverified, not known wrong; re-read the \
-                     page, then update that surface's `measured` and `digest` in `spec.rs`",
-                    surface.name, surface.doc, surface.measured
-                ),
-            })
-        })
-        .collect()
-}
-
-/// Warnings as of the current UTC day — what every success envelope attaches.
-pub fn stale_warnings_now() -> Vec<Warning> {
-    stale_warnings(jiff::Timestamp::now().to_zoned(TimeZone::UTC).date())
-}
-
 #[cfg(test)]
 mod tests {
+    use jiff::tz::TimeZone;
+
     use super::*;
 
     /// The earliest measurement across all surfaces.
@@ -258,24 +231,54 @@ mod tests {
             .expect("at least one surface is measured")
     }
 
+    /// Every surface whose stamp is past [`MAX_AGE_DAYS`] on `today`. A date
+    /// that does not parse is past it: a gate cannot vouch for a stamp it
+    /// cannot read.
+    fn past_window(today: Date) -> Vec<&'static SpecSurface> {
+        SpecSurface::ALL
+            .iter()
+            .filter(|surface| surface.age_days(today).is_none_or(|age| age > MAX_AGE_DAYS))
+            .collect()
+    }
+
+    /// The release gate. Ignored by an ordinary run, which must never fail on
+    /// a calendar with no code change behind it; the release chain
+    /// (`.claude/skills/release/SKILL.md`) and the release workflow's
+    /// `spec-stamps` job run it by name before anything ships.
     #[test]
-    fn no_warning_on_the_day_of_measurement() {
-        assert!(stale_warnings(oldest_measurement()).is_empty());
+    #[ignore = "release gate: fails by the date alone, so only a release runs it"]
+    fn every_stamp_is_inside_the_window_today() {
+        let today = jiff::Timestamp::now().to_zoned(TimeZone::UTC).date();
+        let stale: Vec<String> = past_window(today)
+            .iter()
+            .map(|s| format!("'{}' ({}, read {})", s.name, s.doc, s.measured))
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "past the {MAX_AGE_DAYS}-day window on {today}: {}. Re-read each page whole by \
+             .claude/rules/spec.md's steps, then move its `measured`",
+            stale.join(", ")
+        );
     }
 
     #[test]
-    fn no_warning_on_the_boundary_day() {
+    fn no_stamp_is_past_the_window_on_the_day_of_measurement() {
+        assert!(past_window(oldest_measurement()).is_empty());
+    }
+
+    #[test]
+    fn no_stamp_is_past_the_window_on_the_boundary_day() {
         let today = oldest_measurement()
             .checked_add(jiff::Span::new().days(MAX_AGE_DAYS))
             .unwrap();
         assert!(
-            stale_warnings(today).is_empty(),
+            past_window(today).is_empty(),
             "the boundary day is still inside the window"
         );
     }
 
     #[test]
-    fn every_surface_warns_once_past_the_window() {
+    fn every_stamp_is_past_the_window_the_day_after_it() {
         let today = SpecSurface::ALL
             .iter()
             .filter_map(|s| Date::strptime("%Y-%m-%d", s.measured).ok())
@@ -283,30 +286,15 @@ mod tests {
             .unwrap()
             .checked_add(jiff::Span::new().days(MAX_AGE_DAYS + 1))
             .unwrap();
-        let warnings = stale_warnings(today);
-        assert_eq!(warnings.len(), SpecSurface::ALL.len());
-        assert!(warnings.iter().all(|w| w.code == STALE_WARNING_CODE));
+        assert_eq!(past_window(today).len(), SpecSurface::ALL.len());
     }
 
     #[test]
-    fn the_now_helper_agrees_with_the_tested_function() {
-        // `stale_warnings_now` is what every success envelope is written with;
-        // the clock read is the only thing it adds, so pin it to the function
-        // the cases above exercise rather than leaving the wiring untested.
-        let today = jiff::Timestamp::now().to_zoned(TimeZone::UTC).date();
-        assert_eq!(
-            stale_warnings_now().len(),
-            stale_warnings(today).len(),
-            "the command-facing helper must report what the tested function does"
-        );
-    }
-
-    #[test]
-    fn a_stamp_dated_ahead_of_the_clock_does_not_warn() {
+    fn a_stamp_dated_ahead_of_the_clock_is_inside_the_window() {
         let today = oldest_measurement()
             .checked_sub(jiff::Span::new().days(10))
             .unwrap();
-        assert!(stale_warnings(today).is_empty());
+        assert!(past_window(today).is_empty());
     }
 
     #[test]

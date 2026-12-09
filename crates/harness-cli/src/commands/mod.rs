@@ -39,10 +39,7 @@ pub fn config_dir(config_path: &std::path::Path, working_dir: &std::path::Path) 
         .unwrap_or_else(|| working_dir.to_path_buf())
 }
 
-/// Emit the success envelope, carrying whatever the binary must disclose
-/// about itself. Spec-vocabulary staleness rides here rather than any
-/// command's findings: it describes this build's knowledge, not the project
-/// the command was pointed at, and every consumer sees it on every call.
+/// Emit the success envelope.
 pub fn write_envelope_success<T: serde::Serialize, W: Write>(out: &mut W, data: T) -> Result<()> {
     write_envelope_success_warned(out, data, Vec::new())
 }
@@ -52,9 +49,8 @@ pub fn write_envelope_success<T: serde::Serialize, W: Write>(out: &mut W, data: 
 pub fn write_envelope_success_warned<T: serde::Serialize, W: Write>(
     out: &mut W,
     data: T,
-    mut warnings: Vec<harness_core::envelope::Warning>,
+    warnings: Vec<harness_core::envelope::Warning>,
 ) -> Result<()> {
-    warnings.extend(harness_core::spec::stale_warnings_now());
     harness_core::envelope::write_success(out, data, &warnings).map_err(|e| Error::IoFailure {
         path: PathBuf::from("(stdout)"),
         source: e,
