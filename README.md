@@ -254,20 +254,38 @@ self-describing — that is the export, and two of them are readable side by sid
 without the binary having to claim they measured the same work.
 
 `context resolve` returns normalized `targets` and `required_instructions` to
-read: root `CLAUDE.md` and `.claude/CLAUDE.md`, unconditional or matching rules,
-and ancestor `CLAUDE.md` files; `CLAUDE.local.md` follows memory in each
-directory. Where no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`
-stands at the root or above it, outside the repository too and the user's own
-`~/.claude/CLAUDE.md` aside, `AGENTS.md` and `.claude/AGENTS.md` are read
-as Claude Code's default Project instructions read them: at the root, and in
-each ancestor directory that holds no CLAUDE file. Paths are relative to the directory containing `harness.toml`, even
-from a nested working directory; future files are accepted.
-No targets asks for the foundation only. Internal target symlinks resolve rules
-and memories for both the logical path and its real target. Instruction paths
+read. Each target is answered by the repository holding the file it resolves
+to — the innermost directory holding `.git` around it, a linked worktree or
+submodule included — unless the call's project lies closer. That repository
+gives its top `CLAUDE.md` and `.claude/CLAUDE.md`, its unconditional or
+matching rules, and the `CLAUDE.md` files of the target's ancestors below its
+top; `CLAUDE.local.md` follows memory in each directory. Where no `CLAUDE.md`,
+`.claude/CLAUDE.md` or `CLAUDE.local.md` stands at that top or above it,
+outside the repository too and the user's own `~/.claude/CLAUDE.md` aside,
+`AGENTS.md` and `.claude/AGENTS.md` are read as Claude Code's default Project
+instructions read them: at the top, and in each ancestor directory that holds
+no CLAUDE file.
+
+The call's project is the directory of the `harness.toml` found upward from the
+working directory, and else the top of the repository it lies in. A
+`harness.toml` at the top of the project or of a target's repository is
+validated, its version pin included; without one, resolution reads Claude
+Code's conventions alone. One file names the same instructions from any working
+directory, except under a `harness.toml` that is not a repository's top: its
+directory answers for its files only to a call made beneath it. Relative targets are relative
+to the project, even from a nested working directory; absolute targets are
+accepted, and future files too. Paths under the project are printed relative to
+it, any other absolute. No targets asks for the project's foundation only. A
+target symlink resolves rules and memories for its real target and, read from
+the outermost directory on the named path that is the repository's top, for
+the path it was named by when every directory it passes below that top stays in
+the repository. Instruction paths
 are canonical and deduplicated at their first occurrence. Ancestor traversal
 visits canonical parent directories before their descendants.
-Absolute targets, target directories, traversal, targets holding a line
-terminator and instructions outside the repository are refused. Broken links
+Target directories, traversal, a relative target or none where the working
+directory has no project (`CONFIG_NOT_FOUND`), a
+target no repository holds, targets holding a line terminator and instructions
+resolving outside their repository's directory are refused. Broken links
 and malformed rules fail instead of returning a partial instruction set. Rule
 globs share their grammar with validation and match as Claude Code reads them:
 a glob with no `/` but a trailing one matches at every depth, `src/**` is a

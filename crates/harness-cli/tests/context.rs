@@ -84,3 +84,22 @@ fn context_counts_a_claude_file_above_the_repository_but_not_the_user_s_memory()
     write_atomic(&home.join("CLAUDE.md"), b"above the repository\n").unwrap();
     assert_eq!(required(), serde_json::json!([]));
 }
+
+#[test]
+fn context_answers_in_a_repository_without_harness_toml() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = std::fs::canonicalize(temp.path()).unwrap().join("repo");
+    write_atomic(&repo.join("CLAUDE.md"), b"repo\n").unwrap();
+    std::fs::create_dir(repo.join(".git")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_harnex"))
+        .current_dir(&repo)
+        .args(["context", "resolve", "src/new.rs"])
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{json}");
+    assert_eq!(
+        json["data"]["required_instructions"],
+        serde_json::json!(["CLAUDE.md"])
+    );
+}

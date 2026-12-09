@@ -397,18 +397,29 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
     })
 }
 
+/// Whether `dir` is the top of a repository: it holds `.git` — the directory,
+/// or the file a linked worktree or a submodule keeps. A `.git` git itself
+/// would reject still counts, where git's own search goes on upward.
+pub(crate) fn is_checkout_top(dir: &Path) -> bool {
+    dir.join(".git").exists()
+}
+
+/// The top of the repository `dir` lies in: the nearest of `dir` and the
+/// directories above it that [`is_checkout_top`].
+pub(crate) fn checkout_top(dir: &Path) -> Option<&Path> {
+    dir.ancestors().find(|dir| is_checkout_top(dir))
+}
+
 /// `project` and each directory above it up to the top of the repository it
-/// lies in, nearest first: where a session started in `project` reads its
-/// harness from. The top is the nearest directory holding `.git` — the
-/// directory, or the file a linked worktree or a submodule keeps — and a
-/// `.git` git itself would reject still ends the walk, where git's own search
-/// goes on upward. Outside any repository the runtime still climbs, but
-/// nothing it finds there is the repository's, so `project` stands alone. A
-/// linked worktree whose top has no `.claude/` skills, commands, agents or
-/// output styles is given the main checkout's by the runtime (2.1.284, read
-/// from the loader); that is another checkout's tree, and is not counted.
+/// lies in ([`checkout_top`]), nearest first: where a session started in
+/// `project` reads its harness from. Outside any repository the runtime still
+/// climbs, but nothing it finds there is the repository's, so `project` stands
+/// alone. A linked worktree whose top has no `.claude/` skills, commands,
+/// agents or output styles is given the main checkout's by the runtime
+/// (2.1.284, read from the loader); that is another checkout's tree, and is
+/// not counted.
 pub(crate) fn levels(project: &Path) -> Vec<&Path> {
-    let Some(top) = project.ancestors().find(|dir| dir.join(".git").exists()) else {
+    let Some(top) = checkout_top(project) else {
         return vec![project];
     };
     project

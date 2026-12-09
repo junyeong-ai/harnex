@@ -4,21 +4,21 @@ use std::process::ExitCode;
 use clap::Subcommand;
 use harness_core::{context, error::Result};
 
-use super::{config_dir, load_config, write_envelope_success};
+use super::{working_dir, write_envelope_success};
 
 #[derive(Subcommand)]
 pub enum ContextCommand {
-    /// Required Claude-owned instructions for repository-relative file targets;
-    /// no targets returns the always-loaded foundation
+    /// Required Claude-owned instructions for file targets, each read by the
+    /// repository holding it; no targets returns the project's always-loaded
+    /// foundation
     Resolve { paths: Vec<String> },
 }
 
 pub fn run<W: Write>(cmd: ContextCommand, out: &mut W) -> Result<ExitCode> {
-    let (_, config_path, working_dir) = load_config()?;
-    let root = config_dir(&config_path, &working_dir);
+    let project = context::Project::find(&working_dir()?)?;
     match cmd {
         ContextCommand::Resolve { paths } => {
-            write_envelope_success(out, context::resolve(&root, &paths)?)?;
+            write_envelope_success(out, context::resolve(&project, &paths)?)?;
         }
     }
     Ok(ExitCode::SUCCESS)

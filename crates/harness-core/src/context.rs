@@ -2,13 +2,21 @@
 //!
 //! The result names files to read; it neither injects prompts nor interprets
 //! prose, imports, user settings, permissions, or workflow state.
+//!
+//! A target is answered by the repository holding the file it resolves to:
+//! the innermost of the call's [`Project`] and the checkouts around that file
+//! ([`owner_of`]). The project reads relative targets and shortens the paths
+//! printed under it. One file therefore names the same instructions whichever
+//! directory asks, except under a `harness.toml` that is not a repository's
+//! top, whose directory answers for its files only to a call made beneath it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
 use crate::always_loaded;
+use crate::config::{self, Config};
 use crate::error::{Error, Result};
 use crate::validate::{frontmatter, path_globs, rules};
 
@@ -16,6 +24,47 @@ use crate::validate::{frontmatter, path_globs, rules};
 pub struct Resolution {
     pub targets: Vec<String>,
     pub required_instructions: Vec<String>,
+}
+
+/// The directory a call reads relative targets from and prints paths under.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Project {
+    At(PathBuf),
+    /// No `harness.toml` above the working directory and no repository around
+    /// it: a call with a relative target or none is refused `CONFIG_NOT_FOUND`.
+    Missing {
+        working_dir: PathBuf,
+    },
+}
+
+impl Project {
+    /// The directory of the `harness.toml` found upward from `working_dir`,
+    /// loaded and validated, and else the top of the repository
+    /// `working_dir` lies in.
+    pub fn find(working_dir: &Path) -> Result<Self> {
+        if let Some(path) = config::find_config_file(working_dir) {
+            Config::load_from(&path)?;
+            return Ok(Self::At(
+                path.parent().expect("a file's directory").to_path_buf(),
+            ));
+        }
+        Ok(match always_loaded::checkout_top(working_dir) {
+            Some(top) => Self::At(top.to_path_buf()),
+            None => Self::Missing {
+                working_dir: working_dir.to_path_buf(),
+            },
+        })
+    }
+}
+
+/// One target, below the repository that holds it.
+struct Query {
+    /// The canonical top of that repository.
+    owner: PathBuf,
+    /// The target under `owner` as it was named.
+    logical: String,
+    /// The target under `owner` as it resolves through links.
+    real: String,
 }
 
 fn invalid(path: &Path, message: impl Into<String>) -> Error {
@@ -40,134 +89,243 @@ fn optional_metadata(path: &Path) -> Result<Option<std::fs::Metadata>> {
     }
 }
 
-fn contained(root: &Path, path: &Path) -> Result<PathBuf> {
+/// `path` resolved through every link in the part of it that exists.
+fn canonical(path: &Path) -> Result<PathBuf> {
     let mut existing = path;
-    loop {
-        match optional_metadata(existing)? {
-            Some(_) => {
-                let mut real = existing.canonicalize().map_err(|e| io(existing, e))?;
-                if !real.starts_with(root) {
-                    return Err(invalid(
-                        path,
-                        "context paths must resolve inside the repository",
-                    ));
-                }
-                real.extend(
-                    path.strip_prefix(existing)
-                        .expect("ancestor of input")
-                        .components(),
-                );
-                return Ok(real);
-            }
-            None => {
-                existing = existing
-                    .parent()
-                    .ok_or_else(|| invalid(path, "no existing ancestor"))?;
-            }
-        }
+    while optional_metadata(existing)?.is_none() {
+        existing = existing
+            .parent()
+            .ok_or_else(|| invalid(path, "no existing ancestor"))?;
     }
+    let mut real = existing.canonicalize().map_err(|e| io(existing, e))?;
+    real.extend(
+        path.strip_prefix(existing)
+            .expect("ancestor of input")
+            .components(),
+    );
+    Ok(real)
 }
 
-fn query(root: &Path, input: &str) -> Result<(String, String)> {
+fn contained(root: &Path, path: &Path) -> Result<PathBuf> {
+    let real = canonical(path)?;
+    if !real.starts_with(root) {
+        return Err(invalid(
+            path,
+            "context paths must resolve inside the repository",
+        ));
+    }
+    Ok(real)
+}
+
+/// The repository holding `real`, a canonical path, and `real` below it: the
+/// innermost directory above it that is the project or a checkout's top.
+fn owner_of(root: Option<&Path>, real: &Path) -> Result<(PathBuf, PathBuf)> {
+    let owner = real
+        .ancestors()
+        .skip(1)
+        .find(|dir| Some(*dir) == root || always_loaded::is_checkout_top(dir))
+        .ok_or_else(|| {
+            invalid(
+                real,
+                "no repository holds this target, so no repository instructions govern it",
+            )
+        })?;
+    let below = real.strip_prefix(owner).expect("ancestor of target");
+    Ok((owner.to_path_buf(), below.to_path_buf()))
+}
+
+/// Whether `real`, a canonical path, lies in the repository whose top is
+/// `owner` rather than in one nested inside it or outside it.
+fn in_repository(owner: &Path, real: &Path) -> bool {
+    real.ancestors()
+        .find(|dir| *dir == owner || always_loaded::is_checkout_top(dir))
+        == Some(owner)
+}
+
+/// `named` below `owner` as it was spelled, when every directory it passes
+/// through stays in the owner's repository: rules may scope a link's own name.
+/// The owner is spelled by the outermost directory resolving to it, so a link
+/// to the owner's top keeps the steps named before it.
+fn named_below(named: &Path, owner: &Path) -> Result<Option<PathBuf>> {
+    let mut passed = Vec::new();
+    let mut top = None;
+    for dir in named.ancestors().skip(1) {
+        if optional_metadata(dir)?.is_none() {
+            continue;
+        }
+        let real = dir.canonicalize().map_err(|e| io(dir, e))?;
+        if real == owner {
+            top = Some((dir, passed.len()));
+        }
+        passed.push(real);
+    }
+    let Some((top, inside)) = top else {
+        return Ok(None);
+    };
+    let stays = passed[..inside]
+        .iter()
+        .all(|real| in_repository(owner, real));
+    Ok(stays.then(|| {
+        named
+            .strip_prefix(top)
+            .expect("ancestor of target")
+            .to_path_buf()
+    }))
+}
+
+fn query(root: Option<&Path>, input: &str) -> Result<Query> {
     let path = Path::new(input);
-    if input.is_empty() || path.is_absolute() || input.contains(['\\', '\0']) {
-        return Err(invalid(path, "expected a repository-relative file path"));
+    if input.is_empty() || input.contains(['\\', '\0']) {
+        return Err(invalid(path, "expected a file path"));
     }
     crate::path_guard::reject_traversal(path)?;
     let normalized: PathBuf = path
         .components()
         .filter(|c| *c != Component::CurDir)
         .collect();
-    if normalized.as_os_str().is_empty() {
+    let named = if path.is_absolute() {
+        normalized
+    } else if normalized.as_os_str().is_empty() {
         return Err(invalid(
             path,
-            "expected a file target, not the repository root",
+            "expected a file target, not the project root; name the files under it",
         ));
+    } else {
+        root.expect("a relative target has a project")
+            .join(normalized)
+    };
+    match std::fs::metadata(&named) {
+        Ok(meta) if meta.is_dir() => {
+            return Err(invalid(
+                path,
+                "context targets must be files; name the files under this directory",
+            ));
+        }
+        Ok(meta) if !meta.is_file() => {
+            return Err(invalid(path, "context targets must be files"));
+        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&named, e)),
+        _ => {}
     }
-    let absolute = root.join(&normalized);
-    let real = contained(root, &absolute)?;
-    if optional_metadata(&real)?.is_some_and(|meta| !meta.is_file()) {
-        return Err(invalid(path, "context targets must be files"));
-    }
-    let canonical = real
-        .strip_prefix(root)
-        .expect("contained target")
-        .to_str()
-        .ok_or_else(|| invalid(path, "instruction target is not UTF-8"))?
-        .to_owned();
-    if ![input, &canonical]
-        .into_iter()
-        .all(path_globs::is_answerable)
-    {
+    let (owner, real) = owner_of(root, &canonical(&named)?)?;
+    let logical = named_below(&named, &owner)?.unwrap_or_else(|| real.clone());
+    let [logical, real] = [&logical, &real].map(|below| {
+        below
+            .to_str()
+            .ok_or_else(|| invalid(path, "instruction target is not UTF-8"))
+            .map(str::to_owned)
+    });
+    let (logical, real) = (logical?, real?);
+    if ![input, &real].into_iter().all(path_globs::is_answerable) {
         return Err(invalid(
             path,
             "context targets must not hold or resolve to a line terminator, which Claude Code's \
              `paths:` matcher does not match a leading `**/` or a trailing `/**` across",
         ));
     }
-    Ok((
-        normalized
-            .to_str()
-            .expect("normalized UTF-8 input")
-            .to_owned(),
-        canonical,
-    ))
+    Ok(Query {
+        owner,
+        logical,
+        real,
+    })
 }
 
-fn memory(root: &Path, relative: &Path, output: &mut Vec<String>) -> Result<()> {
+fn memory(root: &Path, relative: &Path, output: &mut Vec<PathBuf>) -> Result<()> {
     let path = root.join(relative);
     let real = contained(root, &path)?;
     if let Some(meta) = optional_metadata(&real)? {
         if !meta.is_file() {
             return Err(invalid(&path, "instruction path must be a file"));
         }
-        let name = real
-            .strip_prefix(root)
-            .expect("contained memory")
-            .to_str()
-            .ok_or_else(|| invalid(&path, "instruction path is not UTF-8"))?
-            .to_owned();
-        if !output.contains(&name) {
-            output.push(name);
+        if !output.contains(&real) {
+            output.push(real);
         }
     }
     Ok(())
 }
 
-pub fn resolve(root: &Path, inputs: &[String]) -> Result<Resolution> {
-    let root = root.canonicalize().map_err(|e| io(root, e))?;
-    let queries: Vec<(String, String)> = inputs
-        .iter()
-        .map(|p| query(&root, p))
-        .collect::<Result<_>>()?;
-    let targets: Vec<String> = queries
-        .iter()
-        .map(|(logical, _)| logical.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+/// `path` as the caller reads it: relative to the project when it lies under
+/// it, absolute anywhere else.
+fn shown(root: Option<&Path>, path: &Path) -> Result<String> {
+    root.and_then(|root| path.strip_prefix(root).ok())
+        .unwrap_or(path)
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| invalid(path, "instruction path is not UTF-8"))
+}
+
+/// The instructions each target names, read by the repository holding it,
+/// and the project's always-loaded foundation when no target is named. A
+/// `harness.toml` at another owner's top is validated here; the project's own
+/// was validated by [`Project::find`].
+pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
+    let needs_project =
+        inputs.is_empty() || inputs.iter().any(|input| Path::new(input).is_relative());
+    let root = match project {
+        Project::At(root) => Some(root.canonicalize().map_err(|e| io(root, e))?),
+        Project::Missing { working_dir } if needs_project => {
+            return Err(Error::ConfigNotFound {
+                path: working_dir.join(config::CONFIG_FILE_NAME),
+            });
+        }
+        Project::Missing { .. } => None,
+    };
+    let root = root.as_deref();
+    let mut owners: BTreeMap<PathBuf, Vec<Query>> = BTreeMap::new();
+    for input in inputs {
+        let query = query(root, input)?;
+        owners.entry(query.owner.clone()).or_default().push(query);
+    }
+    if let (Some(root), true) = (root, inputs.is_empty()) {
+        owners.insert(root.to_path_buf(), Vec::new());
+    }
+    let mut targets = BTreeSet::new();
+    let mut required = Vec::new();
+    for (owner, queries) in &owners {
+        if Some(owner.as_path()) != root {
+            let config = owner.join(config::CONFIG_FILE_NAME);
+            if optional_metadata(&config)?.is_some() {
+                Config::load_from(&config)?;
+            }
+        }
+        for query in queries {
+            targets.insert(shown(root, &owner.join(&query.logical))?);
+        }
+        instructions(owner, queries, &mut required)?;
+    }
+    Ok(Resolution {
+        targets: targets.into_iter().collect(),
+        required_instructions: required
+            .iter()
+            .map(|path| shown(root, path))
+            .collect::<Result<_>>()?,
+    })
+}
+
+/// What the repository at `root` asks a reader of `queries` to read, appended
+/// to `output` canonical and at first occurrence.
+fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Result<()> {
     let scope: BTreeSet<&String> = queries
         .iter()
-        .flat_map(|(logical, real)| [logical, real])
+        .flat_map(|query| [&query.logical, &query.real])
         .collect();
     // This machine's answer: its own `CLAUDE.local.md` keeps `AGENTS.md` out
     // of its sessions as a committed `CLAUDE.md` would, and so does a CLAUDE
     // file above the repository.
     let home = always_loaded::home();
-    let reads_agents_md = always_loaded::machine_reads_agents_md(&root, home.as_deref());
-    let mut required_instructions = Vec::new();
+    let reads_agents_md = always_loaded::machine_reads_agents_md(root, home.as_deref());
     for name in always_loaded::SESSION_CLAUDE_NAMES {
-        memory(&root, Path::new(name), &mut required_instructions)?;
+        memory(root, Path::new(name), output)?;
     }
     if reads_agents_md {
         for name in always_loaded::AGENTS_MEMORY_NAMES {
-            memory(&root, Path::new(name), &mut required_instructions)?;
+            memory(root, Path::new(name), output)?;
         }
     }
 
     let mut rule_paths = Vec::new();
     let directory = root.join(rules::RULE_DIRECTORY);
-    let rule_directory = contained(&root, &directory)?;
+    let rule_directory = contained(root, &directory)?;
     if let Some(meta) = optional_metadata(&rule_directory)? {
         if !meta.is_dir() {
             return Err(invalid(&directory, "rules directory must be a directory"));
@@ -175,7 +333,7 @@ pub fn resolve(root: &Path, inputs: &[String]) -> Result<Resolution> {
         for entry in walkdir::WalkDir::new(&directory).follow_links(true) {
             let entry =
                 entry.map_err(|e| invalid(&directory, format!("rule discovery failed: {e}")))?;
-            contained(&root, entry.path())?;
+            contained(root, entry.path())?;
             if entry.file_type().is_file() && entry.file_name().as_encoded_bytes().ends_with(b".md")
             {
                 rule_paths.push(entry.into_path());
@@ -184,7 +342,7 @@ pub fn resolve(root: &Path, inputs: &[String]) -> Result<Resolution> {
     }
     rule_paths.sort();
     for path in rule_paths {
-        contained(&root, &path)?;
+        contained(root, &path)?;
         let text = std::fs::read_to_string(&path).map_err(|e| io(&path, e))?;
         let parsed = frontmatter::parse(&text, &path)?
             .map(|fm| {
@@ -211,20 +369,16 @@ pub fn resolve(root: &Path, inputs: &[String]) -> Result<Resolution> {
             matches |= scope.iter().any(|target| declared.matches(target));
         }
         if matches {
-            memory(
-                &root,
-                path.strip_prefix(&root).expect("rooted rule"),
-                &mut required_instructions,
-            )?;
+            memory(root, path.strip_prefix(root).expect("rooted rule"), output)?;
         }
     }
     let mut directories = BTreeSet::new();
     for target in scope {
         for parent in Path::new(target).ancestors().skip(1) {
             if !parent.as_os_str().is_empty() {
-                let real = contained(&root, &root.join(parent))?;
+                let real = contained(root, &root.join(parent))?;
                 directories.insert(
-                    real.strip_prefix(&root)
+                    real.strip_prefix(root)
                         .expect("contained ancestor")
                         .to_path_buf(),
                 );
@@ -232,16 +386,8 @@ pub fn resolve(root: &Path, inputs: &[String]) -> Result<Resolution> {
         }
     }
     for directory in directories {
-        memory(
-            &root,
-            &directory.join("CLAUDE.md"),
-            &mut required_instructions,
-        )?;
-        memory(
-            &root,
-            &directory.join("CLAUDE.local.md"),
-            &mut required_instructions,
-        )?;
+        memory(root, &directory.join("CLAUDE.md"), output)?;
+        memory(root, &directory.join("CLAUDE.local.md"), output)?;
         // A directory's `AGENTS.md` loads with a file under it unless the
         // directory holds a CLAUDE file of its own.
         let claude_here = always_loaded::SESSION_CLAUDE_NAMES
@@ -249,19 +395,21 @@ pub fn resolve(root: &Path, inputs: &[String]) -> Result<Resolution> {
             .any(|name| root.join(&directory).join(name).is_file());
         if reads_agents_md && !claude_here {
             for name in always_loaded::AGENTS_MEMORY_NAMES {
-                memory(&root, &directory.join(name), &mut required_instructions)?;
+                memory(root, &directory.join(name), output)?;
             }
         }
     }
-    Ok(Resolution {
-        targets,
-        required_instructions,
-    })
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorCode;
+
+    fn at(root: &Path) -> Project {
+        Project::At(root.to_path_buf())
+    }
 
     fn put(root: &Path, path: &str, text: &str) {
         crate::path_guard::write_atomic(&root.join(path), text.as_bytes()).unwrap();
@@ -296,6 +444,260 @@ mod tests {
         temp
     }
 
+    /// A repository holding a linked worktree, a submodule and a template
+    /// with its own `harness.toml`, beside a sibling repository.
+    fn repositories() -> (tempfile::TempDir, PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for (path, text) in [
+            ("main/CLAUDE.md", "# Main\n"),
+            ("main/apps/CLAUDE.md", "# Apps\n"),
+            (
+                "main/.claude/rules/apps.md",
+                "---\npaths: ['apps/**']\n---\n",
+            ),
+            (
+                "main/.claude/rules/vendor.md",
+                "---\npaths: ['vendor/**']\n---\n",
+            ),
+            (
+                "main/.claude/worktrees/wt/.git",
+                "gitdir: ../../../.git/worktrees/wt\n",
+            ),
+            ("main/.claude/worktrees/wt/CLAUDE.md", "# Main\n"),
+            ("main/.claude/worktrees/wt/apps/CLAUDE.md", "# Apps\n"),
+            (
+                "main/.claude/worktrees/wt/.claude/rules/apps.md",
+                "---\npaths: ['apps/**']\n---\n",
+            ),
+            ("main/vendor/lib/.git", "gitdir: ../../.git/modules/lib\n"),
+            ("main/vendor/lib/AGENTS.md", "# Lib\n"),
+            ("main/templates/common/harness.toml", &config::pinned("")),
+            ("main/templates/common/CLAUDE.md", "# Template\n"),
+            ("sibling/AGENTS.md", "# Sibling\n"),
+            ("sibling/.claude/rules/all.md", "# All\n"),
+        ] {
+            put(&root, path, text);
+        }
+        for repository in ["main", "sibling"] {
+            std::fs::create_dir(root.join(repository).join(".git")).unwrap();
+        }
+        (temp, root)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_target_is_answered_by_the_repository_holding_it_from_any_project() {
+        let (_temp, root) = repositories();
+        let wt = "main/.claude/worktrees/wt";
+        for (link, to) in [
+            ("main/to-wt", wt.to_owned()),
+            ("main/to-apps", format!("{wt}/apps")),
+            ("main/alias", "main/apps".into()),
+            ("spelled", "main".into()),
+            ("main/vendor/lib/link.ts", "main/apps/a.ts".into()),
+        ] {
+            std::os::unix::fs::symlink(root.join(to), root.join(link)).unwrap();
+        }
+        put(
+            &root,
+            "main/.claude/rules/alias.md",
+            "---\npaths: ['alias/**']\n---\n",
+        );
+        put(&root, "main/apps/a.ts", "");
+        let in_main = vec![
+            "main/CLAUDE.md".to_owned(),
+            "main/.claude/rules/apps.md".into(),
+            "main/apps/CLAUDE.md".into(),
+        ];
+        let through_alias = vec![
+            "main/CLAUDE.md".to_owned(),
+            "main/.claude/rules/alias.md".into(),
+            "main/.claude/rules/apps.md".into(),
+            "main/apps/CLAUDE.md".into(),
+        ];
+        let in_wt = vec![
+            format!("{wt}/CLAUDE.md"),
+            format!("{wt}/.claude/rules/apps.md"),
+            format!("{wt}/apps/CLAUDE.md"),
+        ];
+        for (target, expected) in [
+            ("main/apps/a.ts".to_owned(), in_main.clone()),
+            ("main/alias/a.ts".into(), through_alias.clone()),
+            ("spelled/alias/a.ts".into(), through_alias),
+            // A name inside the submodule is not `main`'s to scope.
+            ("main/vendor/lib/link.ts".into(), in_main),
+            (format!("{wt}/apps/a.ts"), in_wt.clone()),
+            ("main/to-wt/apps/a.ts".into(), in_wt.clone()),
+            ("main/to-apps/a.ts".into(), in_wt),
+            // `main`'s CLAUDE.md above keeps the submodule's AGENTS.md out.
+            ("main/vendor/lib/src/a.c".into(), vec![]),
+            (
+                "main/templates/common/rules/a.md".into(),
+                vec![
+                    "main/CLAUDE.md".into(),
+                    "main/templates/common/CLAUDE.md".into(),
+                ],
+            ),
+            (
+                "sibling/src/a.rs".into(),
+                vec![
+                    "sibling/AGENTS.md".into(),
+                    "sibling/.claude/rules/all.md".into(),
+                ],
+            ),
+        ] {
+            let expected: Vec<PathBuf> = expected.iter().map(|path| root.join(path)).collect();
+            let named = root.join(&target).to_str().unwrap().to_owned();
+            for project in [
+                Project::Missing {
+                    working_dir: root.clone(),
+                },
+                at(&root.join("main")),
+                at(&root.join(wt)),
+                at(&root.join("sibling")),
+            ] {
+                let out = resolve(&project, std::slice::from_ref(&named)).unwrap();
+                let base = match &project {
+                    Project::At(base) => base.as_path(),
+                    Project::Missing { .. } => Path::new("/"),
+                };
+                let read: Vec<PathBuf> = out
+                    .required_instructions
+                    .iter()
+                    .map(|path| base.join(path))
+                    .collect();
+                assert_eq!(read, expected, "{target} from {project:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn paths_under_the_project_are_relative_and_others_absolute() {
+        let (_temp, root) = repositories();
+        let sibling = |path: &str| root.join("sibling").join(path).to_str().unwrap().to_owned();
+        let wt = ".claude/worktrees/wt";
+        let out = resolve(
+            &at(&root.join("main")),
+            &[format!("{wt}/apps/a.ts"), sibling("src/a.rs")],
+        )
+        .unwrap();
+        assert_eq!(
+            out.targets,
+            [format!("{wt}/apps/a.ts"), sibling("src/a.rs")]
+        );
+        assert_eq!(
+            out.required_instructions,
+            [
+                format!("{wt}/CLAUDE.md"),
+                format!("{wt}/.claude/rules/apps.md"),
+                format!("{wt}/apps/CLAUDE.md"),
+                sibling("AGENTS.md"),
+                sibling(".claude/rules/all.md"),
+            ]
+        );
+    }
+
+    #[test]
+    fn resolve_refuses_a_target_no_repository_answers() {
+        let (_temp, root) = repositories();
+        put(&root, "loose/a.md", "");
+        put(
+            &root,
+            "sibling/harness.toml",
+            "[meta]\nharnex_version = \"<0.1\"\n",
+        );
+        std::fs::create_dir_all(root.join("other/.git")).unwrap();
+        std::fs::create_dir_all(root.join("other/harness.toml")).unwrap();
+        let main = at(&root.join("main"));
+        let missing = Project::Missing {
+            working_dir: root.clone(),
+        };
+        let absolute = |path: &str| root.join(path).to_str().unwrap().to_owned();
+        for (project, target, code, says) in [
+            (&missing, "a.md".to_owned(), ErrorCode::ConfigNotFound, ""),
+            (&missing, ".".into(), ErrorCode::ConfigNotFound, ""),
+            (&missing, "a/../b.md".into(), ErrorCode::ConfigNotFound, ""),
+            (
+                &main,
+                absolute("loose/a.md"),
+                ErrorCode::ConfigInvalid,
+                "no repository holds",
+            ),
+            (
+                &main,
+                "apps".into(),
+                ErrorCode::ConfigInvalid,
+                "name the files under",
+            ),
+            (
+                &main,
+                absolute("sibling/a.rs"),
+                ErrorCode::ConfigVersionMismatch,
+                "",
+            ),
+            (
+                &main,
+                absolute("other/a.rs"),
+                ErrorCode::ConfigInvalid,
+                "must be a regular file",
+            ),
+        ] {
+            let error = resolve(project, &[target]).unwrap_err();
+            assert_eq!(error.code(), code, "{error}");
+            assert!(error.to_string().contains(says), "{error}");
+        }
+        assert_eq!(
+            resolve(&missing, &[]).unwrap_err().code(),
+            ErrorCode::ConfigNotFound
+        );
+    }
+
+    #[test]
+    fn the_project_is_the_nearest_harness_toml_and_else_the_repository() {
+        let (_temp, root) = repositories();
+        for path in ["main/harness.toml", "outside/harness.toml"] {
+            put(&root, path, &config::pinned(""));
+        }
+        put(&root, "outside/deep/a.md", "");
+        for (cwd, project) in [
+            ("main/apps", "main"),
+            ("main/.claude/worktrees/wt/apps", "main"),
+            ("main/templates/common", "main/templates/common"),
+            ("sibling", "sibling"),
+            ("outside/deep", "outside"),
+        ] {
+            assert_eq!(
+                Project::find(&root.join(cwd)).unwrap(),
+                at(&root.join(project)),
+                "{cwd}"
+            );
+        }
+        assert_eq!(
+            Project::find(&root).unwrap(),
+            Project::Missing {
+                working_dir: root.clone()
+            }
+        );
+        put(
+            &root,
+            "outside/harness.toml",
+            "[meta]\nharnex_version = \"<0.1\"\n",
+        );
+        let error = Project::find(&root.join("outside/deep")).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::ConfigVersionMismatch);
+    }
+
+    #[test]
+    fn a_project_below_its_repository_s_top_answers_for_its_own_files() {
+        let (_temp, root) = repositories();
+        let out = resolve(
+            &at(&root.join("main/templates/common")),
+            &["rules/a.md".into()],
+        );
+        assert_eq!(out.unwrap().required_instructions, ["CLAUDE.md"]);
+    }
+
     #[test]
     fn resolve_loads_local_memory_only_along_target_ancestors() {
         let temp = fixture();
@@ -309,7 +711,9 @@ mod tests {
             put(temp.path(), path, "# Memory\n");
         }
         assert_eq!(
-            resolve(temp.path(), &[]).unwrap().required_instructions,
+            resolve(&at(temp.path()), &[])
+                .unwrap()
+                .required_instructions,
             [
                 "CLAUDE.md",
                 ".claude/CLAUDE.md",
@@ -318,7 +722,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            resolve(temp.path(), &["apps/web/new.ts".into()])
+            resolve(&at(temp.path()), &["apps/web/new.ts".into()])
                 .unwrap()
                 .required_instructions,
             [
@@ -363,7 +767,9 @@ mod tests {
             })
             .collect();
         expected.sort();
-        let mut actual = resolve(temp.path(), &[]).unwrap().required_instructions;
+        let mut actual = resolve(&at(temp.path()), &[])
+            .unwrap()
+            .required_instructions;
         // Compare membership: Path orders components, whereas String orders bytes.
         actual.sort();
         assert_eq!(actual, expected);
@@ -373,7 +779,7 @@ mod tests {
     #[test]
     fn resolve_loads_foundation_without_targets() {
         let temp = fixture();
-        let out = resolve(temp.path(), &[]).unwrap();
+        let out = resolve(&at(temp.path()), &[]).unwrap();
         assert!(out.targets.is_empty());
         assert_eq!(
             out.required_instructions,
@@ -385,7 +791,7 @@ mod tests {
     fn resolve_includes_ancestors_even_beside_agents_for_future_files() {
         let temp = fixture();
         let out = resolve(
-            temp.path(),
+            &at(temp.path()),
             &[
                 "./apps/web/new/page.tsx".into(),
                 "apps/web/new/page.tsx".into(),
@@ -428,7 +834,7 @@ mod tests {
             "apps/api/main.rs".to_string(),
             "apps/cli/main.rs".to_string(),
         ];
-        let out = resolve(temp.path(), &target).unwrap();
+        let out = resolve(&at(temp.path()), &target).unwrap();
         assert_eq!(
             out.required_instructions,
             [
@@ -440,7 +846,7 @@ mod tests {
         );
 
         put(temp.path(), "CLAUDE.local.md", "# Mine\n");
-        let out = resolve(temp.path(), &target).unwrap();
+        let out = resolve(&at(temp.path()), &target).unwrap();
         assert_eq!(
             out.required_instructions,
             [
@@ -457,11 +863,11 @@ mod tests {
         put(temp.path(), "repo/AGENTS.md", "# Memory\n");
         std::fs::create_dir(temp.path().join("repo/.git")).unwrap();
         let root = temp.path().join("repo");
-        let out = resolve(&root, &[]).unwrap();
+        let out = resolve(&at(&root), &[]).unwrap();
         assert_eq!(out.required_instructions, ["AGENTS.md"]);
 
         put(temp.path(), "CLAUDE.md", "# Above\n");
-        let out = resolve(&root, &[]).unwrap();
+        let out = resolve(&at(&root), &[]).unwrap();
         assert!(out.required_instructions.is_empty(), "{out:?}");
     }
 
@@ -474,7 +880,7 @@ mod tests {
             ("readme.MD", true),
             ("apps/page.tsx", false),
         ] {
-            let out = resolve(temp.path(), &[file.into()]).unwrap();
+            let out = resolve(&at(temp.path()), &[file.into()]).unwrap();
             assert_eq!(
                 out.required_instructions
                     .contains(&".claude/rules/docs.md".into()),
@@ -493,7 +899,7 @@ mod tests {
             "a\u{2028}/b.ts",
             "a\u{2029}.ts",
         ] {
-            let error = resolve(temp.path(), &[path.into()]).unwrap_err();
+            let error = resolve(&at(temp.path()), &[path.into()]).unwrap_err();
             assert!(
                 error.to_string().contains("line terminator"),
                 "{path}: {error}"
@@ -507,43 +913,27 @@ mod tests {
         let temp = fixture();
         put(temp.path(), "apps/x\ry/a.ts", "");
         std::os::unix::fs::symlink("apps/x\ry/a.ts", temp.path().join("alias.ts")).unwrap();
-        let error = resolve(temp.path(), &["alias.ts".into()]).unwrap_err();
-        assert!(error.to_string().contains("line terminator"), "{error}");
+        std::os::unix::fs::symlink("apps", temp.path().join("x\ry")).unwrap();
+        for target in ["alias.ts", "x\ry/a.ts"] {
+            let error = resolve(&at(temp.path()), &[target.into()]).unwrap_err();
+            assert!(error.to_string().contains("line terminator"), "{error}");
+        }
     }
 
     #[test]
     fn resolve_rejects_ambiguous_targets() {
         let temp = fixture();
-        for path in [
-            "",
-            ".",
-            "..",
-            "apps/../README.md",
-            "/etc/passwd",
-            "apps",
-            "apps\\web",
-        ] {
-            assert!(resolve(temp.path(), &[path.into()]).is_err(), "{path}");
+        for path in ["", ".", "..", "apps/../README.md", "apps", "apps\\web"] {
+            assert!(resolve(&at(temp.path()), &[path.into()]).is_err(), "{path}");
         }
-        assert!(
-            resolve(
-                temp.path(),
-                &[temp.path().join("CLAUDE.md").to_str().unwrap().into()]
-            )
-            .is_err()
-        );
-        assert!(
-            query(
-                &temp.path().canonicalize().unwrap(),
-                temp.path().join("CLAUDE.md").to_str().unwrap()
-            )
-            .is_err()
-        );
-        assert!(resolve(temp.path(), &["CLAUDE.md/child".into()]).is_err());
-        assert_eq!(
-            resolve(temp.path(), &["CLAUDE.md".into()]).unwrap().targets,
-            ["CLAUDE.md"]
-        );
+        assert!(resolve(&at(temp.path()), &["CLAUDE.md/child".into()]).is_err());
+        let absolute = temp.path().join("CLAUDE.md").to_str().unwrap().to_owned();
+        for path in ["CLAUDE.md".to_owned(), absolute] {
+            assert_eq!(
+                resolve(&at(temp.path()), &[path]).unwrap().targets,
+                ["CLAUDE.md"]
+            );
+        }
     }
 
     #[test]
@@ -557,7 +947,7 @@ mod tests {
             "---\npaths: ['ok']\n",
         ] {
             put(temp.path(), ".claude/rules/bad.md", rule);
-            assert!(resolve(temp.path(), &[]).is_err(), "{rule}");
+            assert!(resolve(&at(temp.path()), &[]).is_err(), "{rule}");
         }
     }
 
@@ -571,7 +961,7 @@ mod tests {
                 &format!("---\npaths: {scope}\n---\n"),
             );
             assert!(
-                resolve(temp.path(), &[])
+                resolve(&at(temp.path()), &[])
                     .unwrap()
                     .required_instructions
                     .contains(&".claude/rules/empty.md".into())
@@ -587,8 +977,8 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         symlink(outside.path(), temp.path().join("outside")).unwrap();
         symlink("apps/web", temp.path().join("alias")).unwrap();
-        assert!(resolve(temp.path(), &["outside/new.ts".into()]).is_err());
-        let aliased = resolve(temp.path(), &["alias/new.ts".into()]).unwrap();
+        assert!(resolve(&at(temp.path()), &["outside/new.ts".into()]).is_err());
+        let aliased = resolve(&at(temp.path()), &["alias/new.ts".into()]).unwrap();
         assert!(
             aliased
                 .required_instructions
@@ -604,7 +994,7 @@ mod tests {
             temp.path().join(".claude/rules/broken.md"),
         )
         .unwrap();
-        assert!(resolve(temp.path(), &[]).is_err());
+        assert!(resolve(&at(temp.path()), &[]).is_err());
     }
 
     #[cfg(unix)]
@@ -616,7 +1006,7 @@ mod tests {
             let target = temp.path().join(link);
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
             symlink("missing", &target).unwrap();
-            assert!(resolve(temp.path(), &[]).is_err(), "{link}");
+            assert!(resolve(&at(temp.path()), &[]).is_err(), "{link}");
         }
     }
 
@@ -635,7 +1025,7 @@ mod tests {
     fn resolve_accepts_absent_directives_and_ignores_non_markdown_entries() {
         let temp = tempfile::tempdir().unwrap();
         assert!(
-            resolve(temp.path(), &[])
+            resolve(&at(temp.path()), &[])
                 .unwrap()
                 .required_instructions
                 .is_empty()
@@ -643,7 +1033,7 @@ mod tests {
         put(temp.path(), ".claude/rules/notes.txt", "---\npaths: [\n");
         std::fs::create_dir_all(temp.path().join(".claude/rules/empty.md")).unwrap();
         assert!(
-            resolve(temp.path(), &[])
+            resolve(&at(temp.path()), &[])
                 .unwrap()
                 .required_instructions
                 .is_empty()
@@ -654,10 +1044,10 @@ mod tests {
     fn resolve_rejects_directive_type_mismatches() {
         let temp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(temp.path().join("CLAUDE.md")).unwrap();
-        assert!(resolve(temp.path(), &[]).is_err());
+        assert!(resolve(&at(temp.path()), &[]).is_err());
         let temp = tempfile::tempdir().unwrap();
         put(temp.path(), ".claude/rules", "not a directory");
-        assert!(resolve(temp.path(), &[]).is_err());
+        assert!(resolve(&at(temp.path()), &[]).is_err());
     }
 
     #[cfg(unix)]
@@ -671,7 +1061,7 @@ mod tests {
             ".claude/rules/alias.md",
             "---\npaths: ['alias/**']\n---\n",
         );
-        let result = resolve(temp.path(), &["alias/future.ts".into()]).unwrap();
+        let result = resolve(&at(temp.path()), &["alias/future.ts".into()]).unwrap();
         assert_eq!(result.targets, ["alias/future.ts"]);
         for required in [
             ".claude/rules/alias.md",
@@ -708,6 +1098,21 @@ mod tests {
                 "apps/web/CLAUDE.md"
             ]
         );
+
+        symlink(".", temp.path().join("self")).unwrap();
+        put(
+            temp.path(),
+            ".claude/rules/self.md",
+            "---\npaths: ['self/**']\n---\n",
+        );
+        let result = resolve(&at(temp.path()), &["self/apps/web/new.ts".into()]).unwrap();
+        assert_eq!(result.targets, ["self/apps/web/new.ts"]);
+        for required in [".claude/rules/self.md", ".claude/rules/web/style.md"] {
+            assert!(
+                result.required_instructions.contains(&required.into()),
+                "{required}"
+            );
+        }
     }
 
     #[cfg(unix)]
@@ -719,7 +1124,9 @@ mod tests {
         symlink(".claude/rules/shared.md", temp.path().join("CLAUDE.md")).unwrap();
         symlink("shared.md", temp.path().join(".claude/rules/alias.md")).unwrap();
         assert_eq!(
-            resolve(temp.path(), &[]).unwrap().required_instructions,
+            resolve(&at(temp.path()), &[])
+                .unwrap()
+                .required_instructions,
             [".claude/rules/shared.md"]
         );
     }
@@ -729,7 +1136,7 @@ mod tests {
     fn resolve_rejects_rule_directory_cycles() {
         let temp = fixture();
         std::os::unix::fs::symlink(".", temp.path().join(".claude/rules/loop")).unwrap();
-        assert!(resolve(temp.path(), &[]).is_err());
+        assert!(resolve(&at(temp.path()), &[]).is_err());
     }
 
     #[cfg(unix)]
@@ -749,7 +1156,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             symlink(outside.path().join("instruction.md"), &path).unwrap();
             assert!(
-                resolve(temp.path(), &["src/new.rs".into()]).is_err(),
+                resolve(&at(temp.path()), &["src/new.rs".into()]).is_err(),
                 "{instruction}"
             );
         }
@@ -757,7 +1164,9 @@ mod tests {
         put(temp.path(), "shared/instruction.md", "# Shared\n");
         symlink("shared/instruction.md", temp.path().join("CLAUDE.md")).unwrap();
         assert_eq!(
-            resolve(temp.path(), &[]).unwrap().required_instructions,
+            resolve(&at(temp.path()), &[])
+                .unwrap()
+                .required_instructions,
             ["shared/instruction.md"]
         );
     }
