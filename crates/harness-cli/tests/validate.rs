@@ -137,6 +137,8 @@ fn always_loaded_measures_from_the_config_root_and_gates_only_on_a_declared_budg
     for (path, text) in [
         ("harness.toml", config("")),
         ("CLAUDE.md", "twelve chars\n".into()),
+        (".claude/CLAUDE.md", "@s.md,\n".into()),
+        (".claude/s.md", "short\n".into()),
         ("src/lib.rs", String::new()),
     ] {
         write_atomic(&root.join(path), text.as_bytes()).unwrap();
@@ -152,13 +154,21 @@ fn always_loaded_measures_from_the_config_root_and_gates_only_on_a_declared_budg
         let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         (out.status.code(), json)
     };
+    let slugs = |json: &serde_json::Value| -> Vec<String> {
+        json["data"]["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["slug"].as_str().unwrap().to_string())
+            .collect()
+    };
 
     let (exit, json) = run();
     assert_eq!(exit, Some(0));
-    assert_eq!(json["data"]["total_chars"], 12);
+    assert_eq!(json["data"]["total_chars"], 23);
     assert_eq!(json["data"]["members"][0]["path"], "CLAUDE.md");
     assert_eq!(json["data"]["max_chars"], serde_json::Value::Null);
-    assert_eq!(json["data"]["findings"], serde_json::json!([]));
+    assert_eq!(slugs(&json), ["always-loaded-import-punctuated"]);
 
     write_atomic(
         &root.join("harness.toml"),
@@ -169,8 +179,11 @@ fn always_loaded_measures_from_the_config_root_and_gates_only_on_a_declared_budg
     assert_eq!(exit, Some(1));
     assert_eq!(json["data"]["max_chars"], 10);
     assert_eq!(
-        json["data"]["findings"][0]["slug"],
-        "always-loaded-over-budget"
+        slugs(&json),
+        [
+            "always-loaded-over-budget",
+            "always-loaded-import-punctuated"
+        ]
     );
 }
 

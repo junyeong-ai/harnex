@@ -241,29 +241,33 @@ fn a_floor_whose_settings_cannot_be_read_is_declared_unjudged() {
 }
 
 #[test]
-fn a_set_past_its_budget_is_one_finding_at_its_largest_member() {
+fn a_set_past_its_budget_is_one_finding_at_its_largest_member_beside_each_punctuated_import() {
     let tmp = project();
     let cfg = load_cfg(
         &tmp,
         &common::pinned("[validate.always_loaded]\nmax_chars = 10\n"),
     );
     write(&tmp.path().join("CLAUDE.md"), "twelve chars\n");
-    write(&tmp.path().join(".claude/CLAUDE.md"), "short\n");
+    write(&tmp.path().join(".claude/CLAUDE.md"), "@s.md,\n");
+    write(&tmp.path().join(".claude/s.md"), "short\n");
 
     let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
 
-    let over: Vec<_> = outcome
-        .findings
-        .iter()
-        .filter(|f| f.slug == "always-loaded-over-budget")
-        .collect();
+    let at = |slug: &str| -> Vec<_> {
+        outcome
+            .findings
+            .iter()
+            .filter(|f| f.slug == slug)
+            .map(|f| (&f.location.path, &f.message))
+            .collect()
+    };
+    let over = at("always-loaded-over-budget");
     assert_eq!(over.len(), 1, "{:?}", outcome.findings);
-    assert_eq!(over[0].location.path, tmp.path().join("CLAUDE.md"));
-    assert!(
-        over[0].message.starts_with("17 characters"),
-        "{}",
-        over[0].message
-    );
+    assert_eq!(*over[0].0, tmp.path().join("CLAUDE.md"));
+    assert!(over[0].1.starts_with("23 characters"), "{}", over[0].1);
+    let punctuated = at("always-loaded-import-punctuated");
+    assert_eq!(punctuated.len(), 1, "{:?}", outcome.findings);
+    assert_eq!(*punctuated[0].0, tmp.path().join(".claude/CLAUDE.md"));
 }
 
 #[test]

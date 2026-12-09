@@ -39,11 +39,13 @@
 //!   comment, and one inside a list or a quote, stays.
 //! - `@path` imports a file when it opens a text run or follows whitespace
 //!   outside code and comments, begins with a letter, a digit, `.`, `_`, `-`,
-//!   `~/` or `/`, and names a file. It resolves against the directory the importing file's content lives in, a
-//!   link's target included, reaches [`MAX_IMPORT_HOPS`] deep, and loads a
-//!   file once. The page names no file type an import refuses, so every file
-//!   one names counts, read as any memory file is; a build that leaves a
-//!   binary file out loads less, and for a budget that over-count is the safe
+//!   `~/` or `/`, and names a file. It resolves against the directory the
+//!   importing file's content lives in, a link's target included, reaches
+//!   [`MAX_IMPORT_HOPS`] deep, and loads a file once; every file any route
+//!   reaches within that depth counts, which for a budget is the safe
+//!   direction. The page names no file type an import refuses, so every file
+//!   one names counts, read as any memory file is; a build that leaves a binary
+//!   file out loads less, and for a budget that over-count is the safe
 //!   direction.
 //! - A path ending in `.` or `,` is read both without that character and as
 //!   written, and every reading that names a file counts, because Claude Code
@@ -88,7 +90,7 @@
 //! - Never counts tokens. That needs the model's tokenizer, which is not
 //!   available offline, and characters are exact.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -238,7 +240,7 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         excludes: &settings.excludes,
         listing_cap: settings.listing_cap,
         overrides: &settings.skill_overrides,
-        seen: HashSet::new(),
+        seen: HashMap::new(),
         listed: HashSet::new(),
         names: HashSet::new(),
         agents: HashSet::new(),
@@ -1089,8 +1091,10 @@ struct Walk<'a> {
     excludes: &'a Excludes,
     listing_cap: usize,
     overrides: &'a serde_json::Map<String, serde_json::Value>,
-    /// Canonical paths already read: a file reached twice loads once.
-    seen: HashSet<PathBuf>,
+    /// Canonical paths already read, each with the shallowest hop it was
+    /// walked at: a file reached twice loads once, and its imports reach as
+    /// far as its shallowest route lets them.
+    seen: HashMap<PathBuf, usize>,
     /// Canonical paths of skills and commands already listed, the names
     /// skills and commands already hold, and agent names already registered:
     /// the runtime lists each once, from the nearest level that defines it.
@@ -1128,7 +1132,10 @@ impl Walk<'_> {
     }
 
     fn unmeasured(&mut self, kind: MemberKind, name: String, reason: UnmeasuredReason) {
-        self.unmeasured.push(Unmeasured { kind, name, reason });
+        let entry = Unmeasured { kind, name, reason };
+        if !self.unmeasured.contains(&entry) {
+            self.unmeasured.push(entry);
+        }
     }
 
     /// Count `text` for the file reached at `path` whose content is at
@@ -1150,7 +1157,8 @@ impl Walk<'_> {
     /// A memory file and what it imports, and whether the runtime reads it:
     /// neither excluded nor past its size limit. Its imports resolve against
     /// the directory its content lives in, and are followed whether or not the
-    /// file itself loads.
+    /// file itself loads. A file reached again at a shallower hop than before
+    /// is not admitted again, and its imports are followed again from there.
     fn memory_file(&mut self, path: &Path, kind: MemberKind, depth: usize, tree: Tree) -> bool {
         if self.excludes.matches(path, kind) {
             return false;
@@ -1158,16 +1166,18 @@ impl Walk<'_> {
         let Some((target, source)) = read(path, MEMORY_FILE_LIMIT) else {
             return false;
         };
-        if !self.seen.insert(target.clone()) {
-            return true;
-        }
+        let first = match self.seen.get(&target) {
+            Some(&walked) if walked <= depth => return true,
+            walked => walked.is_none(),
+        };
+        self.seen.insert(target.clone(), depth);
         let read = read_memory(&source.body);
         let text = runtime_trim(&read.text);
         if text.is_empty() {
             return true;
         }
         let loads = tree == Tree::Memory || !path_globs::declares_scope(source.fields.get("paths"));
-        if loads {
+        if first && loads {
             self.admit(kind, path, &target, text);
         }
         if !target.starts_with(self.top) || depth == MAX_IMPORT_HOPS {
@@ -3104,6 +3114,28 @@ mod tests {
                 "d/4.md",
                 "d/shared.md"
             ]
+        );
+    }
+
+    #[test]
+    fn a_file_reached_again_at_a_shallower_hop_follows_its_imports_from_there() {
+        let heavy = "h".repeat(500);
+        let set = loaded(&[
+            ("CLAUDE.md", "@a.md.\n\n@shared.md\n\n@b.md\n"),
+            ("a.md", "@b.md\n"),
+            ("b.md", "@c.md\n\n@~/mine.md\n"),
+            ("c.md", "@shared.md\n"),
+            ("shared.md", "@heavy.md\n"),
+            ("heavy.md", &heavy),
+        ]);
+        assert_eq!(
+            paths(&set),
+            ["CLAUDE.md", "a.md", "b.md", "c.md", "heavy.md", "shared.md"]
+        );
+        assert_eq!(chars_of(&set, "heavy.md"), 500);
+        assert_eq!(
+            unmeasured(&set),
+            [("~/mine.md", UnmeasuredReason::OutsideProject)]
         );
     }
 
