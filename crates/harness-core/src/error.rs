@@ -133,8 +133,9 @@ pub enum Error {
     #[error("governs query cannot resolve inside the project: '{query}'")]
     GovernsQueryUnresolvable { query: String },
 
-    #[error("context target {target:?} refused: {message}")]
-    ContextTargetInvalid { target: String, message: String },
+    /// `location` is the target as the caller wrote it.
+    #[error("context target {:?} refused: {message}", .location.path)]
+    ContextTargetInvalid { location: Location, message: String },
 
     #[error("session root {path} unreadable: {message}")]
     SessionRootUnreadable { path: PathBuf, message: String },
@@ -295,6 +296,7 @@ impl Error {
     pub fn location(&self) -> Option<&Location> {
         match self {
             Self::ConfigInvalid { location, .. } => location.as_ref(),
+            Self::ContextTargetInvalid { location, .. } => Some(location),
             _ => None,
         }
     }

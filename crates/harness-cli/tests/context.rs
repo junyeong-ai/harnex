@@ -44,7 +44,11 @@ fn context_resolves_from_nested_cwd_and_refuses_incomplete_scope() {
     );
     let (exit, json) = run(&["context", "resolve", "../outside.rs"]);
     assert_eq!(exit, Some(2));
-    assert_eq!(json["ok"], false);
+    assert_eq!(json["error"]["code"], "CONTEXT_TARGET_INVALID");
+    assert_eq!(
+        json["error"]["location"],
+        serde_json::json!({"path": "../outside.rs"})
+    );
     write_atomic(
         &root.join(".claude/rules/code.md"),
         b"---\npaths: ['[']\n---\n",

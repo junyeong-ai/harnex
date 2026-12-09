@@ -169,7 +169,7 @@ fn named_below(named: &Path, owner: &Path) -> Result<Option<PathBuf>> {
 
 fn query(root: Option<&Path>, input: &str) -> Result<Query> {
     let refuse = |message: &str| Error::ContextTargetInvalid {
-        target: input.to_owned(),
+        location: crate::envelope::Location::file(input),
         message: message.to_owned(),
     };
     let path = Path::new(input);
@@ -206,7 +206,13 @@ fn query(root: Option<&Path>, input: &str) -> Result<Query> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&named, e)),
         _ => {}
     }
-    let (owner, real) = owner_of(root, &canonical(&named)?).ok_or_else(|| {
+    let real = canonical(&named).map_err(|e| match e {
+        Error::IoFailure { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+            refuse("a link on this path points at nothing")
+        }
+        e => e,
+    })?;
+    let (owner, real) = owner_of(root, &real).ok_or_else(|| {
         refuse("no repository holds this target, so no repository instructions govern it")
     })?;
     let logical = named_below(&named, &owner)?.unwrap_or_else(|| real.clone());
@@ -643,9 +649,13 @@ mod tests {
                 "must be a regular file",
             ),
         ] {
-            let error = resolve(project, &[target]).unwrap_err();
+            let error = resolve(project, std::slice::from_ref(&target)).unwrap_err();
             assert_eq!(error.code(), code, "{error}");
             assert!(error.to_string().contains(says), "{error}");
+            if code == ErrorCode::ContextTargetInvalid {
+                let located = error.location().map(|at| at.path.to_str().unwrap());
+                assert_eq!(located, Some(target.as_str()), "{error}");
+            }
         }
         assert_eq!(
             resolve(&missing, &[]).unwrap_err().code(),
@@ -1007,6 +1017,24 @@ mod tests {
         )
         .unwrap();
         assert!(resolve(&at(temp.path()), &[]).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_refuses_a_target_through_a_link_pointing_at_nothing() {
+        use std::os::unix::fs::symlink;
+        let temp = fixture();
+        symlink("missing.md", temp.path().join("apps/alias.md")).unwrap();
+        symlink("nowhere", temp.path().join("apps/gone")).unwrap();
+        for target in ["apps/alias.md", "apps/gone/new.ts"] {
+            let error = resolve(&at(temp.path()), &[target.into()]).unwrap_err();
+            assert_eq!(error.code(), ErrorCode::ContextTargetInvalid, "{error}");
+            assert!(error.to_string().contains("points at nothing"), "{error}");
+        }
+        std::fs::remove_file(temp.path().join("apps/CLAUDE.md")).unwrap();
+        symlink("missing.md", temp.path().join("apps/CLAUDE.md")).unwrap();
+        let error = resolve(&at(temp.path()), &["apps/new.ts".into()]).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::IoFailure, "{error}");
     }
 
     #[cfg(unix)]
