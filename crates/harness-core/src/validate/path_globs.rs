@@ -51,8 +51,8 @@ pub(crate) fn is_glob_shaped(value: &yaml_serde::Value) -> bool {
 ///
 /// Presence of the key is not the question. Claude Code loads a rule at
 /// launch when its globs, once each drops a trailing `/**`, are none or all
-/// `**` — measured at 2.1.283: `paths:` with no value, an empty list, `**`
-/// and `**/**` all load every session, while `["**", "src/**"]` waits for a
+/// `**`: `paths:` with no value, an empty list, `**` and `**/**` all load
+/// every session, while `["**", "src/**"]` waits for a
 /// match. Reading the key alone would exempt such a rule from both the
 /// always-loaded budget and the declaration requirement while it loads on
 /// every turn.
@@ -86,7 +86,7 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
-    /// Claude Code's (2.1.311, 2.1.312). One trailing `/**` is dropped
+    /// Claude Code's. One trailing `/**` is dropped
     /// before matching, so `src/**` is a `src` directory at every depth and
     /// a `!` glob cannot re-include a file under it; case is folded, the
     /// `ignore` package's default, which Claude Code does not change.
@@ -1273,7 +1273,7 @@ struct Piece {
     defect: Option<DefectKind>,
 }
 
-/// The pieces Claude Code reads from a `paths:` value (2.1.311), in order.
+/// The pieces Claude Code reads from a `paths:` value, in order.
 ///
 /// Each string — the value, or each entry of a list — is split at every comma
 /// outside braces, a bracket expression's included, and each piece trimmed as

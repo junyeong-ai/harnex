@@ -8,7 +8,7 @@
 //! the whole set rather than over one rule file at a time ([`over_budget`]).
 //!
 //! The reading is the runtime's, measured from the request it sends and the
-//! loader it ships, on Claude Code 2.1.283 unless a bullet names 2.1.284:
+//! loader it ships:
 //!
 //! - A session reads its own directory and each one above it up to the
 //!   repository's top, with its own directory's settings alone ([`levels`]).
@@ -17,10 +17,10 @@
 //!   Memory is read from the top down, so a file two levels reach goes by the
 //!   higher one. A skill, command, agent or output style defined at two
 //!   levels is the nearest one's, and a skill's name hides a command's
-//!   wherever either is defined, unless the skill waits on `paths:` (2.1.284).
+//!   wherever either is defined, unless the skill waits on `paths:`.
 //! - `CLAUDE.md` and `.claude/CLAUDE.md` both load; `AGENTS.md` and
 //!   `.claude/AGENTS.md` load in their place at every level when no level
-//!   holds either ([`reads_agents_md`], 2.1.325).
+//!   holds either ([`reads_agents_md`]).
 //! - A file loads only as a regular file within its kind's size limit
 //!   ([`MEMORY_FILE_LIMIT`], [`SKILL_FILE_LIMIT`], [`DEFINITION_FILE_LIMIT`]),
 //!   decoded as UTF-8 with invalid bytes replaced; an import that does not
@@ -52,7 +52,7 @@
 //!   [`punctuation_findings`] gives the spelling every build reads alike.
 //! - `claudeMdExcludes` removes a memory file whose absolute path it matches —
 //!   a rule's path under `.claude/rules/` or its link target — and a relative
-//!   pattern matches nothing. The patterns are picomatch's (2.1.284); one
+//!   pattern matches nothing. The patterns are picomatch's; one
 //!   whose glob lies outside the dialect [`ExcludeGlob`] reads is named in
 //!   `unread_excludes` and excludes here only a path equal to it.
 //! - The output style is the body of the file whose `name`, or else, for a
@@ -327,9 +327,8 @@ pub(crate) fn checkout_top(dir: &Path) -> Option<&Path> {
 /// `project` reads its harness from. Outside any repository the runtime still
 /// climbs, but nothing it finds there is the repository's, so `project` stands
 /// alone. A linked worktree whose top has no `.claude/` skills, commands,
-/// agents or output styles is given the main checkout's by the runtime
-/// (2.1.284, read from the loader); that is another checkout's tree, and is
-/// not counted.
+/// agents or output styles is given the main checkout's by the runtime (read
+/// from the loader); that is another checkout's tree, and is not counted.
 pub(crate) fn levels(project: &Path) -> Vec<&Path> {
     let Some(top) = checkout_top(project) else {
         return vec![project];
@@ -507,7 +506,7 @@ impl Excludes {
 }
 
 /// One `claudeMdExcludes` pattern as the runtime reads it — picomatch with
-/// `dot` (2.1.284) — which skips a file whose absolute path equals the
+/// `dot` — which skips a file whose absolute path equals the
 /// pattern, whatever the pattern holds, or matches its glob.
 ///
 /// The glob becomes the regex picomatch builds for it
@@ -1839,7 +1838,7 @@ mod tests {
         }
     }
 
-    // What Claude Code 2.1.284 sent from a session started in a package: every
+    // What Claude Code sent from a session started in a package: every
     // level up to the repository's top, nothing from a sibling, and above the
     // top memory files and rules, which are not the repository's to count.
     #[test]
@@ -1883,7 +1882,7 @@ mod tests {
         );
     }
 
-    // 2.1.284, a session in `packages/app`: the top's rule waiting on `paths:`
+    // A session in `packages/app`: the top's rule waiting on `paths:`
     // stayed out though the package's CLAUDE.md imported it, and the
     // package's such rule loaded once the top's CLAUDE.md imported it.
     #[test]
@@ -1903,8 +1902,8 @@ mod tests {
         assert_eq!(paths(&set), ["../../CLAUDE.md", ".claude/rules/scoped.md"]);
     }
 
-    // 2.1.284 listed the command, and the top's skill, beside a skill of their
-    // name that waits on `paths:`.
+    // Claude Code listed the command, and the top's skill, beside a skill of
+    // their name that waits on `paths:`.
     #[test]
     fn a_skill_waiting_on_paths_holds_no_name() {
         let waiting = "---\npaths: [\"src/**\"]\n---\nwaiting\n";
@@ -2024,7 +2023,7 @@ mod tests {
         assert_eq!(paths(&set), ["CLAUDE.md"]);
     }
 
-    // 2.1.284 read a package session's settings from the package alone: the
+    // Claude Code read a package session's settings from the package alone: the
     // top's selected nothing and excluded nothing there, while the package's
     // reached every level.
     #[test]
@@ -2073,8 +2072,8 @@ mod tests {
         );
     }
 
-    // 2.1.284 kept one definition per name, the nearest level's, and listed a
-    // skill over a command of its name whichever level held either.
+    // Claude Code kept one definition per name, the nearest level's, and
+    // listed a skill over a command of its name whichever level held either.
     #[test]
     fn a_name_is_the_nearest_level_s_and_a_skill_s_name_hides_a_command() {
         let skill = |d: &str| format!("---\ndescription: {d}\n---\n");
@@ -2184,7 +2183,7 @@ mod tests {
     }
 
     /// Verdicts of picomatch 4.0.7 with `{ dot: true }` — the matcher Claude
-    /// Code 2.1.284 compiles `claudeMdExcludes` with — on the patterns after
+    /// Code compiles `claudeMdExcludes` with — on the patterns after
     /// its backslash-to-slash turn, over canonical absolute paths.
     const PICOMATCH_PATHS: &[&str] = &[
         "/r/CLAUDE.md",
@@ -2774,7 +2773,7 @@ mod tests {
         }
     }
 
-    // 2.1.284 read an unclosed bracket as a literal one and applied every
+    // Claude Code read an unclosed bracket as a literal one and applied every
     // other pattern in the list: picomatch compiles each on its own, and
     // compares the path with the pattern before any glob. harnex names a
     // pattern whose glob it cannot read instead of refusing the settings.
@@ -2824,8 +2823,8 @@ mod tests {
         assert_eq!(set.unread_excludes, [written]);
     }
 
-    // 2.1.284 skipped a rule named `a\b.md` for `**/.claude/rules/a/b.md`, and
-    // loaded it with no exclude: the path's backslashes turn too.
+    // Claude Code skipped a rule named `a\b.md` for `**/.claude/rules/a/b.md`,
+    // and loaded it with no exclude: the path's backslashes turn too.
     #[cfg(unix)]
     #[test]
     fn a_backslash_in_the_path_reads_as_a_slash() {
@@ -2842,11 +2841,11 @@ mod tests {
     #[test]
     fn the_counted_text_is_the_text_the_runtime_injects() {
         // A removed comment block takes the line breaks after it, and the
-        // whole text is trimmed — what 2.1.283 sent for this file.
+        // whole text is trimmed — what the runtime sent for this file.
         let set = loaded(&[("CLAUDE.md", "\nfirst\n\n<!-- note -->\n\nsecond\n\n")]);
         assert_eq!(chars_of(&set, "CLAUDE.md"), "first\n\nsecond".len());
         // A file holding a comment reaches the model with `\n` line breaks;
-        // one without keeps its `\r\n` — 2.1.283 sent 29 and 32 here.
+        // one without keeps its `\r\n` — the runtime sent 29 and 32 here.
         let crlf = loaded(&[
             (
                 "CLAUDE.md",
@@ -3130,7 +3129,7 @@ mod tests {
                 "---\npaths: \"src/**\"\n---\nloads from CLAUDE.md\n",
             ),
         ]);
-        // What 2.1.283 sent: in a rule's tree every file answers to its own
+        // What the runtime sent: in a rule's tree every file answers to its own
         // `paths:`, and a file `CLAUDE.md` imports loads whatever it says.
         assert_eq!(
             paths(&set),
@@ -3443,9 +3442,9 @@ mod tests {
 
     #[test]
     fn a_listing_entry_follows_the_committed_overrides_and_is_listed_once() {
-        // What 2.1.283 sent: `off` and `user-invocable-only` leave the listing,
-        // `name-only` lists no description, a command is overridden by its
-        // `:`-joined name, and one agent name registers once.
+        // What the runtime sent: `off` and `user-invocable-only` leave the
+        // listing, `name-only` lists no description, a command is overridden by
+        // its `:`-joined name, and one agent name registers once.
         let set = loaded(&[
             (
                 ".claude/settings.json",

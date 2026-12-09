@@ -55,6 +55,10 @@ Steps 1 and 3 are the same act: the test refuses to pass until the stamp moves,
 and moving the stamp without step 1 is the one failure no mechanism here can
 catch.
 
+A stamp records when a surface was read and the commit records the build, so
+comments and docs carry neither — a version stays only where it marks a
+runtime boundary a reader must handle — and a re-read edits no prose.
+
 ## Where staleness surfaces
 
 At release time, never at command time.

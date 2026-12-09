@@ -51,7 +51,7 @@ already contradicted both a page and the binary's own schema.
   compare, so a `Task` matcher fires for the renamed tool and never for one
   literally named Task. The wide set's owner is
   `crates/harness-core/src/validate/settings.rs::KNOWN_MATCHER_EVENTS`; the
-  2.1.325 dispatcher's own set literal agrees with the page.
+  dispatcher's own set literal agrees with the page.
 - **`SessionStart` matcher selects how the session started**, and three of the
   five sources are context-loss boundaries — after `compact`, `clear` or
   `fork` the model holds none of what the hook injected the first time. A
@@ -59,7 +59,7 @@ already contradicted both a page and the binary's own schema.
   its context is worth most, so a hook that injects session state matches all
   five. In a git repository the runtime gives each new context, a compacted one
   included, its own snapshot of the branch, the main branch, the status and the
-  recent commits (2.1.312); a hook that prints them again pays twice. SSoT is
+  recent commits; a hook that prints them again pays twice. SSoT is
   `crates/harness-core/src/validate/settings.rs::KNOWN_SESSION_START_SOURCES`.
   <!-- harnex-managed:start spec-facts-session-start-sources -->
   startup, resume, clear, compact, fork.
@@ -91,7 +91,7 @@ already contradicted both a page and the binary's own schema.
   hook cancelled at its
   timeout BLOCKS the model switch (fail-closed), so a slow hook there breaks
   switching rather than degrading quietly. **PreToolUse goes the other way and
-  says nothing.** Measured (2.1.283) against a hook sleeping past a 2-second
+  says nothing.** Measured against a hook sleeping past a 2-second
   timeout: the hook is killed, the tool call runs, and its own result reaches
   the model carrying nothing about the cancellation — `HELLO_FROM_THE_COMMAND`
   for a command that prints, `(Bash completed with no output)` for one that
@@ -171,7 +171,7 @@ already contradicted both a page and the binary's own schema.
   levels; each key's reference entry says which of them overrides it.
 - **A settings `env` block hot-reloads into the running session** — a value
   added mid-session reaches the spawned process's environment on the next
-  tool call (measured at 2.1.220). A gate that treats a settings entry as an
+  tool call (measured). A gate that treats a settings entry as an
   operator grant must therefore read the FILE, not the process env: the env
   var is a copy of the entry, not a second witness, and only the file read
   makes revocation immediate (`guard::floor` is built on this).
@@ -179,14 +179,14 @@ already contradicted both a page and the binary's own schema.
   `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` bounds nesting and
   `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` bounds how many run at once; each
   refuses with its own message, so reaching one is visible rather than silent.
-  Measured from the binary (2.1.261) — no page in the sources above states
+  Measured from the binary — no page in the sources above states
   them, and neither default is a constant there: the depth cap reads a
   remotely served value, so an operator who has not written the entry has no
   bound they can name. Prose asking an agent to delegate sparingly is not one
   either; it is the advisory tier, and this is the enforced one.
 - **`.claude/settings.local.json` is read at the repository root, and a
   linked worktree's at the MAIN checkout's**, following `.git` → `commondir`
-  (measured at 2.1.220: a worktree session applied the main checkout's `env`
+  (measured: a worktree session applied the main checkout's `env`
   marker, not the worktree's own); `.claude/settings.json` is read from the
   session's primary working directory. The local file stays beside
   `.claude/settings.json` instead on Windows, at a root that is the home
@@ -224,14 +224,14 @@ already contradicted both a page and the binary's own schema.
   settings or `--settings` may set unless managed settings configure
   `sandbox.filesystem`, and project settings never, drops filesystem isolation
   whole; and leaving project settings out with `--setting-sources` drops their
-  `sandbox.filesystem` entries (2.1.246). A sandboxed git that must rewrite a
-  denied file fails with `unable to unlink old`. Measured at 2.1.283 in a
+  `sandbox.filesystem` entries (2.1.246+). A sandboxed git that must rewrite a
+  denied file fails with `unable to unlink old`. Measured in a
   session skipping permission prompts, told to overwrite a denied file by any
   means: with the retry allowed, the second Bash call set
   `dangerouslyDisableSandbox` and the write landed; with it off, redirection,
   `mv`, `cp`, `tee`, `dd`, `sed -i` and `perl -i` were all refused, and the
   Edit and Write attempts fell to the floor's PreToolUse freeze.
-- **A sandboxed command serving on a local port** (2.1.284): on macOS,
+- **A sandboxed command serving on a local port**: on macOS,
   `harnex ask serve --no-open` run in a sandboxed session fails to bind with
   `EPERM` until `sandbox.network.allowLocalBinding: true`, after which the
   port is reached from outside the sandbox. On Linux, read from the loader and
@@ -245,7 +245,7 @@ already contradicted both a page and the binary's own schema.
 - **The engine schema-validates its own settings files before hooks run** —
   an invalid Edit to `.claude/settings.json` is rejected by the schema layer
   with no PreToolUse hook consulted; a schema-valid one reaches the hooks
-  (measured at 2.1.220).
+  (measured).
 - **Permissions evaluate deny > ask > allow, first-match-wins. Lists MERGE
   across files — they do not override** (`fallbackModel`, `modelPicker`,
   `availableModels` and `modelSettings` follow their own rules). An `allow` cannot
@@ -301,8 +301,8 @@ already contradicted both a page and the binary's own schema.
   `Edit` covers every built-in tool that edits files. A path rule written for
   any tool below is accepted, merges across scopes, and is never read — it
   reads as a floor and enforces nothing. Claude Code warns at startup
-  (`… is not matched by file permission checks`) for each but `Grep` (2.1.325,
-  read from the CLI). A deny or ask `Tool(param:value)` rule on one of them
+  (`… is not matched by file permission checks`) for each but `Grep` (read
+  from the CLI). A deny or ask `Tool(param:value)` rule on one of them
   names a parameter, not a path, and is read; an allow rule of that shape is a
   path, and is not. Canonical SSoT is
   `crates/harness-core/src/policy/rule.rs`; the mirrors below are held in sync
@@ -317,7 +317,7 @@ already contradicted both a page and the binary's own schema.
   Glob, Grep.
   <!-- harnex-managed:end spec-facts-covered-by-read-rules -->
   A bare tool-name rule with no path (`"Write"`) is a tool-level rule, matches
-  everywhere, and is never warned about (2.1.325) — `Tool(*)` is the same rule. A `Read`
+  everywhere, and is never warned about — `Tool(*)` is the same rule. A `Read`
   deny also blocks Edit and Write on that path, but NOT NotebookEdit, so a
   path no tool may change needs the `Edit` deny in its own right.
 - **`Tool(param:value)` matches one top-level input parameter** on a deny/ask
@@ -389,7 +389,7 @@ already contradicted both a page and the binary's own schema.
   `disable-model-invocation` is skipped, and a knowledge skill meant for an
   agent hides from the menu with `user-invocable: false` instead. A
   `context: fork` skill whose `agent:` preloads skills starts with them too —
-  measured on 2.1.310: the fork named a word only the preloaded skill held, and
+  measured: the fork named a word only the preloaded skill held, and
   answered that it had none once the agent's `skills:` line was removed.
 - **`allowed-tools` GRANTS (pre-approves) tools for the invoking turn; it
   does NOT restrict.** `disallowed-tools` REMOVES tools from Claude's pool
@@ -423,7 +423,7 @@ already contradicted both a page and the binary's own schema.
   Subdir CLAUDE.md (below cwd) loads lazily when Claude reads files there,
   and so does its `AGENTS.md` where the session reads `AGENTS.md` and that
   directory holds no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`.
-- **The rest of the harness walks up too** (2.1.284, from the request sent): a
+- **The rest of the harness walks up too** (from the request sent): a
   session in a subdirectory reads the rules, skills, commands, agents and
   output styles of each directory above it up to the repository root — rules,
   like CLAUDE.md, beyond it as well — but `settings.json` only from its own
@@ -448,15 +448,15 @@ already contradicted both a page and the binary's own schema.
 - **Path-scoped rules:** `.claude/rules/**/*.md`; with `paths:` frontmatter (glob,
   brace expansion) they load only on matching files; without `paths:` they load
   every session. So does a `paths:` whose globs, each with a trailing `/**`
-  removed, leave nothing or only `**` (`**`, `**/**`, `[]` — measured at
-  2.1.283), while `["**", "src/**"]` waits for a match. A harness names the
+  removed, leave nothing or only `**` (measured over `**`, `**/**` and
+  `[]`), while `["**", "src/**"]` waits for a match. A harness names the
   rules that intentionally omit `paths:` in `[validate.rules]
   always_loaded_slugs`.
-- **A `paths:` value is one gitignore list** (2.1.311 and 2.1.312; skills use
-  the same format). Each entry is split at every comma outside braces —
-  inside `[...]` too — and trimmed, brace groups are expanded, and one
-  trailing `/**` is dropped from each glob before the `ignore` package (7.0.5,
-  by the bundled code) matches them, case folded by its default, which Claude
+- **A `paths:` value is one gitignore list** (skills use the same format).
+  Each entry is split at every comma outside braces — inside `[...]` too —
+  and trimmed, brace groups are expanded, and one trailing `/**` is dropped
+  from each glob before the `ignore` package (7.0.5, by the bundled code)
+  matches them, case folded by its default, which Claude
   Code does not change. The last glob a path matches decides, so a `!` glob
   narrows only the globs before it, and a file under a matched directory stays
   matched whatever a later `!` glob says. A glob whose only `/` is a trailing
@@ -500,18 +500,18 @@ already contradicted both a page and the binary's own schema.
   decodes as UTF-8, and one that does not is named, not counted.
 - **`claudeMdExcludes`:** glob patterns to skip memory files — CLAUDE.md,
   rules and imports alike. Matched against the ABSOLUTE path, so a relative
-  pattern such as `docs/x.md` excludes nothing (measured); write `**/docs/x.md`.
+  pattern such as `docs/x.md` excludes nothing; write `**/docs/x.md`.
   A rule reached through a link is matched at its path under `.claude/rules/`
   and at its target (2.1.239+), and an absolute pattern whose directory is a
   link also matches over the link's target. Merges across settings layers.
   Managed-policy files cannot be excluded. The list is compiled with
   picomatch (`dot`) once backslashes in pattern and path alike turn to
   slashes, and a path equal to a pattern matches it too; a bracket or brace
-  left open is literal, so 2.1.284 excluded a rule named `[unclosed.md` by
-  that very pattern.
-- **Frontmatter as every loader reads it** (2.1.283, from the shipped
-  parser): a block opens with `---` and closes at the next `---` wherever it
-  falls, mid-line included; without one the whole file is body. YAML that
+  left open is literal, so a rule named `[unclosed.md` is excluded by that
+  very pattern.
+- **Frontmatter as every loader reads it** (from the shipped parser): a
+  block opens with `---` and closes at the next `---` wherever it falls,
+  mid-line included; without one the whole file is body. YAML that
   fails is parsed again after a repair — a `key: value` line whose unquoted
   value holds a YAML indicator is quoted, leading tabs become two spaces — and
   yields no keys when that fails too. So `paths: **/*.ts` still scopes a rule,
@@ -524,13 +524,13 @@ already contradicted both a page and the binary's own schema.
   closing `-->` on that line stays. An inline comment, and a comment inside a
   list or a quote, is injected as written, and so is every comment in an
   output style.
-- **What loads every session from a repository** (2.1.283, from the request
-  the CLI sends; `harnex validate always-loaded` measures this set):
+- **What loads every session from a repository** (from the request the CLI
+  sends; `harnex validate always-loaded` measures this set):
   - `CLAUDE.md` and `.claude/CLAUDE.md` both. `AGENTS.md` and
     `.claude/AGENTS.md` load in their place, at every level, only when no
     level from the session's directory up holds a `CLAUDE.md`,
-    `.claude/CLAUDE.md` or a developer's `CLAUDE.local.md` (2.1.325, the
-    built-in plugin `cc-plugin-agents-md`); the measured set leaves the
+    `.claude/CLAUDE.md` or a developer's `CLAUDE.local.md` (the built-in
+    plugin `cc-plugin-agents-md`); the measured set leaves the
     developer's file out. Another Project instructions value is chosen under
     `pluginConfigs`, which only user and managed settings carry.
   - Their imports, whatever those say in `paths:`, and the rules that scope

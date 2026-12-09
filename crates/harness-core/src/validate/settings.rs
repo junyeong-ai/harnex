@@ -495,7 +495,7 @@ pub const HOOK_SPEC_SETS: &[(&str, &[&str])] = &[
 ///
 /// /en/hooks names the two narrow events among those with matcher support,
 /// `FileChanged` and `StopFailure`, so this set is the rest of its matcher
-/// table; the dispatcher's own set literal agreed at 2.1.325. It is distinct
+/// table; the dispatcher's own set literal agreed with it. It is distinct
 /// from the dispatcher's query-field switch.
 pub const KNOWN_MATCHER_EVENTS: &[&str] = &[
     "ConfigChange",

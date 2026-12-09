@@ -50,7 +50,7 @@ pub(crate) const RULE_DIRECTORY: &str = ".claude/rules";
 /// Length past which Claude Code delivers only the start of a rule it loads
 /// on demand, counted as `always_loaded::runtime_len` counts the trimmed text
 /// it injects: the cut a 200K-token context window applies, and the smallest
-/// any session applies (2.1.325; a 1M window raises it to 150,000).
+/// any session applies (a 1M window raises it to 150,000).
 pub(crate) const ON_DEMAND_CUT: usize = 40_000;
 
 /// The rule's identity for `always_loaded_slugs`: its path below
