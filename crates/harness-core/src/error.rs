@@ -51,6 +51,7 @@ wire_enum! {
         CheckGitFailure => "CHECK_GIT_FAILURE",
         LifecycleGitFailure => "LIFECYCLE_GIT_FAILURE",
         GovernsQueryUnresolvable => "GOVERNS_QUERY_UNRESOLVABLE",
+        ContextTargetInvalid => "CONTEXT_TARGET_INVALID",
         SessionRootUnreadable => "SESSION_ROOT_UNREADABLE",
         SessionCoverageBelowFloor => "SESSION_COVERAGE_BELOW_FLOOR",
         SessionWindowUnattributed => "SESSION_WINDOW_UNATTRIBUTED",
@@ -172,6 +173,9 @@ pub enum Error {
     #[error("governs query cannot resolve inside the project: '{query}'")]
     GovernsQueryUnresolvable { query: String },
 
+    #[error("context target {target:?} refused: {message}")]
+    ContextTargetInvalid { target: String, message: String },
+
     #[error("session root {path} unreadable: {message}")]
     SessionRootUnreadable { path: PathBuf, message: String },
 
@@ -241,6 +245,7 @@ impl Error {
             Self::CheckGitFailure { .. } => ErrorCode::CheckGitFailure,
             Self::LifecycleGitFailure { .. } => ErrorCode::LifecycleGitFailure,
             Self::GovernsQueryUnresolvable { .. } => ErrorCode::GovernsQueryUnresolvable,
+            Self::ContextTargetInvalid { .. } => ErrorCode::ContextTargetInvalid,
             Self::SessionRootUnreadable { .. } => ErrorCode::SessionRootUnreadable,
             Self::SessionCoverageBelowFloor { .. } => ErrorCode::SessionCoverageBelowFloor,
             Self::SessionWindowUnattributed { .. } => ErrorCode::SessionWindowUnattributed,
@@ -268,6 +273,9 @@ impl Error {
             Self::GovernsQueryUnresolvable { .. } => {
                 Some("pass a project-relative path, or an absolute path under the project root")
             }
+            Self::ContextTargetInvalid { .. } => Some(
+                "name each file the work touches, relative to the project or absolute, inside a repository",
+            ),
             Self::PathSymlinkRefused { .. } => {
                 Some("delete the symlink or write to a non-symlink path")
             }

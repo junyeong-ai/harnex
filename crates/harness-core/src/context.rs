@@ -119,19 +119,13 @@ fn contained(root: &Path, path: &Path) -> Result<PathBuf> {
 
 /// The repository holding `real`, a canonical path, and `real` below it: the
 /// innermost directory above it that is the project or a checkout's top.
-fn owner_of(root: Option<&Path>, real: &Path) -> Result<(PathBuf, PathBuf)> {
+fn owner_of(root: Option<&Path>, real: &Path) -> Option<(PathBuf, PathBuf)> {
     let owner = real
         .ancestors()
         .skip(1)
-        .find(|dir| Some(*dir) == root || always_loaded::is_checkout_top(dir))
-        .ok_or_else(|| {
-            invalid(
-                real,
-                "no repository holds this target, so no repository instructions govern it",
-            )
-        })?;
+        .find(|dir| Some(*dir) == root || always_loaded::is_checkout_top(dir))?;
     let below = real.strip_prefix(owner).expect("ancestor of target");
-    Ok((owner.to_path_buf(), below.to_path_buf()))
+    Some((owner.to_path_buf(), below.to_path_buf()))
 }
 
 /// Whether `real`, a canonical path, lies in the repository whose top is
@@ -174,11 +168,17 @@ fn named_below(named: &Path, owner: &Path) -> Result<Option<PathBuf>> {
 }
 
 fn query(root: Option<&Path>, input: &str) -> Result<Query> {
+    let refuse = |message: &str| Error::ContextTargetInvalid {
+        target: input.to_owned(),
+        message: message.to_owned(),
+    };
     let path = Path::new(input);
     if input.is_empty() || input.contains(['\\', '\0']) {
-        return Err(invalid(path, "expected a file path"));
+        return Err(refuse("expected a file path"));
     }
-    crate::path_guard::reject_traversal(path)?;
+    if path.components().any(|c| c == Component::ParentDir) {
+        return Err(refuse("context targets must not contain `..`"));
+    }
     let normalized: PathBuf = path
         .components()
         .filter(|c| *c != Component::CurDir)
@@ -186,8 +186,7 @@ fn query(root: Option<&Path>, input: &str) -> Result<Query> {
     let named = if path.is_absolute() {
         normalized
     } else if normalized.as_os_str().is_empty() {
-        return Err(invalid(
-            path,
+        return Err(refuse(
             "expected a file target, not the project root; name the files under it",
         ));
     } else {
@@ -196,29 +195,30 @@ fn query(root: Option<&Path>, input: &str) -> Result<Query> {
     };
     match std::fs::metadata(&named) {
         Ok(meta) if meta.is_dir() => {
-            return Err(invalid(
-                path,
+            return Err(refuse(
                 "context targets must be files; name the files under this directory",
             ));
         }
-        Ok(meta) if !meta.is_file() => {
-            return Err(invalid(path, "context targets must be files"));
+        Ok(meta) if !meta.is_file() => return Err(refuse("context targets must be files")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotADirectory => {
+            return Err(refuse("a path continuing below a file names no file"));
         }
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&named, e)),
         _ => {}
     }
-    let (owner, real) = owner_of(root, &canonical(&named)?)?;
+    let (owner, real) = owner_of(root, &canonical(&named)?).ok_or_else(|| {
+        refuse("no repository holds this target, so no repository instructions govern it")
+    })?;
     let logical = named_below(&named, &owner)?.unwrap_or_else(|| real.clone());
     let [logical, real] = [&logical, &real].map(|below| {
         below
             .to_str()
-            .ok_or_else(|| invalid(path, "instruction target is not UTF-8"))
+            .ok_or_else(|| refuse("context targets must be UTF-8"))
             .map(str::to_owned)
     });
     let (logical, real) = (logical?, real?);
     if ![input, &real].into_iter().all(path_globs::is_answerable) {
-        return Err(invalid(
-            path,
+        return Err(refuse(
             "context targets must not hold or resolve to a line terminator, which Claude Code's \
              `paths:` matcher does not match a leading `**/` or a trailing `/**` across",
         ));
@@ -621,13 +621,13 @@ mod tests {
             (
                 &main,
                 absolute("loose/a.md"),
-                ErrorCode::ConfigInvalid,
+                ErrorCode::ContextTargetInvalid,
                 "no repository holds",
             ),
             (
                 &main,
                 "apps".into(),
-                ErrorCode::ConfigInvalid,
+                ErrorCode::ContextTargetInvalid,
                 "name the files under",
             ),
             (
@@ -923,10 +923,22 @@ mod tests {
     #[test]
     fn resolve_rejects_ambiguous_targets() {
         let temp = fixture();
-        for path in ["", ".", "..", "apps/../README.md", "apps", "apps\\web"] {
-            assert!(resolve(&at(temp.path()), &[path.into()]).is_err(), "{path}");
+        for path in [
+            "",
+            ".",
+            "..",
+            "apps/../README.md",
+            "apps",
+            "apps\\web",
+            "CLAUDE.md/child",
+        ] {
+            let error = resolve(&at(temp.path()), &[path.into()]).unwrap_err();
+            assert_eq!(
+                error.code(),
+                ErrorCode::ContextTargetInvalid,
+                "{path}: {error}"
+            );
         }
-        assert!(resolve(&at(temp.path()), &["CLAUDE.md/child".into()]).is_err());
         let absolute = temp.path().join("CLAUDE.md").to_str().unwrap().to_owned();
         for path in ["CLAUDE.md".to_owned(), absolute] {
             assert_eq!(

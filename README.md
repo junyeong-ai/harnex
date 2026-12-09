@@ -282,10 +282,12 @@ the path it was named by when every directory it passes below that top stays in
 the repository. Instruction paths
 are canonical and deduplicated at their first occurrence. Ancestor traversal
 visits canonical parent directories before their descendants.
-Target directories, traversal, a relative target or none where the working
-directory has no project (`CONFIG_NOT_FOUND`), a
-target no repository holds, targets holding a line terminator and instructions
-resolving outside their repository's directory are refused. Broken links
+A target that is not one file inside a repository — a directory or the
+project root, a `..` segment, a path continuing below a file, one no repository
+holds, one holding or resolving to a line terminator — is refused as
+`CONTEXT_TARGET_INVALID`, and a relative target or none where the working
+directory has no project as `CONFIG_NOT_FOUND`. Instructions resolving outside
+their repository's directory are refused too. Broken links
 and malformed rules fail instead of returning a partial instruction set. Rule
 globs share their grammar with validation and match as Claude Code reads them:
 a glob with no `/` but a trailing one matches at every depth, `src/**` is a
