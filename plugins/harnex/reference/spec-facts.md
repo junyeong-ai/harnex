@@ -496,8 +496,9 @@ already contradicted both a page and the binary's own schema.
   that names a file — for a budget the over-count is the safe direction — and
   names the import (`always-loaded-import-punctuated`): whitespace between the
   path and the punctuation, or backticks around a mention, reads alike on
-  every build. The page names no file type, so an import counts when its file
-  decodes as UTF-8, and one that does not is named, not counted.
+  every build. The page names no file type an import refuses, so harnex
+  counts every file an import names, read as any memory file is; a build
+  that leaves a binary file out loads less.
 - **`claudeMdExcludes`:** glob patterns to skip memory files — CLAUDE.md,
   rules and imports alike. Matched against the ABSOLUTE path, so a relative
   pattern such as `docs/x.md` excludes nothing; write `**/docs/x.md`.

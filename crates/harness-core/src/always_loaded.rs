@@ -23,8 +23,7 @@
 //!   holds either ([`reads_agents_md`]).
 //! - A file loads only as a regular file within its kind's size limit
 //!   ([`MEMORY_FILE_LIMIT`], [`SKILL_FILE_LIMIT`], [`DEFINITION_FILE_LIMIT`]),
-//!   decoded as UTF-8 with invalid bytes replaced; an import that does not
-//!   decode is named instead.
+//!   decoded as UTF-8 with invalid bytes replaced.
 //! - Frontmatter is split as [`frontmatter::split`] reads it; without it the
 //!   whole file is body. YAML that does not parse is parsed again after the
 //!   runtime's repair — a `key: value` line whose unquoted value holds a YAML
@@ -40,10 +39,12 @@
 //!   comment, and one inside a list or a quote, stays.
 //! - `@path` imports a file when it opens a text run or follows whitespace
 //!   outside code and comments, begins with a letter, a digit, `.`, `_`, `-`,
-//!   `~/` or `/`, and names a file whose content decodes as UTF-8. It
-//!   resolves against the directory the importing file's content lives in, a
+//!   `~/` or `/`, and names a file. It resolves against the directory the importing file's content lives in, a
 //!   link's target included, reaches [`MAX_IMPORT_HOPS`] deep, and loads a
-//!   file once.
+//!   file once. The page names no file type an import refuses, so every file
+//!   one names counts, read as any memory file is; a build that leaves a
+//!   binary file out loads less, and for a budget that over-count is the safe
+//!   direction.
 //! - A path ending in `.` or `,` is read both without that character and as
 //!   written, and every reading that names a file counts, because Claude Code
 //!   builds differ on which one loads. For a budget the over-count is the safe
@@ -80,8 +81,8 @@
 //!   keeps `AGENTS.md` out of its developer's sessions, and does not decide
 //!   the set here either. Text whose file lies
 //!   outside the repository — an import reaching out, a link pointing out —
-//!   an import whose file does not decode as UTF-8, and an output style it
-//!   does not ship are [`Unmeasured`], named rather than guessed.
+//!   and an output style it does not ship are [`Unmeasured`], named rather
+//!   than guessed.
 //! - Never runs a hook. A `SessionStart` hook's output joins every session
 //!   too, and its size is the script's to bound.
 //! - Never counts tokens. That needs the model's tokenizer, which is not
@@ -165,10 +166,6 @@ wire_enum! {
         /// An output style no level of the repository ships: built in, or a
         /// user's.
         NotInProject => "not-in-project",
-        /// An import whose file does not decode as UTF-8: what a build makes
-        /// of other bytes is not documented, so the file is named rather than
-        /// guessed at.
-        NotUtf8 => "not-utf8",
     }
 }
 
@@ -1150,50 +1147,43 @@ impl Walk<'_> {
         true
     }
 
-    /// A memory file and what it imports. Its imports resolve against the
-    /// directory its content lives in, and are followed whether or not the
+    /// A memory file and what it imports, and whether the runtime reads it:
+    /// neither excluded nor past its size limit. Its imports resolve against
+    /// the directory its content lives in, and are followed whether or not the
     /// file itself loads.
-    fn memory_file(&mut self, path: &Path, kind: MemberKind, depth: usize, tree: Tree) {
+    fn memory_file(&mut self, path: &Path, kind: MemberKind, depth: usize, tree: Tree) -> bool {
         if self.excludes.matches(path, kind) {
-            return;
+            return false;
         }
-        let Some((target, bytes)) = read_bytes(path, MEMORY_FILE_LIMIT) else {
-            return;
+        let Some((target, source)) = read(path, MEMORY_FILE_LIMIT) else {
+            return false;
         };
         if !self.seen.insert(target.clone()) {
-            return;
+            return true;
         }
-        if kind == MemberKind::Import
-            && target.starts_with(self.top)
-            && std::str::from_utf8(&bytes).is_err()
-        {
-            let name = self.relative(path);
-            self.unmeasured(kind, name, UnmeasuredReason::NotUtf8);
-            return;
-        }
-        let source = Source::parse(&String::from_utf8_lossy(&bytes));
         let read = read_memory(&source.body);
         let text = runtime_trim(&read.text);
         if text.is_empty() {
-            return;
+            return true;
         }
         let loads = tree == Tree::Memory || !path_globs::declares_scope(source.fields.get("paths"));
         if loads {
             self.admit(kind, path, &target, text);
         }
         if !target.starts_with(self.top) || depth == MAX_IMPORT_HOPS {
-            return;
+            return true;
         }
         let from = target.parent().unwrap_or(self.top).to_path_buf();
         for written in read.imports {
             self.import(path, &from, &written, depth + 1, tree);
         }
+        true
     }
 
     /// One import `importer` writes, under every reading of its path
     /// ([`readings`]). A reading inside the project loads as a memory file;
     /// the import is named once where a reading reaches out, and in
-    /// `punctuated` where it has two readings and one names a file.
+    /// `punctuated` where it has two readings and the runtime reads one.
     fn import(&mut self, importer: &Path, from: &Path, written: &str, depth: usize, tree: Tree) {
         let Some(target) = import_target(written) else {
             return;
@@ -1210,8 +1200,7 @@ impl Walk<'_> {
                 continue;
             };
             if path.starts_with(self.top) {
-                names_a_file |= path.is_file();
-                self.memory_file(&path, MemberKind::Import, depth, tree);
+                names_a_file |= self.memory_file(&path, MemberKind::Import, depth, tree);
             } else if !self.excludes.matches(&path, MemberKind::Import) {
                 outside = true;
             }
@@ -1347,19 +1336,13 @@ impl Source {
 /// and text — or `None` where the runtime loads nothing: not a regular file,
 /// over `limit` bytes, or unreadable.
 fn read(path: &Path, limit: u64) -> Option<(PathBuf, Source)> {
-    let (target, bytes) = read_bytes(path, limit)?;
-    Some((target, Source::parse(&String::from_utf8_lossy(&bytes))))
-}
-
-/// [`read`]'s file before it is decoded.
-fn read_bytes(path: &Path, limit: u64) -> Option<(PathBuf, Vec<u8>)> {
     let target = std::fs::canonicalize(path).ok()?;
     let metadata = std::fs::metadata(&target).ok()?;
     if !metadata.is_file() || metadata.len() > limit {
         return None;
     }
     let bytes = std::fs::read(&target).ok()?;
-    Some((target, bytes))
+    Some((target, Source::parse(&String::from_utf8_lossy(&bytes))))
 }
 
 /// Frontmatter keys: the YAML, else the YAML after the runtime's repair, and
@@ -2984,12 +2967,12 @@ mod tests {
     }
 
     #[test]
-    fn an_import_counts_a_file_that_decodes_as_utf8_and_names_one_that_does_not() {
+    fn an_import_counts_every_file_it_names_whatever_its_bytes() {
         let dir = project(&[
             (
                 "CLAUDE.md",
-                "@a.MD\n\n@Makefile\n\n@a.toml\n\n@a.weirdext\n\n@a.mdx\n\n@a.png\n\n@docs\n\n\
-                 @~/pic.png\n",
+                "@a.MD\n\n@Makefile\n\n@a.toml\n\n@a.weirdext\n\n@a.mdx\n\n@latin1.md\n\n\
+                 @a.png\n\n@docs\n\n@~/pic.png\n",
             ),
             ("a.MD", "x"),
             ("Makefile", "x"),
@@ -2998,6 +2981,7 @@ mod tests {
             ("a.mdx", "x"),
             ("docs/x.md", "x"),
         ]);
+        std::fs::write(dir.path().join("latin1.md"), b"caf\xe9").unwrap();
         std::fs::write(dir.path().join("a.png"), b"\x89PNG\r\n\x1a\n\xff").unwrap();
         let set = resolve(dir.path()).unwrap();
         assert_eq!(
@@ -3007,16 +2991,17 @@ mod tests {
                 "Makefile",
                 "a.MD",
                 "a.mdx",
+                "a.png",
                 "a.toml",
-                "a.weirdext"
+                "a.weirdext",
+                "latin1.md"
             ]
         );
+        let latin1 = set.members.iter().find(|m| m.path == "latin1.md").unwrap();
+        assert_eq!(latin1.chars, "caf\u{fffd}".chars().count());
         assert_eq!(
             unmeasured(&set),
-            [
-                ("a.png", UnmeasuredReason::NotUtf8),
-                ("~/pic.png", UnmeasuredReason::OutsideProject)
-            ]
+            [("~/pic.png", UnmeasuredReason::OutsideProject)]
         );
     }
 
@@ -3060,6 +3045,26 @@ mod tests {
             ]
         );
         assert!(set.unmeasured.is_empty(), "{:?}", set.unmeasured);
+    }
+
+    #[test]
+    fn a_punctuated_import_is_named_only_where_the_runtime_reads_a_reading() {
+        let set = loaded(&[
+            (
+                ".claude/settings.json",
+                r#"{"claudeMdExcludes": ["**/docs/excluded.md"]}"#,
+            ),
+            ("CLAUDE.md", "@docs/excluded.md, and @docs/read.md,\n"),
+            ("docs/excluded.md", "excluded"),
+            ("docs/read.md", "read"),
+        ]);
+        assert_eq!(paths(&set), ["CLAUDE.md", "docs/read.md"]);
+        let named: Vec<&str> = set
+            .punctuated_imports
+            .iter()
+            .map(|i| i.written.as_str())
+            .collect();
+        assert_eq!(named, ["docs/read.md,"]);
     }
 
     #[test]
