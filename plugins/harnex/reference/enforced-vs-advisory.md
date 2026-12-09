@@ -44,10 +44,10 @@ thing that survives a confused, careless, or adversarial agent turn.
    convergence criterion stated in prose is an intention until something
    computes it — a hook, a test, a validator, or a recorded count the next
    step must read before proceeding. State the computer beside the control;
-   one with no computer is an observation for the lifecycle ledger, not a
-   rule. The review loop names its own: a fix lands only where an authority
-   other than the loop confirms the finding, and convergence is the verdict of
-   a fresh-context reviewer over the whole change. And the computer decides
+   one with no computer is a lesson for the commit body of the change that
+   met it, not a rule. The review loop names its own: a fix lands only where
+   an authority other than the loop confirms the finding, and convergence is
+   the verdict of a fresh-context reviewer over the whole change. And the computer decides
    what a control can be: a count of passes bounds nothing a reviewer finds,
    so a review loop returns to the operator on where its findings land, never
    on how many passes ran.
@@ -72,7 +72,6 @@ it. Every enforced surface harnex ships names its own:
 |---|---|---|
 | `lifecycle retire` | silence inferred from a record that could never have named the artifact | `unmeasured`, which fires no signal |
 | `hooks/pre-commit` | a secret scan that failed, exiting like one that found a secret | a code of its own for findings, so a failure is `unjudged` rather than a finding |
-| `lifecycle candidates` | an unwritten or unreadable ledger, read as a corpus that produced nothing | `observations_read` beside the candidates, and an error where the read failed |
 
 Two shapes produce it, and a generated gate is worth checking against both. A
 **default standing in for a measurement** — an empty configuration read as

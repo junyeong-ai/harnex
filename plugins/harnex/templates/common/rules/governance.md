@@ -13,7 +13,7 @@ governs:
 
 # Governance — when to add, promote, or retire a harness artifact
 
-The harness improves by promoting recurring observations into rules, and by
+The harness improves by promoting the lessons that recur into rules, and by
 retiring artifacts that stopped earning their context cost. The loop is
 operator-driven and evidence-gated — never auto-applied, never AI-invented.
 
@@ -28,42 +28,22 @@ while doing it:
 | holds while following a procedure | the step of the skill that directs it, through the same gate |
 | holds while running a command | the message the command prints where the condition arises |
 | is a constraint of one piece of code | that code's comment, or its test |
-| was seen once and may recur | an observation (below) |
+| was seen once and may recur | the body of the commit of the change that met it |
 | says how a change came to be — what was measured, what happened | the change's commit body |
 
-## Where observations accumulate
+A second sighting brings a lesson to the promotion gate below: found in
+another commit body through `git log`, or, for an instruction the operator
+keeps typing, in the transcripts through `harnex session facts`. Recurrence is
+judged by the reader who finds the second sighting, so one claim in two
+wordings is still one lesson seen twice.
 
-A candidate starts as an observation, not a rule. Record it where it survives
-the session without spending always-loaded context:
+Do not record lessons in always-loaded memory — that pays context cost every
+session for a candidate that has not earned a rule yet.
 
-- **Oracle ledger** —
-  `harnex lifecycle observe --tag <topic> --text "<what recurs>" --source <where>`
-  appends to the per-tag ledger the surfacing step below reads. This is the
-  only home where recurrence is counted for you.
-- **Commit body** — durable, and nothing surfaces it. `git log` keeps the
-  trail, and a candidate recorded only there is found by a person who goes
-  looking, never by `harnex lifecycle candidates`.
-
-Recurrence is counted per `(tag, text)`, the text after case and whitespace
-and the tag exactly as spelled. A constraint the ledger already knows,
-rephrased or filed under a differently-spelled tag, starts a second count, and
-neither entry then proves the recurrence both were recording.
-`harnex lifecycle observations --tag <topic>` lists every wording the tag
-holds, open and closed; reuse one before appending — a sighting under a
-deferred wording is the recurrence it waits for. An empty tag is refused: a
-record is surfaced under its tag, and one with no tag is one no pass would
-ever reach.
-
-Do not record observations in always-loaded memory — that pays context cost
-every session for a candidate that has not earned a rule yet.
-
-Name in `CLAUDE.md` which language the record is written in — it is a project
-convention, not a field on an observation. Where it differs from the language
-the rules are in, an observation is a translation deferred to whoever promotes
-it. An observation carrying the operator's own words is the exception — the
-wording is the evidence there, so keep it verbatim, which is why
+A sighting in the operator's own words is evidence in its wording: quote it
+verbatim, in the language it was written in, which is why
 `harnex:session-judge` writes its own fields in the language the person wrote
-in. No gate separates the two cases; the text does not say which it is.
+in.
 
 ## Promotion gate
 
@@ -93,32 +73,27 @@ so it clears a HIGHER bar: the four above PLUS
 
 ## Surfacing candidates (the loop)
 
-`/harness-curate` runs this whole section: it drives the commands below, brings
-each candidate to the promotion gate above, lands the decision, and records it.
-Reach for it rather than working the steps by hand.
+`/harness-curate` runs this whole section: it gathers the candidates, brings
+each to the promotion gate above, and lands the result. Reach for it rather
+than working the steps by hand.
 
-The commands are deterministic and never invent text:
+Candidates are read where the work left them, and nothing here invents text:
 
-- `harnex lifecycle candidates` — observations that crossed the configured
-  instance + age thresholds, with the ledger they were drawn from. No
-  candidates over an unwritten ledger is a loop whose first half never fired,
-  not a corpus with nothing in it.
-- `harnex lifecycle observations` — every wording by tag, widest breadth
-  first: open ones whole, closed ones with their decision. The thresholds
-  count recurrence per exact wording, so one claim in two wordings is two
-  groups under the bar: this is where a reader sees them side by side, with
-  the independent sources counted.
-- `harnex telemetry report` — per-Kind counts, for reading the ledger itself.
-  Never a retirement verdict: it counts Kinds, not artifacts.
+- `/harnex:measure` — the instructions the operator repeats across sessions
+  and the gaps they fill by hand, read from the transcripts Claude Code keeps.
+  It reports candidates and records nothing.
+- `git log` — commit bodies, where each lesson seen once was written by the
+  change that met it.
+- `harnex telemetry report` — per-Kind counts, for reading the telemetry
+  ledger itself. Never a retirement verdict: it counts Kinds, not artifacts.
 - `harnex lifecycle retire` — Stale / NoConsumers / Silent verdicts. Silence
   is reported only for a kind that declares the record naming its artifacts;
   every other kind reads `unmeasured`, which is not a candidate.
 
-Record a decision on an observed wording with the oracle:
-`harnex lifecycle {promote|reject|defer|demote} --tag <t> --text <text>
---decision-text "<rationale>"`, the text as `harnex lifecycle observations`
-prints it. Any other decision goes in a commit body. The decision text is the
-operator's, never the model's.
+A promotion lands as the rule edit itself, and the body of its commit carries
+the sightings it was judged on and the operator's reason, in the operator's
+words, never the model's. A rejection needs no record: a candidate that recurs
+is cheap to judge again.
 
 ## Rejection reasons
 
@@ -166,8 +141,8 @@ all of these hold. `harnex lifecycle retire` computes them for the artifacts it
 classifies; verify them by hand for every other one — an artifact no declared
 `[[kinds]]` glob covers, and the artifacts of a kind the sweep reports skipped.
 
-- Nothing attributed to it — no finding, decision or reference — and no change
-  to it in 90+ days (Silent / Stale).
+- No recorded invocation of it in the silence window (Silent) and no change to
+  it in 90+ days (Stale).
 - No consumer (NoConsumers — the slug is cited nowhere). For a rule the runtime
   loads through `paths:`, this counts citations and not loads: a rule read on
   every file it governs still shows none. Read `harnex session facts`

@@ -127,12 +127,11 @@ reject_unknown_keys = true
 # [guard.floor]
 # protected_paths = ["hooks/", ".gitleaks.toml"]
 
-# The promotion-and-retirement loop `governance.md` describes. Every threshold
-# has a default, so the section is declared empty on purpose: the loop is
-# runnable from the first commit, and the numbers are tuned once the corpus is
-# large enough to have an opinion. Without the section, `harnex lifecycle
-# observe|observations|candidates|retire` — the commands that rule sends you
-# to — answer CONFIG_INVALID.
+# The retirement sweep `governance.md` describes. Every threshold has a
+# default, so the section is declared empty on purpose: the sweep is runnable
+# from the first commit, and the numbers are tuned once the corpus is large
+# enough to have an opinion. Without the section, `harnex lifecycle retire` —
+# the command that rule sends you to — answers CONFIG_INVALID.
 #
 # The sweep's subjects are `[[kinds]]`, which this scaffold declares none of:
 # what a project retires is its own vocabulary. Give a kind
@@ -140,14 +139,6 @@ reject_unknown_keys = true
 # name the kind's slugs — the Silent signal then means something for it, and
 # every other kind stays honestly `unmeasured` rather than convicted by a
 # record that could never have named it.
-#
-# Track the ledgers this loop reads, `.harness/observations/` and
-# `.harness/decisions/`: they are the repository's memory, and a clone without
-# them starts every count over. Keep `.harness/telemetry/` and
-# `.harness/session-baselines.jsonl` out of git, since they measure this
-# machine. A `.gitignore` of `.harness/*` followed by
-# `!.harness/observations/`, `!.harness/decisions/` and `!.harness/records/`
-# does both.
 [lifecycle]
 
 # Where Claude Code writes the transcripts `/harnex:measure` reads. The oracle
@@ -167,5 +158,9 @@ roots = ["~/.claude/projects"]
 # there is something domain-specific to count; inventing one here would be the
 # guessing harnex refuses. The telemetry-kinds pattern adds the Kind that
 # records harness-element invocations, together with the hook that feeds it.
+#
+# Keep `.harness/telemetry/` and `.harness/session-baselines.jsonl` out of git,
+# since they measure this machine. A `.gitignore` of `.harness/*` followed by
+# `!.harness/records/` does that and still tracks the records routines write.
 [telemetry]
 storage_dir = ".harness/telemetry"

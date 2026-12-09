@@ -45,9 +45,8 @@ at `.claude-plugin/marketplace.json`. Install, then drive it by mode:
 `measure` is a command rather than a skill mode, and `session-judge` is the
 sub-agent it dispatches to read instruction text. Both need the oracle; without
 it they say so and stop rather than estimating from the logs. What a window
-finds recurring is written to the lifecycle observation ledger, so the
-promotion loop counts it across windows and `/harnex extend` is one decision
-away once it crosses the thresholds.
+finds recurring it reports as candidates for the governance rule's promotion
+gate, and `/harnex extend` is one decision away from each.
 
 It also comes last. `measure` answers whether a harness earns its place and
 what the operator repeats every session, so it has something to say once there
@@ -210,19 +209,8 @@ harnex session baseline trend [--project <dir>]        # every window of one sco
 harnex lifecycle routines                             # schedule states: produced |
                                                       # scheduled | overdue |
                                                       # unscheduled | superseded
-harnex lifecycle observe --tag T --text X --source S
-harnex lifecycle candidates                           # groups past the thresholds,
-                                                      # and the ledger they came from
-harnex lifecycle observations [--tag T]               # every wording by tag, widest
-                                                      # breadth first; closed ones
-                                                      # with their decision
-harnex lifecycle promote --tag T --text X --decision-text "..."
-harnex lifecycle reject  --tag T --text X --decision-text "..."
-harnex lifecycle defer   --tag T --text X --decision-text "..."
-harnex lifecycle demote  --tag T --text X --decision-text "..."
 harnex lifecycle classify --kind K --path P --silence silent|active|unmeasured
 harnex lifecycle retire [--window N]
-harnex lifecycle decisions [--tag T] [--decision D]
 
 harnex guard floor                                    # PreToolUse floor-integrity:
                                                       # blocks hook-skipping git commands
@@ -436,7 +424,7 @@ patterns covered out of the box:
   page served on 127.0.0.1 takes one answer set; each answer comes back with
   what its ask showed, and `ask current` tells, when it is recorded, whether
   it still holds and what a set asked together still waits on
-- Promotion + retirement lifecycle for learnings
+- Retirement sweep for harness artifacts — stale, uncited, never invoked
 - Settings.json hook adapter (the documented hook events)
 - Single-command CI gate
 

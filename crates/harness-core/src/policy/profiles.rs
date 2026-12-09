@@ -67,8 +67,12 @@ impl PermissionProfile {
 /// code from stdin, and any granted tool that takes an inner command — a
 /// package manager's `exec`, `uv run`, `cargo run`, a Gradle task — reaches
 /// every rule here at once. What the floor buys is that a hazard cannot be
-/// typed directly; it does not make the capability unreachable. The reach is
-/// enumerated in the observation ledger. Narrowing it means not granting tools
+/// typed directly; it does not make the capability unreachable, and no
+/// manager is needed to reach it: a `<lang>-dev` profile grants `node` or
+/// `python` outright, and building or installing runs code from the tree and
+/// its dependencies by design in every ecosystem one serves — a `postinstall`
+/// script, a `build.rs`. The boundary that closes the reach is a sandbox,
+/// which no permission rule expresses. Narrowing it means not granting tools
 /// whose surface cannot be enumerated — a decision about every project a
 /// profile serves, rather than a longer list of spellings. The two `harnex
 /// guard` denies spliced in below are the exception that shows where the line
@@ -371,8 +375,8 @@ fn python_dev() -> ProfileRules {
 /// the script form `baseline` denies: a deny matches the command as written,
 /// and the written command begins with the manager. Narrowing that means not
 /// granting a manager wholesale, which is a decision about every project this
-/// profile serves; it is in the observation ledger rather than patched here
-/// with flag patterns the next flag spelling walks past.
+/// profile serves, and not one to patch here with flag patterns the next flag
+/// spelling walks past.
 fn typescript_dev() -> ProfileRules {
     ProfileRules {
         allow: vec![

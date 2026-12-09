@@ -19,17 +19,13 @@ use std::path::PathBuf;
 mod common;
 
 use harness_core::config::{ConsumerDetectorDecl, LifecycleConfig};
-use harness_core::lifecycle::{
-    DecisionLedger, LastChange, LedgerReader, ObservationLedger, RetirementClassifier,
-    RetirementSignal, SilenceState,
-};
+use harness_core::lifecycle::{LastChange, RetirementClassifier, RetirementSignal, SilenceState};
 
 /// Each row of the passage's table: the surface it names, and the word that
 /// row must answer with.
 const REFUSALS: &[(&str, &str)] = &[
     ("lifecycle retire", "unmeasured"),
     ("hooks/pre-commit", "unjudged"),
-    ("lifecycle candidates", "observations_read"),
 ];
 
 /// A leak code has to survive the shell that carries it and stay clear of
@@ -130,13 +126,9 @@ fn retirement_fires_no_silence_signal_for_a_slug_it_could_not_measure() {
     std::fs::write(&rule, "body").unwrap();
 
     let config = LifecycleConfig {
-        promotion_min_instances: 3,
-        promotion_min_days: 0,
         stale_days: 30,
         silence_window_days: 90,
         grace_period_days: 0,
-        observation_dir: dir.path().join("obs"),
-        decision_dir: dir.path().join("dec"),
         consumer_detectors: vec![ConsumerDetectorDecl {
             kind: "rule".into(),
             pattern: "{slug}".into(),
@@ -172,42 +164,6 @@ fn retirement_fires_no_silence_signal_for_a_slug_it_could_not_measure() {
     assert!(
         silent.signals.contains(&RetirementSignal::Silent),
         "and a measured silence must still fire one, or this guard proves nothing"
-    );
-}
-
-#[test]
-fn the_candidate_survey_reports_the_corpus_beside_the_candidates() {
-    let dir = tempfile::tempdir().unwrap();
-    let config = LifecycleConfig {
-        promotion_min_instances: 3,
-        promotion_min_days: 0,
-        stale_days: 30,
-        silence_window_days: 90,
-        grace_period_days: 0,
-        observation_dir: dir.path().join("never-written"),
-        decision_dir: dir.path().join("dec"),
-        consumer_detectors: Vec::new(),
-    };
-    let observations = ObservationLedger::new(config.observation_dir.clone());
-    let decisions = DecisionLedger::new(config.decision_dir.clone());
-    let survey = LedgerReader::new(&config, &observations, &decisions)
-        .survey()
-        .unwrap();
-    let carried = serde_json::to_value(&survey).unwrap();
-    assert!(
-        carried.get("observations_read").is_some(),
-        "the survey stopped reporting the corpus it read: {carried}"
-    );
-
-    // And a ledger it could not read is an error rather than that same zero.
-    let blocker = dir.path().join("not-a-directory");
-    std::fs::write(&blocker, "").unwrap();
-    let unreadable = ObservationLedger::new(blocker.join("obs"));
-    assert!(
-        LedgerReader::new(&config, &unreadable, &decisions)
-            .survey()
-            .is_err(),
-        "a ledger that could not be read must fail, not report a corpus of zero"
     );
 }
 

@@ -51,8 +51,8 @@ never hand-maintain the shell list.
 4. For options that mirror a closed enum, use the enum's `ALL/as_str`:
 
    ```rust
-   #[arg(long, value_parser = decision_kind_values())]
-   decision: Option<String>,
+   #[arg(long, value_parser = silence_state_values())]
+   silence: String,
    ```
 
    Backed by a free fn returning `Vec<&'static str>` derived from the

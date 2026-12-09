@@ -28,8 +28,8 @@ governs:
      resolves, and what makes this a rule rather than an opinion.
 
      Derive, never invent. An invariant with no enforcer in the tree is not a
-     rule yet — it is an observation, and `harnex lifecycle observe` is where
-     it goes until it has recurred in two independent contexts (see
+     rule yet — it is a lesson for the body of the commit that met it, until
+     it has recurred in two independent contexts (see
      `.claude/rules/governance.md`). Writing it here instead is how a harness
      accumulates confident prose nobody can check. -->
 

@@ -7,8 +7,7 @@ use clap::Subcommand;
 use harness_core::envelope::{ListResponse, Warning};
 use harness_core::error::{Error, Result};
 use harness_core::lifecycle::{
-    ConsumerAsk, ConsumerDetector, DecisionLedger, LedgerReader, LifecycleDecisionRecorder,
-    ObservationLedger, PromotionDecision, RetirementClassifier, RetirementSweeper, SilenceState,
+    ConsumerAsk, ConsumerDetector, RetirementClassifier, RetirementSweeper, SilenceState,
     last_changes, slug_of,
 };
 use harness_core::telemetry::{JsonlStorage, TelemetryQuery};
@@ -19,37 +18,8 @@ const RETIRE_NO_KINDS_CODE: &str = "retire-no-kinds";
 
 #[derive(Subcommand)]
 pub enum LifecycleCommand {
-    /// Append an observation to the ledger
-    Observe {
-        #[arg(long)]
-        tag: String,
-        #[arg(long)]
-        text: String,
-        #[arg(long)]
-        source: String,
-    },
-    /// Survey the observation ledger: the candidates that crossed the
-    /// configured thresholds, and the corpus they were drawn from
-    Candidates,
-    /// Every wording the observation ledger holds, by tag, widest breadth
-    /// first: open ones whole, closed ones by wording and decision.
-    /// Optionally narrowed to one tag.
-    Observations {
-        #[arg(long)]
-        tag: Option<String>,
-    },
     /// Every routine under .claude/routines/ with its schedule state today
     Routines,
-    /// Record an Approved decision — pattern promoted to a rule
-    Promote(DecisionArgs),
-    /// Record a Rejected decision — pattern declined
-    Reject(DecisionArgs),
-    /// Record a Deferred decision — pattern held until it is observed again
-    /// (refused once a verdict settles it)
-    Defer(DecisionArgs),
-    /// Record a Demoted decision — previously approved pattern retracted
-    /// (requires the decision standing over the same pattern to be Approved)
-    Demote(DecisionArgs),
     /// Classify a path under retirement signals (stale/no-consumers/silent)
     Classify {
         #[arg(long)]
@@ -69,34 +39,6 @@ pub enum LifecycleCommand {
         #[arg(long)]
         window: Option<u32>,
     },
-    /// List every decision recorded in the ledger (promote/reject/defer/demote),
-    /// optionally filtered by tag and/or decision kind.
-    Decisions {
-        #[arg(long)]
-        tag: Option<String>,
-        /// Filter by decision kind (approved | rejected | deferred | demoted)
-        #[arg(long, value_parser = decision_kind_values())]
-        decision: Option<String>,
-    },
-}
-
-#[derive(clap::Args)]
-pub struct DecisionArgs {
-    #[arg(long)]
-    pub tag: String,
-    /// The wording, as `harnex lifecycle observations` prints it under the
-    /// tag. One no observation holds is refused.
-    #[arg(long)]
-    pub text: String,
-    /// Mandatory: human-authored rationale. Empty values are rejected.
-    #[arg(long)]
-    pub decision_text: String,
-}
-
-/// Source of truth for `--decision` clap value_parser — derives directly
-/// from [`PromotionDecision::ALL`] so adding a variant auto-updates the CLI.
-fn decision_kind_values() -> Vec<&'static str> {
-    PromotionDecision::ALL.iter().map(|d| d.as_str()).collect()
 }
 
 /// Source of truth for `--silence` clap value_parser — derives directly from
@@ -108,8 +50,8 @@ fn silence_state_values() -> Vec<&'static str> {
 pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
     let (config, config_path, working_dir) = load_config()?;
     if matches!(cmd, LifecycleCommand::Routines) {
-        // Routines read the tree and the clock, not the ledgers — the query
-        // works before a project configures [lifecycle].
+        // Routines read the tree and the clock, not the retirement settings —
+        // the query works before a project configures [lifecycle].
         let root = config_dir(&config_path, &working_dir);
         let today = jiff::Timestamp::now()
             .to_zoned(jiff::tz::TimeZone::UTC)
@@ -126,53 +68,9 @@ pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
             location: None,
         })?;
     let root = config_dir(&config_path, &working_dir);
-    let resolve = |p: &PathBuf| -> PathBuf {
-        if p.is_absolute() {
-            p.clone()
-        } else {
-            root.join(p)
-        }
-    };
-    let ledger = ObservationLedger::new(resolve(&lc.observation_dir));
-    let decisions = DecisionLedger::new(resolve(&lc.decision_dir));
-    let reader = LedgerReader::new(lc, &ledger, &decisions);
-    let recorder = LifecycleDecisionRecorder::new(&ledger, &decisions);
 
     match cmd {
-        LifecycleCommand::Routines => unreachable!("answered before the ledgers are required"),
-        LifecycleCommand::Observe { tag, text, source } => {
-            let obs = ledger.append(&tag, &text, &source)?;
-            write_envelope_success(out, obs)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        LifecycleCommand::Candidates => {
-            write_envelope_success(out, reader.survey()?)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        LifecycleCommand::Observations { tag } => {
-            let mut live = reader.live()?;
-            if let Some(tag) = tag {
-                live.tags.retain(|t| t.tag == tag);
-            }
-            write_envelope_success(out, live)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        LifecycleCommand::Promote(args) => emit_record(
-            out,
-            recorder.promote(&args.tag, &args.text, &args.decision_text)?,
-        ),
-        LifecycleCommand::Reject(args) => emit_record(
-            out,
-            recorder.reject(&args.tag, &args.text, &args.decision_text)?,
-        ),
-        LifecycleCommand::Defer(args) => emit_record(
-            out,
-            recorder.defer(&args.tag, &args.text, &args.decision_text)?,
-        ),
-        LifecycleCommand::Demote(args) => emit_record(
-            out,
-            recorder.demote(&args.tag, &args.text, &args.decision_text)?,
-        ),
+        LifecycleCommand::Routines => unreachable!("answered before [lifecycle] is required"),
         LifecycleCommand::Retire { window } => {
             let tcfg = config
                 .telemetry
@@ -208,26 +106,6 @@ pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
                 Vec::new()
             };
             write_envelope_success_warned(out, outcome, warnings)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        LifecycleCommand::Decisions { tag, decision } => {
-            let decision_filter = decision
-                .as_deref()
-                .map(|s| {
-                    PromotionDecision::from_str(s).ok_or_else(|| Error::ConfigInvalid {
-                        message: format!("unknown decision '{s}'"),
-                        location: None,
-                    })
-                })
-                .transpose()?;
-            let mut records = decisions.load_all()?;
-            records.sort_by_key(|r| std::cmp::Reverse(r.timestamp));
-            let filtered: Vec<_> = records
-                .into_iter()
-                .filter(|r| tag.as_deref().map(|t| r.tag == t).unwrap_or(true))
-                .filter(|r| decision_filter.map(|d| r.decision == d).unwrap_or(true))
-                .collect();
-            write_envelope_success(out, ListResponse::new(filtered))?;
             Ok(ExitCode::SUCCESS)
         }
         LifecycleCommand::Classify {
@@ -269,12 +147,4 @@ pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
     }
-}
-
-fn emit_record<W: Write>(
-    out: &mut W,
-    record: harness_core::lifecycle::DecisionRecord,
-) -> Result<ExitCode> {
-    write_envelope_success(out, record)?;
-    Ok(ExitCode::SUCCESS)
 }

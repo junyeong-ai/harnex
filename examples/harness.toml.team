@@ -92,12 +92,9 @@ max_description_chars = 1536
 # ---------- lifecycle ----------
 
 [lifecycle]
-promotion_min_instances = 3
-promotion_min_days = 30
 stale_days = 90
 silence_window_days = 90
 grace_period_days = 30
-observation_dir = ".harness/observations"
 
 [[lifecycle.consumer_detectors]]
 kind = "rule"

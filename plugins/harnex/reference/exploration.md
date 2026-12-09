@@ -57,7 +57,7 @@ placeholders. Read the source, not the whole tree.
 | Test framework | `vitest.config`, `pytest.ini`, Cargo test layout | `<lang>-conventions.md` testing section |
 | Security tooling | gitleaks, semgrep, CodeQL, `npm/pip/cargo audit`, IaC scanners in deps/CI | secret-scan recommendation |
 | Cloud and infrastructure CLIs | `gcloud`/`gsutil`, `aws`, `terraform`, `kubectl` in CI config or task scripts | each strict profile whose denies name a CLI found, composed into `permissions`: `gcp-strict` names `gcloud` and `gsutil`, `aws-strict` names `aws`, `infra-strict` names `terraform` and `kubectl` (`policy/profiles.rs` owns the lists) |
-| Naming vocabulary | file names per kind, the functions that construct things, option and config type names, type and table names, locale keys | CLAUDE.md `## Conventions` where the code is consistent; an observation where it spells one concept two ways |
+| Naming vocabulary | file names per kind, the functions that construct things, option and config type names, type and table names, locale keys | CLAUDE.md `## Conventions` where the code is consistent; the scaffold report where it spells one concept two ways |
 | **Enforced invariants** | the enforcer sweep below — run it, do not sample it | `extend rule` bodies; the scaffold report's rule candidates |
 
 A concern with no signal keeps its template default and is noted "none
@@ -78,7 +78,8 @@ own vocabulary, which harnex may never invent (Constitution VII) — but a guard
 the codebase already runs is an observation, and naming it is the same act as
 reading a lockfile. The bound is mechanical rather than tasteful: a candidate
 with an enforcer becomes a rule bullet citing it; a candidate without one
-becomes a `harnex lifecycle observe` entry and waits for a second sighting.
+goes to the operator in the scaffold report and into the body of the scaffold
+commit, and waits there for a second sighting.
 Scaffold *reports* what it found so the operator knows which `extend rule`
 calls are worth making; `extend rule` is what writes one.
 
@@ -116,7 +117,7 @@ an operator whether the harness covers their project or a corner of it.
 Most of N−M has one of three reasons, and each is legitimate: the tool already
 owns it (formatter, type checker — keep-soften-cut CUT tier), a rule already
 names it, or the invariant is real but nothing in the tree enforces it — that
-last one is `harnex lifecycle observe`, not a rule.
+last one goes in the scaffold commit body, not a rule.
 
 **Group before writing.** One rule per *decision the project made*, not one per
 enforcer: three i18n audits guarding one catalogue contract are one rule naming

@@ -191,8 +191,8 @@ repo is never penalised for the tool it does not install.
   them per project (`npx <tool> *`). That excludes a spelling rather than the
   capability: the package managers this matrix grants each carry their own
   env-runner, so the exclusion narrows what is typed casually and not what is
-  reachable. `typescript-dev`'s doc comment states the reach; the observation
-  ledger enumerates it across every profile.
+  reachable. `typescript-dev`'s doc comment states the reach, and
+  `baseline`'s why no permission rule closes it.
 - The rules `[validate.rules] always_loaded_slugs` lists omit `paths:` and
   load every session. Every other rule carries a `paths:` that scopes it, and
   `harnex validate rules` reports a rule that disagrees with the list in

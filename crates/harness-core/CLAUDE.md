@@ -36,11 +36,10 @@ wire string a second time and a test beside that type holds the two equal.
 
 **Suffix is chosen for what the type names**, not for the pattern:
 `Kind` for storage / shape (`StorageKind`, `PermissionFindingKind`);
-`Profile` for composable policy (`PermissionProfile`); `Decision` for
-ledger verdicts (`PromotionDecision`); `Target` for output destination
-(`SchemaTarget`); `Outcome` for terminal state (`EmitOutcome`); `Severity`
-for finding rank. The pattern is the SSoT + exhaustive match, not the
-suffix.
+`Profile` for composable policy (`PermissionProfile`); `Target` for output
+destination (`SchemaTarget`); `Outcome` for terminal state (`EmitOutcome`);
+`Severity` for finding rank. The pattern is the SSoT + exhaustive match, not
+the suffix.
 
 ### Finding-producer naming convention
 
@@ -53,7 +52,6 @@ domain-suffix convention:
 | `Auditor` | cross-input semantic / policy compliance check | `PermissionAuditor`, `ProjectAuditor`, `FloorAuditor` |
 | `Classifier` | enrichment that assigns a category | `RetirementClassifier` |
 | `Sweeper` | top-level driver that fans out classifiers over kinds | `RetirementSweeper` |
-| `Recorder` | append-only ledger writer | `LifecycleDecisionRecorder` |
 | `Generator` | composes config-declared inputs into one artifact | `PermissionGenerator` |
 | `Checker` | orchestrator that runs producers and aggregates, or a pass/fail gate | `ProjectChecker`, `VersionChecker` |
 
@@ -104,8 +102,8 @@ No 1-impl trait exists outside of a documented process/test boundary.
   every expansion. One that derives `Serialize` with `rename_all` gets a
   `<type>_spells_itself_the_same_way_twice` test.
 - Naming: `<subject>_<verb>_<expected>` (e.g.,
-  `promoter_lists_threshold_crossing_groups`,
-  `demote_refused_without_prior_approval`).
+  `retirement_classifier_honors_exempt_list`,
+  `sweep_skips_kind_without_consumer_detector`).
 
 ## Module rules
 

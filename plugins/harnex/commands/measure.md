@@ -257,39 +257,19 @@ calling a paragraph uninstalled — measured over one window, the largest of
 these paragraphs were that project's always-loaded rule file in translation, in
 force the whole time.
 
-**Then write what survived into the ledger, so the next window can count it.**
-A judged finding is a reading and never enters a baseline — but a constraint
-recurs across windows only if something holds it between them, and the
-lifecycle ledger is that thing. Requires `[lifecycle]` in `harness.toml`,
-which a scaffolded harness ships, and the window scoped with `--project`: the
-ledger lives in this project's tree and holds the constraint's text verbatim,
-so a machine-wide window would write other projects' instructions into it.
-Unscoped, record nothing and say so. One observation per distinct constraint
-the window surfaced:
-
-```
-harnex lifecycle observe --tag measure-repeat --text "<the paragraph>" --source "<one citation>"
-harnex lifecycle observe --tag measure-gap    --text "<the addition>"  --source "<one citation>"
-```
-
-`measure-repeat` is an `across_sessions` paragraph the reading above found to
-be a constraint, in the oracle's own grouping of it; `measure-gap` is a judged
-gap, in the words of its `addition`. Record nothing from `within_sessions`
-alone — installation does not touch it — and nothing the rule files already
-carry. **Before writing, `harnex lifecycle observations --tag <t>` says what
-the tag already holds.** The promoter groups by exact text after case and
-whitespace, so a constraint the ledger knows, rephrased, is a new constraint
-to it, and the recurrence this entry exists to prove never accrues — reuse the
-words the tag holds verbatim, a closed wording's too: a sighting under a
-deferred one is the recurrence it waits for. One observation per constraint
-per window: the within-window count is already in the report, and counting
-windows is the ledger's job.
-
-Then `harnex lifecycle candidates`. A pair that crossed the configured
-thresholds has waited through enough windows to stop being a sighting: report
-it as ready for `/harnex extend`, and leave the decision where the decision
-ledger keeps it — with the operator, through the curate pass their harness
-carries.
+**Then report what survived as candidates — and record nothing.** What is
+left is a candidate for the promotion gate the harness's governance rule sets:
+an `across_sessions` paragraph the reading above found to be a constraint, in
+the oracle's own grouping of it, and a judged gap, in the words of its
+`addition`. Nothing from `within_sessions` alone — installation does not touch
+it — and nothing the rule files already carry. Each candidate carries the
+`citation` of every instruction it was seen in, which are its sightings: the
+sessions they belong to are the independent contexts the gate asks for, so
+give their number with it. A judged
+finding is a reading and never enters a baseline, and this command writes none
+of them anywhere — whether one recurs is answered by the next window's own
+reading of the transcripts, and the decision is the operator's, through
+`/harnex extend` or the curate pass their harness carries.
 
 ## 6 — Report
 
@@ -408,9 +388,9 @@ local corpus — under `min_support` before the confound is even reached.
 
 Open the largest recurring paragraph and quote it the way section 1 quotes
 its cases — the count names a leak and the paragraph is what leaks. Then
-close the section with what §5 wrote to the ledger and what `candidates`
-returned: a constraint past its thresholds is this section's finding with a
-next act attached.
+close the section with the candidates §5 found, each with its sightings: a
+constraint seen in independent sessions is this section's finding with a next
+act attached.
 
 **3. What survived.** Present only under `--project`, and only where that
 project is a git work tree. `repository.by_fate` counts what the branch still
@@ -522,9 +502,8 @@ describing the change. Everything else goes in an appendix.
 - a path containing a control character is reported as git spells it, escaped
 - `unreachable` is not undone, and a hand-undone change is not `reverted_by`
 - §3's judged findings are readings by the model in `session-judge`, over the
-  sample size, and they never enter a baseline; what §5 writes to the
-  lifecycle ledger is such a reading, held as an observation for the promoter
-  to count, never as a fact
+  sample size, and they never enter a baseline; the candidates §5 reports are
+  such readings, for the operator to judge at the promotion gate, never facts
 - a collector prices a session and a kind names an instruction, so money per
   kind would need an apportionment rule this command does not have; the cost
   join stops at the session it is exact at
@@ -535,8 +514,8 @@ same order, and the text above remains the deliverable of record.
 
 ## 7 — Close the loop
 
-The ledger already holds what this window found recurring (§5); the baseline
-is the loop's other half. Offer, do not run: `harnex session baseline save
+The baseline is what carries this window to the next one. Offer, do not
+run: `harnex session baseline save
 --label <name>` with the `--project` this run was scoped to — only a scoped
 save records the harness state `harness_change` compares, and only it joins
 the series `baseline trend --project` returns. The next measurement starts
@@ -555,7 +534,3 @@ save, then apply, then commit — the window that tests the change is the next
 one, and it starts after this save. A tree already carrying unrelated
 uncommitted harness changes still records `uncommitted`, and a comparison
 against that window cannot answer `unchanged`.
-
-The observations §5 wrote are project files whatever the prescription's tag —
-commit them this cycle, or the recurrence they exist to prove stays on one
-machine.

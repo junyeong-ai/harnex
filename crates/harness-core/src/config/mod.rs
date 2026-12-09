@@ -440,30 +440,16 @@ fn default_skill_description_max() -> usize {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LifecycleConfig {
-    #[serde(default = "default_promotion_min_instances")]
-    pub promotion_min_instances: u32,
-    #[serde(default = "default_promotion_min_days")]
-    pub promotion_min_days: u32,
     #[serde(default = "default_stale_days")]
     pub stale_days: u32,
     #[serde(default = "default_silence_window_days")]
     pub silence_window_days: u32,
     #[serde(default = "default_grace_period_days")]
     pub grace_period_days: u32,
-    #[serde(default = "default_observation_dir")]
-    pub observation_dir: PathBuf,
-    #[serde(default = "default_decision_dir")]
-    pub decision_dir: PathBuf,
     #[serde(default)]
     pub consumer_detectors: Vec<ConsumerDetectorDecl>,
 }
 
-fn default_promotion_min_instances() -> u32 {
-    3
-}
-fn default_promotion_min_days() -> u32 {
-    30
-}
 fn default_stale_days() -> u32 {
     90
 }
@@ -472,12 +458,6 @@ fn default_silence_window_days() -> u32 {
 }
 fn default_grace_period_days() -> u32 {
     30
-}
-fn default_observation_dir() -> PathBuf {
-    PathBuf::from(".harness/observations")
-}
-fn default_decision_dir() -> PathBuf {
-    PathBuf::from(".harness/decisions")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -910,12 +890,6 @@ impl Config {
         let Some(l) = &self.lifecycle else {
             return Ok(());
         };
-        if l.promotion_min_instances == 0 {
-            return Err(Error::ConfigInvalid {
-                message: "[lifecycle] promotion_min_instances must be > 0".into(),
-                location: None,
-            });
-        }
         let kind_names: HashSet<&String> = self.kinds.iter().map(|k| &k.name).collect();
         for d in &l.consumer_detectors {
             if !kind_names.contains(&d.kind) {

@@ -15,7 +15,7 @@ Every write to a project file routes through one of two
 - `write_atomic` ([file: crates/harness-core/src/path_guard.rs :: pub fn write_atomic]) — full-file
   replace via same-directory temp file + rename.
 - `append_line` ([file: crates/harness-core/src/path_guard.rs :: pub fn append_line]) — append-only
-  ledgers (observation, decision JSONL).
+  ledgers (the session baseline JSONL).
 
 Direct `std::fs::write`, `File::create + write_all`, `OpenOptions::append`,
 or any other write primitive is forbidden in domain modules.

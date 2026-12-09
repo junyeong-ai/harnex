@@ -60,7 +60,7 @@ enum Command {
         #[command(subcommand)]
         cmd: commands::validate::ValidateCommand,
     },
-    /// Promotion / retirement / observation ledger
+    /// Retirement verdicts and routine schedule states
     Lifecycle {
         #[command(subcommand)]
         cmd: commands::lifecycle::LifecycleCommand,

@@ -28,8 +28,8 @@
 # the freeze was bypassed stops being one. Adopters for whom editing the gate
 # files is not ordinary work wire the second entry with the enforcement-floor
 # pattern.
-# lifecycle and telemetry are ON (below): the promotion/retirement loop this
-# repo ships has to show its own friction here, on the corpus that builds it.
+# lifecycle and telemetry are ON (below): the retirement sweep this repo
+# ships has to show its own friction here, on the corpus that builds it.
 
 [meta]
 harnex_version = ">=0.41.2, <0.42"
@@ -87,18 +87,17 @@ max_chars = 16000
 [session]
 roots = ["~/.claude/projects"]
 
-# The loop this repo ships, run on this repo. Thresholds keep their defaults
-# until the ledger is large enough to have an opinion (same reasoning as the
-# scaffold template). The observation and decision ledgers are tracked in git
-# (repository memory); telemetry and session baselines stay machine-local
-# (.gitignore holds the split).
+# The sweep this repo ships, run on this repo. Thresholds keep their defaults
+# until the corpus is large enough to have an opinion (same reasoning as the
+# scaffold template). Telemetry and session baselines stay machine-local
+# (.gitignore holds them out).
 [lifecycle]
 
 # A rule is cited by file name — an evidence claim on its path, the
 # documentation map, another rule's prose — and never by bare slug: `check`
 # is a slug and an English word, and matched bare it names most of the tree.
-# The ledgers under .harness/ are records of past measurements, not readers
-# of a rule.
+# The records routines write under .harness/ are past measurements, not
+# readers of a rule.
 [[lifecycle.consumer_detectors]]
 kind = "rule"
 pattern = "{slug}.md"

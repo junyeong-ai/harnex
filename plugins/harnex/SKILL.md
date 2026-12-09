@@ -29,9 +29,9 @@ pieces in `common/`, and one directory per supported language
 written to `${CLAUDE_PROJECT_DIR}` (the target repo).
 
 Measuring how the operator instructs Claude Code is `/harnex:measure`, a
-command outside this skill. What it finds recurring it records in the
-lifecycle ledger, where `harnex lifecycle candidates` reports a constraint
-past its thresholds as ready for an `extend` the operator decides on.
+command outside this skill. What it finds recurring it reports as candidates
+for the governance rule's promotion gate, each ready for an `extend` the
+operator decides on.
 
 ## Invariants (every mode)
 
@@ -239,9 +239,9 @@ operator to re-phrase using a verb from this list.
      *exclude*. The governance rubric rejects a rule that restates them.
 
   Then one hard rule: **an invariant with no enforcer in the tree does not
-  become a rule.** It becomes `harnex lifecycle observe --tag <slug> --text
-  "<observation>" --source "<where it was seen>"`, which is where a candidate
-  waits until it has recurred.
+  become a rule.** It goes to the operator in your report, for the body of the
+  commit that lands this change, where a lesson seen once waits for a second
+  sighting.
   This is what keeps derivation from becoming invention, and it is not a
   matter of judgment — no enforcer, no bullet.
 
@@ -250,8 +250,8 @@ operator to re-phrase using a verb from this list.
   a line, or a heading where the owner is a document. `rule-template.md`
   carries the grammar; write it from there rather than from memory, so the
   evidence check resolves it and a rename fails the gate instead of leaving a
-  rule that points nowhere. Report what you moved to the ledger as well as what
-  you wrote; the observations are usually the more interesting half.
+  rule that points nowhere. Report the invariants you left without a bullet as
+  well as what you wrote; they are usually the more interesting half.
 - **`extend skill <name>`** — scaffold a spec-correct domain skill at
   `.claude/skills/<name>/SKILL.md` from `common/skill-template.md`. Frontmatter
   is composed correct-by-spec (within the `[validate.skills]` budgets,
@@ -261,7 +261,7 @@ operator to re-phrase using a verb from this list.
   `skills:`, removes `disable-model-invocation`. `name` is omitted (defaults to the directory) so
   it cannot drift from the folder. `harnex validate skills` verifies the
   result — and the new skill is a first-class promotion/retirement target the
-  lifecycle + governance loop already recognizes (`.claude/skills/**`).
+  governance loop already recognizes (`.claude/skills/**`).
 - **`extend permission deny <pattern>`** — append `<pattern>` to the
   `permissions.deny` array in `.claude/settings.json`. The pattern must
   follow the spec grammar (`Bash(cmd *)`, `Read(path)`, `Edit(path)`,
@@ -394,16 +394,16 @@ not exist. Then, for the chosen verb:
 
 1. Present the evidence with its limit. Never call an element useless because
    nothing recorded it being useful.
-2. Take the operator's decision text. Without it, stop — this is the same
-   refusal `harnex lifecycle` makes.
+2. Take the operator's decision text. Without it, stop — the reason is
+   theirs to give, never the model's to write.
 3. Locate the entry by the rendering rule in `retire.md`. No match or more than
    one → report and stop.
 4. Refuse anything outside the managed partition (§ Invariants 6) and report
    where it lives instead.
 5. Remove the entry, leaving every sibling and every other key intact.
 6. Commit that removal alone, with the operator's decision text and the
-   evidence it answered in the commit body — the decision ledger holds
-   decisions on observed wordings, and git history keeps a removal.
+   evidence it answered in the commit body — git history keeps the removal
+   and its reason.
 
 Verify as `regenerate` does: the settings file still parses and still passes
 `harnex validate settings`.

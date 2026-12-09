@@ -48,7 +48,7 @@ skill composes templates — it never free-generates safety-critical code.
 | `harness-core::validate` | rule / skill / agent / output-style / routine / settings / commit-msg checks |
 | `harness-core::always_loaded` | what a repository puts into every session, read as the runtime loads it, member by member — and the budget over it |
 | `harness-core::audit` | harness-engineering compliance gate; `AuditCheckKind` is the check set |
-| `harness-core::lifecycle` | observation + decision ledger + retirement |
+| `harness-core::lifecycle` | retirement sweep + consumer detection |
 | `harness-core::session` | reads Claude Code's own transcripts — instructions, interventions, repetition, tool and token use, and what the repository says survived |
 | `harness-core::guard` | Claude Code hook adapter + floor auditor (enforcement-surface freeze and its sandbox projection, hook-bypass tripwire) + telemetry emit (auto-records harness-element invocations) |
 | `harness-core::governs` | rule `governs:` declarations — what a rule is truth about, resolved and audited |

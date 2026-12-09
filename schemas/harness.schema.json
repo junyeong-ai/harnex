@@ -572,18 +572,6 @@
     "LifecycleConfig": {
       "type": "object",
       "properties": {
-        "promotion_min_instances": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "default": 3
-        },
-        "promotion_min_days": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "default": 30
-        },
         "stale_days": {
           "type": "integer",
           "format": "uint32",
@@ -601,14 +589,6 @@
           "format": "uint32",
           "minimum": 0,
           "default": 30
-        },
-        "observation_dir": {
-          "type": "string",
-          "default": ".harness/observations"
-        },
-        "decision_dir": {
-          "type": "string",
-          "default": ".harness/decisions"
         },
         "consumer_detectors": {
           "type": "array",

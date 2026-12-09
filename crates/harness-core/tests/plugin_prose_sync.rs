@@ -69,12 +69,11 @@ const CONTRACTS: &[(&str, usize, &[&str])] = &[
     ),
     (
         "commands/measure.md",
-        74,
+        73,
         &[
             "BaselineDiff.from",
             "BaselineDiff.to",
             "BaselineWindow.observed_to",
-            "Config.lifecycle",
             "Config.meta",
             "MetaConfig.harnex_version",
             "Submission.citation",
