@@ -80,10 +80,10 @@ absence, and the manifest cannot tell them apart. An upgrade therefore reads
 harness lacks.
 
 Spec-vocabulary staleness is deliberately not an audit finding: it describes
-this binary's knowledge, not the project under audit, so it rides the
-envelope's `warnings[]` on every success (`.claude/rules/spec.md`). As a
-finding it would misattribute the problem and make a fixture's zero-findings
-assertion fail on a calendar with no code change.
+this binary's knowledge, not the project under audit, so the release gate
+holds it (`.claude/rules/spec.md`). As a finding it would misattribute the
+problem and make a fixture's zero-findings assertion fail on a calendar with
+no code change.
 
 Sentinel parsing routes through `harness_core::sentinel::extract_regions`
 — the same util the `spec_facts_sync` drift test uses. Constitution IX:
