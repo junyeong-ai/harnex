@@ -1,5 +1,4 @@
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Subcommand;
@@ -9,7 +8,7 @@ use serde::Serialize;
 use harness_core::config::Config;
 use harness_core::error::{Error, Result};
 
-use super::write_envelope_success;
+use super::{working_dir, write_envelope_success};
 use harness_core::telemetry::{
     DEFAULT_REPORT_WINDOWS, JsonlStorage, TelemetryAppender, TelemetryQuery,
 };
@@ -45,10 +44,7 @@ pub enum TelemetryCommand {
 }
 
 pub fn run<W: Write>(cmd: TelemetryCommand, out: &mut W) -> Result<ExitCode> {
-    let working_dir = std::env::current_dir().map_err(|e| Error::IoFailure {
-        path: PathBuf::from("."),
-        source: e,
-    })?;
+    let working_dir = working_dir()?;
     let (config, config_path) = Config::load(&working_dir)?;
     let tcfg = config
         .telemetry

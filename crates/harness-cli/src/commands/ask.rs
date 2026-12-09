@@ -12,7 +12,7 @@ use harness_core::ask::current::current;
 use harness_core::ask::serve::{Browser, Serving, SystemBrowser, serve};
 use harness_core::error::{Error, Result};
 
-use super::write_envelope_success;
+use super::{working_dir, write_envelope_success};
 
 #[derive(Subcommand)]
 pub enum AskCommand {
@@ -67,10 +67,7 @@ pub fn run<W: Write>(cmd: AskCommand, out: &mut W) -> Result<ExitCode> {
             within,
             no_open,
         } => {
-            let base = std::env::current_dir().map_err(|source| Error::IoFailure {
-                path: PathBuf::from("."),
-                source,
-            })?;
+            let base = working_dir()?;
             let asks = Asks::read(&asks)?;
             let serving = Serving {
                 page: &page,

@@ -19,11 +19,15 @@ use std::path::PathBuf;
 use harness_core::config::Config;
 use harness_core::error::{Error, Result};
 
-pub fn load_config() -> Result<(Config, PathBuf, PathBuf)> {
-    let working_dir = std::env::current_dir().map_err(|e| Error::IoFailure {
+pub fn working_dir() -> Result<PathBuf> {
+    std::env::current_dir().map_err(|e| Error::IoFailure {
         path: PathBuf::from("."),
         source: e,
-    })?;
+    })
+}
+
+pub fn load_config() -> Result<(Config, PathBuf, PathBuf)> {
+    let working_dir = working_dir()?;
     let (config, config_path) = Config::load(&working_dir)?;
     Ok((config, config_path, working_dir))
 }

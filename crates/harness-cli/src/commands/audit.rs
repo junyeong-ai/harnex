@@ -7,7 +7,7 @@ use clap::Args;
 use harness_core::audit::ProjectAuditor;
 use harness_core::error::Result;
 
-use super::write_envelope_success;
+use super::{working_dir, write_envelope_success};
 
 #[derive(Args)]
 pub struct AuditArgs {
@@ -21,11 +21,7 @@ pub struct AuditArgs {
 }
 
 pub fn run<W: Write>(args: AuditArgs, out: &mut W) -> Result<ExitCode> {
-    let working_dir =
-        std::env::current_dir().map_err(|e| harness_core::error::Error::IoFailure {
-            path: PathBuf::from("."),
-            source: e,
-        })?;
+    let working_dir = working_dir()?;
     let mut auditor = ProjectAuditor::new(&working_dir);
     if let Some(plugin_root) = args.plugin_root {
         auditor = auditor.with_plugin_root(plugin_root);
