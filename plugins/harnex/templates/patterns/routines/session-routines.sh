@@ -20,8 +20,9 @@ if [ "$(printf '%s' "$envelope" | jq -r '.ok' 2>/dev/null)" != "true" ]; then
   exit 0
 fi
 printf '%s' "$envelope" | jq -r '
+  def one_line: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
   .data.items[]
   | select(.state == "overdue")
-  | "Routine overdue: \(.slug) (\(.cadence), owner \(.owner)) — due \(.when)"
+  | "Routine overdue: \(.slug | one_line) (\(.cadence | one_line), owner \(.owner | one_line)) — due \(.when)"
 ' 2>/dev/null || echo "Routines: schedule not read — its items did not parse"
 exit 0

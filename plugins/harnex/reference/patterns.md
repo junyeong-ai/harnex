@@ -79,10 +79,12 @@ blank-page problem in disguise.
 - `routines` — recurring harness work on a cadence, recorded in the commit
   that does each tick: hygiene routines, the rule they follow, and a
   SessionStart hook that reports a routine overdue. Schedule the first tick
-  of each shipped routine (`when:`); `check` fails a routine without one, so
-  leave out a routine the project will not run rather than ship it
-  unscheduled. Wire `hooks/session-routines.sh` as a SessionStart hook entry
-  in `.claude/settings.json`, alongside the scaffold's own; it is
+  of each shipped routine (`when:`), and add a `[validate.routines]` section
+  to `harness.toml` where it is absent: `check` then fails a routine without
+  a `when:`, and `harnex lifecycle routines` refuses to read the schedule
+  while one is there, so leave out a routine the project will not run rather
+  than ship it unscheduled. Wire `hooks/session-routines.sh` as a SessionStart
+  hook entry in `.claude/settings.json`, alongside the scaffold's own; it is
   install-to-enable and silent without the oracle.
 - `enforcement-floor` — the freeze that keeps the Edit tools off the files
   defining the project's gates, and its rule. The tripwire beside it is

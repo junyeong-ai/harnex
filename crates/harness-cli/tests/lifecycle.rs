@@ -243,7 +243,9 @@ fn the_routines_hook_names_why_it_could_not_read_the_schedule() {
 
 /// Each overdue routine is one line naming what the session owes and since
 /// when; one not yet due says nothing, and one never scheduled is a schedule
-/// the oracle refuses to read, which the hook says.
+/// the oracle refuses to read, which the hook says. The shipped script runs
+/// against the built binary, so a field or state its filter reads that the
+/// envelope no longer carries fails here.
 #[test]
 fn the_routines_hook_names_each_overdue_routine_and_its_due_date() {
     let tmp = tempfile::tempdir().unwrap();
@@ -261,6 +263,20 @@ fn the_routines_hook_names_each_overdue_routine_and_its_due_date() {
     assert_eq!(
         routines_hook(tmp.path(), built(), &[]),
         "Routine overdue: census (quarterly, owner harness) — due 2000-01-01\n"
+    );
+
+    // A block scalar or a file name spans lines in the envelope; the notice
+    // does not.
+    write_atomic(
+        &tmp.path().join(".claude/routines/split\nin two.md"),
+        b"---\nwhen: 2000-01-02\ncadence: \" every\\nquarter\"\nowner: |\n  harness\n  team\n\
+          prompt: run the pass\n---\n",
+    )
+    .unwrap();
+    assert_eq!(
+        routines_hook(tmp.path(), built(), &[]),
+        "Routine overdue: census (quarterly, owner harness) — due 2000-01-01\n\
+         Routine overdue: split in two (every quarter, owner harness team) — due 2000-01-02\n"
     );
 
     routine("unscheduled", "");

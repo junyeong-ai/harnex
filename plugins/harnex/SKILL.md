@@ -84,6 +84,15 @@ operator decides on.
    project-owned and write a second beside it. Entries an operator added via `extend`, and any incumbent
    hand-rolled entries, are project-owned and survive regenerate. Every other
    top-level key is project-owned.
+7. **The project's pin admits the templates' release.** Every template is
+   written against the oracle release `templates/common/harness.toml` pins —
+   the lower bound of its `[meta] harnex_version` — while the binary that reads
+   a project's harness follows the project's own pin, and an older one reads a
+   newer template otherwise without saying so. Before writing any template
+   into a project whose `harness.toml` exists, read its `[meta]
+   harnex_version`; when it does not admit that release, write nothing, and
+   report moving the pin, with that release's notes, as the step that comes
+   first. A scaffold writing `harness.toml` fresh writes the templates' pin.
 
 ## Mode: scaffold (greenfield)
 

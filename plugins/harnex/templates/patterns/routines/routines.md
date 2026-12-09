@@ -29,6 +29,9 @@ overdue, so a session opens knowing what the harness is owed.
   verdict moves with the clock alone fails a tree nothing changed.
 - **Retire a routine by deleting its file.** Give the reason in the
   deleting commit's body; git history keeps its text.
-- **A routine with no `when:` fails `check`.** One installed and never
-  given its first tick is never due, so nothing else would name it — give it
-  a date or delete it.
+- **A routine with no `when:` fails.** `check` fails it under the
+  `[validate.routines]` section in `harness.toml`, and `harnex lifecycle
+  routines`, the SessionStart hook with it, refuses to read the schedule
+  while it is there, whatever `harness.toml` declares. One installed and
+  never given its first tick is never due, so nothing else would name it —
+  give it a date or delete it.

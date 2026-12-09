@@ -45,7 +45,7 @@ files = [
 
 [[pattern]]
 slug = "routines"
-analyze = ["first when for each shipped routine", "SessionStart hook entry wiring session-routines.sh"]
+analyze = ["first when for each shipped routine", "SessionStart hook entry wiring session-routines.sh", "the [validate.routines] section in harness.toml, added where absent"]
 files = [
   { template = "routines.md", destination = ".claude/rules/routines.md" },
   { template = "review-stale-learnings.md", destination = ".claude/routines/review-stale-learnings.md" },
