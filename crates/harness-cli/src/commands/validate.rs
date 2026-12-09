@@ -106,6 +106,7 @@ pub fn run<W: Write>(cmd: ValidateCommand, out: &mut W) -> Result<ExitCode> {
             let findings: Vec<Finding> = max_chars
                 .and_then(|max| always_loaded::over_budget(&loaded, max, &root))
                 .into_iter()
+                .chain(always_loaded::punctuation_findings(&loaded, &root))
                 .collect();
             let has_gating_finding = findings.iter().any(|f| f.severity.fails_gate());
             write_envelope_success(

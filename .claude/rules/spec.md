@@ -27,10 +27,12 @@ it no longer covers.
 
 Each module that mirrors a vocabulary declares its own sets in one `SPEC_SETS`
 beside its constants, and the digest covers label-plus-values per set — so a
-value moving between two sets, or a set being renamed, moves the digest. A set
-the page does not list is read from the CLI the page describes
-(`IMPORT_TEXT_EXTENSIONS`, `SANDBOX_PROTECTED`), and step 1 below then
-re-reads both: the CLI for the set, the page for the prose.
+value moving between two sets, or a set being renamed, moves the digest.
+Mirror only what the page lists: a set read from a build's code cannot be
+re-read once the CLI ships none readable, so where the page is silent the
+module takes the reading that errs the safe way for its check — the budget
+counts every reading of an import, the floor credits only the protection the
+page names — and its doc says so.
 
 That a *new* constant reaches that list is **discipline-held**, and the reason
 is a trade rather than an absence of options. Scanning this crate's source is
@@ -45,8 +47,7 @@ enforcement.
 
 ## Adding or changing a vocabulary
 
-1. Re-read the surface's `doc` page against the live documentation, and a set
-   the page does not list against the CLI it was read from.
+1. Re-read the surface's `doc` page against the live documentation.
 2. Edit the constant.
 3. Set `measured` to today and `digest` to the value the failing test prints.
 

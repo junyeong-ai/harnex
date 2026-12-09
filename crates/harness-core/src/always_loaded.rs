@@ -23,7 +23,8 @@
 //!   holds either ([`reads_agents_md`], 2.1.325).
 //! - A file loads only as a regular file within its kind's size limit
 //!   ([`MEMORY_FILE_LIMIT`], [`SKILL_FILE_LIMIT`], [`DEFINITION_FILE_LIMIT`]),
-//!   decoded as UTF-8 with invalid bytes replaced.
+//!   decoded as UTF-8 with invalid bytes replaced; an import that does not
+//!   decode is named instead.
 //! - Frontmatter is split as [`frontmatter::split`] reads it; without it the
 //!   whole file is body. YAML that does not parse is parsed again after the
 //!   runtime's repair — a `key: value` line whose unquoted value holds a YAML
@@ -39,10 +40,16 @@
 //!   comment, and one inside a list or a quote, stays.
 //! - `@path` imports a file when it opens a text run or follows whitespace
 //!   outside code and comments, begins with a letter, a digit, `.`, `_`, `-`,
-//!   `~/` or `/`, and names a file whose extension is in
-//!   [`IMPORT_TEXT_EXTENSIONS`] or that has none. It resolves against the
-//!   directory the importing file's content lives in, a link's target
-//!   included, reaches [`MAX_IMPORT_HOPS`] deep, and loads a file once.
+//!   `~/` or `/`, and names a file whose content decodes as UTF-8. It
+//!   resolves against the directory the importing file's content lives in, a
+//!   link's target included, reaches [`MAX_IMPORT_HOPS`] deep, and loads a
+//!   file once.
+//! - A path ending in `.` or `,` is read both without that character and as
+//!   written, and every reading that names a file counts, because Claude Code
+//!   builds differ on which one loads. For a budget the over-count is the safe
+//!   direction: an under-count is the false pass the budget exists to catch.
+//!   Each such import is named in `punctuated_imports`, and
+//!   [`punctuation_findings`] gives the spelling every build reads alike.
 //! - `claudeMdExcludes` removes a memory file whose absolute path it matches —
 //!   a rule's path under `.claude/rules/` or its link target — and a relative
 //!   pattern matches nothing. The patterns are picomatch's (2.1.284); one
@@ -73,8 +80,8 @@
 //!   keeps `AGENTS.md` out of its developer's sessions, and does not decide
 //!   the set here either. Text whose file lies
 //!   outside the repository — an import reaching out, a link pointing out —
-//!   and an output style it does not ship are [`Unmeasured`], named rather
-//!   than guessed.
+//!   an import whose file does not decode as UTF-8, and an output style it
+//!   does not ship are [`Unmeasured`], named rather than guessed.
 //! - Never runs a hook. A `SessionStart` hook's output joins every session
 //!   too, and its size is the script's to bound.
 //! - Never counts tokens. That needs the model's tokenizer, which is not
@@ -96,122 +103,6 @@ use crate::validate::{
     AgentValidator, RuleValidator, SkillValidator, SurfaceValidator, path_globs,
 };
 use crate::wire_enum::wire_enum;
-/// Extensions an import may carry, lowercased; an import with none loads too.
-/// Read from the include filter the 2.1.283 CLI ships, since the memory page
-/// names none.
-pub const IMPORT_TEXT_EXTENSIONS: &[&str] = &[
-    ".md",
-    ".txt",
-    ".text",
-    ".json",
-    ".yaml",
-    ".yml",
-    ".toml",
-    ".xml",
-    ".csv",
-    ".html",
-    ".htm",
-    ".css",
-    ".scss",
-    ".sass",
-    ".less",
-    ".js",
-    ".ts",
-    ".tsx",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".mts",
-    ".cts",
-    ".py",
-    ".pyi",
-    ".pyw",
-    ".rb",
-    ".erb",
-    ".rake",
-    ".go",
-    ".rs",
-    ".java",
-    ".kt",
-    ".kts",
-    ".scala",
-    ".c",
-    ".cpp",
-    ".cc",
-    ".cxx",
-    ".h",
-    ".hpp",
-    ".hxx",
-    ".cs",
-    ".swift",
-    ".sh",
-    ".bash",
-    ".zsh",
-    ".fish",
-    ".ps1",
-    ".bat",
-    ".cmd",
-    ".env",
-    ".ini",
-    ".cfg",
-    ".conf",
-    ".config",
-    ".properties",
-    ".sql",
-    ".graphql",
-    ".gql",
-    ".proto",
-    ".vue",
-    ".svelte",
-    ".astro",
-    ".ejs",
-    ".hbs",
-    ".pug",
-    ".jade",
-    ".php",
-    ".pl",
-    ".pm",
-    ".lua",
-    ".r",
-    ".R",
-    ".dart",
-    ".ex",
-    ".exs",
-    ".erl",
-    ".hrl",
-    ".clj",
-    ".cljs",
-    ".cljc",
-    ".edn",
-    ".hs",
-    ".lhs",
-    ".elm",
-    ".ml",
-    ".mli",
-    ".f",
-    ".f90",
-    ".f95",
-    ".for",
-    ".cmake",
-    ".make",
-    ".makefile",
-    ".gradle",
-    ".sbt",
-    ".rst",
-    ".adoc",
-    ".asciidoc",
-    ".org",
-    ".tex",
-    ".latex",
-    ".lock",
-    ".log",
-    ".diff",
-    ".patch",
-];
-
-/// The closed sets this module mirrors from Claude Code, stamped by `spec`.
-pub const SPEC_SETS: &[(&str, &[&str])] = &[("import-text-extensions", IMPORT_TEXT_EXTENSIONS)];
-
 /// How many imports deep a chain loads, counted from the memory file or rule
 /// that starts it.
 pub const MAX_IMPORT_HOPS: usize = 4;
@@ -274,6 +165,10 @@ wire_enum! {
         /// An output style no level of the repository ships: built in, or a
         /// user's.
         NotInProject => "not-in-project",
+        /// An import whose file does not decode as UTF-8: what a build makes
+        /// of other bytes is not documented, so the file is named rather than
+        /// guessed at.
+        NotUtf8 => "not-utf8",
     }
 }
 
@@ -295,6 +190,17 @@ pub struct Unmeasured {
     pub reason: UnmeasuredReason,
 }
 
+/// An import whose path ends in `.` or `,` and names a file under either
+/// reading, with or without that character. Claude Code builds differ on
+/// which one loads, so each reading that names a file is counted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct PunctuatedImport {
+    /// Project-relative path of the file that writes the import.
+    pub file: String,
+    /// The import as written.
+    pub written: String,
+}
+
 /// Everything the repository puts into every session, largest first.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct AlwaysLoaded {
@@ -304,6 +210,8 @@ pub struct AlwaysLoaded {
     /// `claudeMdExcludes` patterns harnex does not read as the runtime does:
     /// a memory file one of them excludes is counted all the same.
     pub unread_excludes: Vec<String>,
+    /// Imports counted under both readings of a path ending in `.` or `,`.
+    pub punctuated_imports: Vec<PunctuatedImport>,
 }
 
 /// Read the set a session started in `project`, the directory `harness.toml`
@@ -339,6 +247,7 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         agents: HashSet::new(),
         members: Vec::new(),
         unmeasured: Vec::new(),
+        punctuated: Vec::new(),
     };
 
     // Memory from the top down: a file two levels reach — a rule imported from
@@ -385,15 +294,18 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
     let Walk {
         mut members,
         mut unmeasured,
+        mut punctuated,
         ..
     } = walk;
     members.sort_by(|a, b| b.chars.cmp(&a.chars).then_with(|| a.path.cmp(&b.path)));
     unmeasured.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
+    punctuated.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.written.cmp(&b.written)));
     Ok(AlwaysLoaded {
         total_chars: members.iter().map(|m| m.chars).sum(),
         members,
         unmeasured,
         unread_excludes: settings.excludes.unread.clone(),
+        punctuated_imports: punctuated,
     })
 }
 
@@ -522,6 +434,36 @@ pub fn over_budget(loaded: &AlwaysLoaded, max_chars: usize, root: &Path) -> Opti
                 .into(),
         ),
     })
+}
+
+/// One advisory finding per import counted under both of its readings,
+/// located at the file that writes it, naming the spelling every Claude Code
+/// build reads alike.
+pub fn punctuation_findings(loaded: &AlwaysLoaded, root: &Path) -> Vec<Finding> {
+    loaded
+        .punctuated_imports
+        .iter()
+        .map(|import| {
+            let at = root.join(&import.file);
+            Finding {
+                slug: "always-loaded-import-punctuated".into(),
+                severity: Severity::Info,
+                location: Location::file(normalize(&at).unwrap_or(at)),
+                message: format!(
+                    "`@{}` ends in punctuation that Claude Code builds read differently — as \
+                     part of the path or after it — so every reading that names a file is \
+                     counted",
+                    import.written
+                ),
+                hint: Some(
+                    "separate the path from the punctuation with whitespace if the file is meant \
+                     to load, or wrap the import in backticks if it only mentions the file; \
+                     every build then reads it alike"
+                        .into(),
+                ),
+            }
+        })
+        .collect()
 }
 
 /// `claudeMdExcludes` as the runtime reads it: patterns matched against the
@@ -1161,6 +1103,7 @@ struct Walk<'a> {
     agents: HashSet<String>,
     members: Vec<Member>,
     unmeasured: Vec<Unmeasured>,
+    punctuated: Vec<PunctuatedImport>,
 }
 
 impl Walk<'_> {
@@ -1215,12 +1158,21 @@ impl Walk<'_> {
         if self.excludes.matches(path, kind) {
             return;
         }
-        let Some((target, source)) = read(path, MEMORY_FILE_LIMIT) else {
+        let Some((target, bytes)) = read_bytes(path, MEMORY_FILE_LIMIT) else {
             return;
         };
         if !self.seen.insert(target.clone()) {
             return;
         }
+        if kind == MemberKind::Import
+            && target.starts_with(self.top)
+            && std::str::from_utf8(&bytes).is_err()
+        {
+            let name = self.relative(path);
+            self.unmeasured(kind, name, UnmeasuredReason::NotUtf8);
+            return;
+        }
+        let source = Source::parse(&String::from_utf8_lossy(&bytes));
         let read = read_memory(&source.body);
         let text = runtime_trim(&read.text);
         if text.is_empty() {
@@ -1235,35 +1187,51 @@ impl Walk<'_> {
         }
         let from = target.parent().unwrap_or(self.top).to_path_buf();
         for written in read.imports {
-            self.import(&from, &written, depth + 1, tree);
+            self.import(path, &from, &written, depth + 1, tree);
         }
     }
 
-    fn import(&mut self, from: &Path, written: &str, depth: usize, tree: Tree) {
+    /// One import `importer` writes, under every reading of its path
+    /// ([`readings`]). A reading inside the project loads as a memory file;
+    /// the import is named once where a reading reaches out, and in
+    /// `punctuated` where it has two readings and one names a file.
+    fn import(&mut self, importer: &Path, from: &Path, written: &str, depth: usize, tree: Tree) {
         let Some(target) = import_target(written) else {
             return;
         };
-        if !has_text_extension(Path::new(&target)) {
-            return;
-        }
-        let path = if target.starts_with("~/") {
-            None
-        } else {
-            let Some(path) = normalize(&from.join(&target)) else {
-                return;
-            };
-            Some(path)
-        };
-        match path {
-            Some(path) if path.starts_with(self.top) => {
-                self.memory_file(&path, MemberKind::Import, depth, tree);
+        let readings = readings(&target);
+        let mut outside = false;
+        let mut names_a_file = false;
+        for reading in &readings {
+            if reading.starts_with("~/") {
+                outside = true;
+                continue;
             }
-            Some(path) if self.excludes.matches(&path, MemberKind::Import) => {}
-            _ => self.unmeasured(
+            let Some(path) = normalize(&from.join(reading)) else {
+                continue;
+            };
+            if path.starts_with(self.top) {
+                names_a_file |= path.is_file();
+                self.memory_file(&path, MemberKind::Import, depth, tree);
+            } else if !self.excludes.matches(&path, MemberKind::Import) {
+                outside = true;
+            }
+        }
+        if outside {
+            self.unmeasured(
                 MemberKind::Import,
                 written.to_string(),
                 UnmeasuredReason::OutsideProject,
-            ),
+            );
+        }
+        if names_a_file && readings.len() > 1 {
+            let import = PunctuatedImport {
+                file: self.relative(importer),
+                written: written.to_string(),
+            };
+            if !self.punctuated.contains(&import) {
+                self.punctuated.push(import);
+            }
         }
     }
 
@@ -1380,13 +1348,19 @@ impl Source {
 /// and text — or `None` where the runtime loads nothing: not a regular file,
 /// over `limit` bytes, or unreadable.
 fn read(path: &Path, limit: u64) -> Option<(PathBuf, Source)> {
+    let (target, bytes) = read_bytes(path, limit)?;
+    Some((target, Source::parse(&String::from_utf8_lossy(&bytes))))
+}
+
+/// [`read`]'s file before it is decoded.
+fn read_bytes(path: &Path, limit: u64) -> Option<(PathBuf, Vec<u8>)> {
     let target = std::fs::canonicalize(path).ok()?;
     let metadata = std::fs::metadata(&target).ok()?;
     if !metadata.is_file() || metadata.len() > limit {
         return None;
     }
     let bytes = std::fs::read(&target).ok()?;
-    Some((target, Source::parse(&String::from_utf8_lossy(&bytes))))
+    Some((target, bytes))
 }
 
 /// Frontmatter keys: the YAML, else the YAML after the runtime's repair, and
@@ -1627,11 +1601,14 @@ fn import_target(written: &str) -> Option<String> {
     accepted.then_some(path)
 }
 
-fn has_text_extension(path: &Path) -> bool {
-    path.extension().is_none_or(|ext| {
-        let ext = format!(".{}", ext.to_string_lossy().to_lowercase());
-        IMPORT_TEXT_EXTENSIONS.contains(&ext.as_str())
-    })
+/// The paths an import may name: as written, and for one ending in `.` or
+/// `,`, without that character as well — Claude Code builds differ on which
+/// one loads.
+fn readings(path: &str) -> Vec<&str> {
+    match path.strip_suffix(['.', ',']) {
+        Some(bare) if !bare.is_empty() => vec![bare, path],
+        _ => vec![path],
+    }
 }
 
 /// `path` with `.` and `..` resolved lexically, or `None` above the root.
@@ -2997,6 +2974,7 @@ mod tests {
             paths(&set),
             [
                 "CLAUDE.md",
+                "docs/dot.md",
                 "docs/heading.md",
                 "docs/sp ace.md",
                 "docs/space.md",
@@ -3007,21 +2985,95 @@ mod tests {
     }
 
     #[test]
-    fn an_import_loads_a_text_extension_or_none() {
-        let set = loaded(&[
+    fn an_import_counts_a_file_that_decodes_as_utf8_and_names_one_that_does_not() {
+        let dir = project(&[
             (
                 "CLAUDE.md",
-                "@a.MD\n\n@Makefile\n\n@a.toml\n\n@a.weirdext\n\n@a.png\n\n@a.md,\n\n@~/pic.png\n",
+                "@a.MD\n\n@Makefile\n\n@a.toml\n\n@a.weirdext\n\n@a.mdx\n\n@a.png\n\n@docs\n\n\
+                 @~/pic.png\n",
             ),
             ("a.MD", "x"),
             ("Makefile", "x"),
             ("a.toml", "x"),
             ("a.weirdext", "x"),
-            ("a.png", "x"),
-            ("a.md,", "x"),
+            ("a.mdx", "x"),
+            ("docs/x.md", "x"),
         ]);
-        assert_eq!(paths(&set), ["CLAUDE.md", "Makefile", "a.MD", "a.toml"]);
+        std::fs::write(dir.path().join("a.png"), b"\x89PNG\r\n\x1a\n\xff").unwrap();
+        let set = resolve(dir.path()).unwrap();
+        assert_eq!(
+            paths(&set),
+            [
+                "CLAUDE.md",
+                "Makefile",
+                "a.MD",
+                "a.mdx",
+                "a.toml",
+                "a.weirdext"
+            ]
+        );
+        assert_eq!(
+            unmeasured(&set),
+            [
+                ("a.png", UnmeasuredReason::NotUtf8),
+                ("~/pic.png", UnmeasuredReason::OutsideProject)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_import_ending_in_a_full_stop_or_a_comma_counts_every_reading_that_names_a_file() {
+        let set = loaded(&[
+            (
+                "CLAUDE.md",
+                "See @docs/dot.md. Then @docs/comma.md, and @docs/both.md.\n\n\
+                 @docs/none.md,\n\nagain @docs/dot.md.\n",
+            ),
+            ("docs/dot.md", "dot\n\nsee @inner.md,\n"),
+            ("docs/inner.md", "inner"),
+            ("docs/comma.md", "comma"),
+            ("docs/both.md", "both"),
+            ("docs/both.md.", "as written"),
+        ]);
+        assert_eq!(
+            paths(&set),
+            [
+                "CLAUDE.md",
+                "docs/both.md",
+                "docs/both.md.",
+                "docs/comma.md",
+                "docs/dot.md",
+                "docs/inner.md"
+            ]
+        );
+        let named: Vec<(&str, &str)> = set
+            .punctuated_imports
+            .iter()
+            .map(|i| (i.file.as_str(), i.written.as_str()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("CLAUDE.md", "docs/both.md."),
+                ("CLAUDE.md", "docs/comma.md,"),
+                ("CLAUDE.md", "docs/dot.md."),
+                ("docs/dot.md", "inner.md,")
+            ]
+        );
         assert!(set.unmeasured.is_empty(), "{:?}", set.unmeasured);
+    }
+
+    #[test]
+    fn a_punctuated_import_outside_the_project_is_named_once() {
+        let set = loaded(&[("CLAUDE.md", "@~/.claude/mine.md.\n\n@../../elsewhere.md,\n")]);
+        assert_eq!(
+            unmeasured(&set),
+            [
+                ("../../elsewhere.md,", UnmeasuredReason::OutsideProject),
+                ("~/.claude/mine.md.", UnmeasuredReason::OutsideProject)
+            ]
+        );
+        assert!(set.punctuated_imports.is_empty());
     }
 
     #[test]
@@ -3548,6 +3600,31 @@ mod tests {
         let finding = over_budget(&set, 5, dir.path()).unwrap();
         assert_eq!(finding.slug, "always-loaded-over-budget");
         assert_eq!(finding.location.path, dir.path().join("CLAUDE.md"));
+    }
+
+    #[test]
+    fn a_punctuated_import_is_an_advisory_naming_a_spelling_every_build_reads_alike() {
+        let dir = project(&[("CLAUDE.md", "See @docs/x.md.\n"), ("docs/x.md", "x")]);
+        let set = resolve(dir.path()).unwrap();
+        let findings = punctuation_findings(&set, dir.path());
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        let finding = &findings[0];
+        assert_eq!(finding.slug, "always-loaded-import-punctuated");
+        assert!(!finding.severity.fails_gate());
+        assert_eq!(finding.location.path, dir.path().join("CLAUDE.md"));
+        assert!(
+            finding.message.contains("`@docs/x.md.`"),
+            "{}",
+            finding.message
+        );
+        let hint = finding.hint.as_deref().unwrap();
+        assert!(
+            hint.contains("whitespace") && hint.contains("backticks"),
+            "{hint}"
+        );
+        let plain = project(&[("CLAUDE.md", "See @docs/x.md here.\n"), ("docs/x.md", "x")]);
+        let set = resolve(plain.path()).unwrap();
+        assert!(punctuation_findings(&set, plain.path()).is_empty());
     }
 
     #[test]

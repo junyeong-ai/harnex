@@ -43,7 +43,9 @@ as an entry dropped from the settings.
 
 The `validate.always_loaded` arm is not a surface validator: it reads the
 whole set `always_loaded::resolve` returns and reports one
-`always-loaded-over-budget` past `max_chars`, located at the largest member.
+`always-loaded-over-budget` past `max_chars`, located at the largest member,
+and one `always-loaded-import-punctuated` (Info) per import counted under both
+of its readings, located at the file that writes it.
 It ignores `--since`, because every member is part of one sum.
 
 The `agent-preload` arm shares the agent validator's gate (`[validate.agents]`)

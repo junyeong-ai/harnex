@@ -15,27 +15,28 @@
 //! `.claude/settings.json` is every developer's; and an entry carrying `*`, `?`
 //! or `[` is skipped by the Linux and WSL2 sandbox.
 
-/// Paths the sandbox refuses to write in the project whatever `denyWrite`
-/// says, so a sandboxed command cannot rewrite what configures the session —
-/// read from the CLI, which adds them for the working directory and
-/// each one above it. A directory covers what is below it. What it refuses in
-/// the working directory alone — shell startup files, `.gitconfig`, `.git/hooks`
-/// and the like — is left out, so a floor path there is still asked for an
-/// entry.
+/// Paths the sandbox refuses to write whatever `denyWrite` says, in the
+/// working directory and each one above it, as the "Protected paths" section
+/// of /en/sandboxing names them: the `.claude` settings files, the
+/// `.claude/skills`, `.claude/agents`, `.claude/commands` and `.claude/hooks`
+/// directories, `.mcp.json`, and the two files it names among those Claude
+/// Code runs on its own. A directory covers what is below it.
+///
+/// Only what the page names is credited. A path it leaves unnamed — another
+/// file Claude Code runs on its own, or one protected in the working
+/// directory alone, such as shell startup files and `.git/hooks` — is still
+/// asked for an entry, which costs a line of settings and holds on every
+/// build.
 pub const SANDBOX_PROTECTED: &[&str] = &[
     ".claude/settings.json",
     ".claude/settings.local.json",
     ".claude/skills",
-    ".claude/commands",
     ".claude/agents",
+    ".claude/commands",
     ".claude/hooks",
-    ".claude/workflows",
-    ".claude/routines",
-    ".claude/output-styles",
-    ".claude/launch.json",
-    ".claude/scheduled_tasks.json",
-    ".claude/loop.md",
     ".mcp.json",
+    ".claude/workflows",
+    ".claude/scheduled_tasks.json",
 ];
 
 /// The closed sets this module mirrors from Claude Code, stamped by `spec`.
@@ -171,6 +172,13 @@ mod tests {
             ".claude/hook",
         ];
         assert_eq!(left(&floor, &[]), [".claude/other.json", ".claude/hook"]);
+    }
+
+    #[test]
+    fn a_path_the_page_does_not_name_is_asked_for_an_entry() {
+        let floor = [".claude/output-styles/", ".claude/routines/daily.md"];
+        assert_eq!(left(&floor, &[]), floor);
+        assert!(left(&floor, &["./.claude/output-styles", "./.claude/routines"]).is_empty());
     }
 
     #[test]

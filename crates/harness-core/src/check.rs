@@ -768,8 +768,9 @@ impl<'a> ProjectChecker<'a> {
     }
 
     /// The whole always-loaded set within `[validate.always_loaded]
-    /// max_chars`. Ignores `--since`: every member is part of one sum, so a
-    /// change anywhere moves it.
+    /// max_chars`, and each import it counts under both readings. Ignores
+    /// `--since`: every member is part of one sum, so a change anywhere moves
+    /// it.
     fn run_always_loaded(
         &self,
         findings: &mut Vec<Finding>,
@@ -792,6 +793,10 @@ impl<'a> ProjectChecker<'a> {
         findings.extend(crate::always_loaded::over_budget(
             &loaded,
             policy.max_chars,
+            self.working_dir,
+        ));
+        findings.extend(crate::always_loaded::punctuation_findings(
+            &loaded,
             self.working_dir,
         ));
         run.push("validate.always_loaded".into());

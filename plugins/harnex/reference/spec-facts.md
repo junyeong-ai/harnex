@@ -207,17 +207,16 @@ already contradicted both a page and the binary's own schema.
   trailing `/` was passed through and the entry guarded nothing; on Linux and
   WSL2 an entry with `*`, `?` or `[` is skipped. The sandbox also refuses,
   whatever `denyWrite` says, what configures a session in the working
-  directory and each one above it (`guard::floor::sandbox::SANDBOX_PROTECTED`):
+  directory and each one above it, as the page's "Protected paths" names it
+  (`guard::floor::sandbox::SANDBOX_PROTECTED`):
   <!-- harnex-managed:start spec-facts-sandbox-protected -->
   `.claude/settings.json`, `.claude/settings.local.json`, `.claude/skills`,
-  `.claude/commands`, `.claude/agents`, `.claude/hooks`, `.claude/workflows`,
-  `.claude/routines`, `.claude/output-styles`, `.claude/launch.json`,
-  `.claude/scheduled_tasks.json`, `.claude/loop.md`, `.mcp.json`
+  `.claude/agents`, `.claude/commands`, `.claude/hooks`, `.mcp.json`,
+  `.claude/workflows`, `.claude/scheduled_tasks.json`
   <!-- harnex-managed:end spec-facts-sandbox-protected -->
-  The CLI adds them itself; with `denyWrite` empty, a sandboxed append to the
-  settings files, `.mcp.json` and a file under `hooks`, `skills`,
-  `output-styles` and `routines` was refused while one to `.claude/other/`
-  landed. Four exits stay open: an
+  The last two are the page's examples ("such as") of files Claude Code runs
+  on its own. A floor path the page does not name is asked for a `denyWrite`
+  entry, which holds on every build. Four exits stay open: an
   unsandboxed retry (`dangerouslyDisableSandbox`) goes through the permission
   flow, which a session skipping permission prompts passes unasked unless
   `sandbox.allowUnsandboxedCommands: false`; a command in `excludedCommands`
@@ -488,12 +487,17 @@ already contradicted both a page and the binary's own schema.
   nothing says so.
 - **`@path` import:** relative to the importing file's own directory (a
   link's target, when the file is reached through one), four hops deep, loads at
-  launch, each file once; a rule's imports load too. Measured at 2.1.283, an
-  import is `@` opening a text run or following whitespace, outside code, code
-  spans and comments (`(@x)`, `a@x` and a trailing `.` or `,` import nothing),
-  and it loads only a file whose lowercased extension is on the CLI's text
-  list or that has none — `.mdx`, `.png` and `.weirdext` are skipped
-  (`always_loaded::IMPORT_TEXT_EXTENSIONS`).
+  launch, each file once; a rule's imports load too. An import is `@` opening a
+  text run or following whitespace, outside code, code spans and comments
+  (`(@x)` and `a@x` import nothing), so backticks mention a path without
+  importing it; a path wrapped in quotes imports nothing. From 2.1.339 a
+  Markdown import followed by `,` or `.` loads, where earlier builds imported
+  nothing. `harnex validate always-loaded` counts every reading of such a path
+  that names a file — for a budget the over-count is the safe direction — and
+  names the import (`always-loaded-import-punctuated`): whitespace between the
+  path and the punctuation, or backticks around a mention, reads alike on
+  every build. The page names no file type, so an import counts when its file
+  decodes as UTF-8, and one that does not is named, not counted.
 - **`claudeMdExcludes`:** glob patterns to skip memory files — CLAUDE.md,
   rules and imports alike. Matched against the ABSOLUTE path, so a relative
   pattern such as `docs/x.md` excludes nothing (measured); write `**/docs/x.md`.

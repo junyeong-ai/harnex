@@ -142,16 +142,16 @@ impl SpecSurface {
         Self {
             name: "memory",
             doc: "/en/memory",
-            vocabulary: crate::always_loaded::SPEC_SETS,
-            measured: "2026-09-28",
-            digest: 0x0c8e_247a_dd0f_303f,
+            vocabulary: &[],
+            measured: "2026-12-09",
+            digest: 0xcbf2_9ce4_8422_2325,
         },
         Self {
             name: "sandboxing",
             doc: "/en/sandboxing",
             vocabulary: crate::guard::floor::sandbox::SPEC_SETS,
             measured: "2026-12-09",
-            digest: 0x6978_6b65_76ee_ad2b,
+            digest: 0x0e3f_12c3_ba6e_2808,
         },
     ];
 
