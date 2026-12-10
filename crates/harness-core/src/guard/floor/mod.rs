@@ -50,8 +50,7 @@ use grant::{FLOOR_EDIT_GRANT_KEY, FloorGrant};
 
 /// Files every floor freezes, whatever the project declares: `harness.toml`
 /// declares the floor itself, `.claude/settings.json` carries the hook
-/// wiring that invokes it (the engine schema-validates that file as an
-/// earlier layer), and `.claude/settings.local.json` carries the break-glass
+/// wiring that invokes it, and `.claude/settings.local.json` carries the break-glass
 /// override — unfrozen, the Edit tools could grant themselves the exception.
 pub const BUILT_IN_PROTECTED: [&str; 3] = [
     "harness.toml",

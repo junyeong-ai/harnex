@@ -10,7 +10,7 @@
 //!   (the spec uses seconds; 1000s exceeds every documented default
 //!   ceiling of 600s and an upper bound of 60 minutes is generous).
 //! - a bare `mcp__<server>` exact-string token on a tool-query event →
-//!   matches no tool (measured matcher grammar, per event).
+//!   matches no tool (the hooks page's matcher grammar, per event).
 //!
 //! ## What this module refuses to do
 //!
@@ -257,8 +257,8 @@ mod tests {
 
     #[test]
     fn flags_a_hyphenated_bare_server_as_exact_not_regex() {
-        // Measured: on tool events the exact-string charset includes `-`, `,`
-        // and space, so a hyphenated server name is membership-compared, not
+        // The hooks page: on tool events the exact-string charset includes `-`,
+        // `,` and space, so a hyphenated server name is membership-compared, not
         // a regex — `mcp__claude-in-chrome` equals no `mcp__<server>__<tool>`
         // and fires for nothing. A comma list splits into tokens judged one
         // by one, so a bare server hides in a list beside a well-formed tool.

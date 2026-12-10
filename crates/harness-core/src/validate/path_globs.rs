@@ -12,27 +12,32 @@
 //! file the project has, case folded on both sides, with a spelling both read
 //! alike.
 //!
-//! Neither reading is taken of a value [`DeclaredPaths::read`] refuses: an
-//! entry Claude Code splits, expands or trims otherwise than its syntax says,
-//! a glob the matcher Claude Code bundles (`ignore` 7.0.5), the latest one
-//! (7.0.14) and, on ASCII names, git do not all read alike, a glob that can
-//! match nothing it spells, an escape of a letter, a digit, `\`, `/`, `?` or
-//! whitespace other than a space, and a bracket expression of anything but
-//! plain characters and ascending ranges within one kind. The bundled release
-//! hands both to a JavaScript regex, which gives some escaped letters and
-//! digits a meaning and reads any other escape as its character, after
-//! rewriting an escaped `\`, `/`, `?` or whitespace in some context; inside
-//! brackets, what a member reads as turns on the characters around it. Each
-//! is a [`Defect`], never a guess at what one release makes of it — the next
-//! Claude Code may bundle another. A glob is judged as written, as the matcher
-//! is given it with its
-//! trailing `/**` dropped, and beside the `!` globs around it. Both readings
-//! match UTF-16 code units, as the matcher does; git matches bytes, so `?` and
-//! a bracket expression part from it on other names. Neither follows the
-//! matcher in stopping a leading `**/` or a trailing `/**` at a line
-//! terminator in a path, so neither answers for a path holding one
-//! ([`is_answerable`]): `context resolve` refuses such a target, and the
-//! auditor compares no such file.
+//! The page documents the value's shape ("Accepts a YAML list or a
+//! comma-separated string"), brace expansion under a shared budget, and that a
+//! pattern "with a `[` that can't be read as a bracket expression ... is
+//! invalid: it matches nothing, and the rule's other patterns keep working".
+//! It does not say how the split, the expansion and the trim treat an escape,
+//! a nested group or an unpaired brace, nor which gitignore matcher reads the
+//! globs. So neither reading is taken of a value [`DeclaredPaths::read`]
+//! refuses: an entry whose split, expansion or trim could read otherwise than
+//! its syntax says, a glob `ignore` 7.0.5, `ignore` 7.0.14 and, on ASCII names,
+//! git do not all read alike, a glob that can match nothing it spells, an
+//! escape of a letter, a digit, `\`, `/`, `?` or whitespace other than a
+//! space, and a bracket expression of anything but plain characters and
+//! ascending ranges within one kind. `ignore` hands both to a JavaScript
+//! regex, which gives some escaped letters and digits a meaning and reads any
+//! other escape as its character, after rewriting an escaped `\`, `/`, `?` or
+//! whitespace in some context; inside brackets, what a member reads as turns on
+//! the characters around it. Each is a [`Defect`] naming a spelling every
+//! matcher takes alike, never a guess at what one makes of it: a refusal costs
+//! a finding whose hint reads alike everywhere, an acceptance a rule that may
+//! never load. A glob is judged as written, with its trailing `/**` dropped,
+//! and beside the `!` globs around it. Both readings match UTF-16 code units,
+//! as `ignore` does; git matches bytes, so `?` and a bracket expression part
+//! from it on other names. Neither follows `ignore` in stopping a leading
+//! `**/` or a trailing `/**` at a line terminator in a path, so neither
+//! answers for a path holding one ([`is_answerable`]): `context resolve`
+//! refuses such a target, and the auditor compares no such file.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -53,13 +58,15 @@ pub(crate) fn is_glob_shaped(value: &yaml_serde::Value) -> bool {
 
 /// Whether a `paths:` value actually scopes the rule.
 ///
-/// Presence of the key is not the question. Claude Code loads a rule at
-/// launch when its globs, once each drops a trailing `/**`, are none or all
-/// `**`: `paths:` with no value, an empty list, `**` and `**/**` all load
-/// every session, while `["**", "src/**"]` waits for a
-/// match. Reading the key alone would exempt such a rule from both the
-/// always-loaded budget and the declaration requirement while it loads on
-/// every turn.
+/// Presence of the key is not the question. The memory page says only that
+/// "Rules without `paths` frontmatter are loaded at launch", so a value whose
+/// globs, once each drops a trailing `/**`, are none or all `**` — no value,
+/// an empty list, `**`, `**/**` — is read as no `paths:`, while
+/// `["**", "src/**"]` waits for a match. Each consumer errs safe that way: the
+/// budget counts such a rule, the validator judges it as always-loaded, and
+/// `context resolve` names it for every target. Reading the key alone would
+/// exempt it from the budget and the declaration requirement while it may
+/// load on every turn.
 pub(crate) fn declares_scope(value: Option<&yaml_serde::Value>) -> bool {
     value.is_some_and(|value| {
         expanded(value)
@@ -75,7 +82,7 @@ pub(crate) fn declares_scope(value: Option<&yaml_serde::Value>) -> bool {
 /// The characters JavaScript's `.` does not match.
 const LINE_TERMINATORS: [char; 4] = ['\n', '\r', '\u{2028}', '\u{2029}'];
 
-/// Whether the readings answer for `target` as Claude Code's matcher does.
+/// Whether the readings answer for `target` as `ignore` does.
 /// Neither follows it in stopping a leading `**/` or a trailing `/**` at a
 /// line terminator, so a path holding one is outside them.
 pub(crate) fn is_answerable(target: &str) -> bool {
@@ -139,7 +146,7 @@ impl DeclaredPaths {
         }
         // A `!` glob narrows only what a glob before it matched.
         let first_included = read.iter().position(|(negated, _)| !negated);
-        // The releases part on some globs once a `!` glob at or after them
+        // The matchers part on some globs once a `!` glob at or after them
         // re-includes a directory.
         let negated_through = read.iter().rposition(|(negated, _)| *negated);
         let mut globs = Vec::new();
@@ -258,26 +265,26 @@ pub(crate) enum BracketDefect {
 
 impl fmt::Display for DefectKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const RELEASES: &str = "which the releases of Claude Code's matcher read differently";
+        const RELEASES: &str = "which gitignore matchers read differently";
         match self {
             Self::CommaInBrackets => write!(
                 f,
-                "has a comma inside `[...]`, where Claude Code splits the entry as at any comma \
-                 outside braces"
+                "has a comma inside `[...]`, where a comma-separated value may be split as at any \
+                 comma outside braces"
             ),
             Self::StrayBrace => write!(
                 f,
-                "has a `}}` without its pair, so Claude Code splits the brace group after it at \
-                 its commas"
+                "has a `}}` without its pair, so the brace group after it may be split at its \
+                 commas"
             ),
             Self::EscapedSyntax => write!(
                 f,
-                "escapes a comma, a brace or trailing whitespace, which Claude Code splits, \
-                 expands or trims at before it reads escapes"
+                "escapes a comma, a brace or trailing whitespace, which the split, the brace \
+                 expansion or the trim may act on before escapes are read"
             ),
             Self::NestedBraces => write!(
                 f,
-                "nests a brace group, which Claude Code expands only up to the first `}}`"
+                "nests a brace group, which brace expansion may take only up to the first `}}`"
             ),
             Self::BraceLimit => write!(
                 f,
@@ -287,13 +294,13 @@ impl fmt::Display for DefectKind {
             ),
             Self::UnexpandedGroup => write!(
                 f,
-                "has a brace group Claude Code leaves unexpanded, after a `{{}}` or before a line \
-                 terminator, so it reads the braces as literals"
+                "has a brace group that may be left unexpanded, after a `{{}}` or before a line \
+                 terminator, and its braces read as literals"
             ),
             Self::UnsplitComma => write!(
                 f,
-                "has a comma Claude Code neither splits at nor expands, because a brace before it \
-                 is escaped or unpaired, so it reads as a literal comma"
+                "has a comma that may be neither split at nor expanded, because a brace before it \
+                 is escaped or unpaired, and read as a literal comma"
             ),
             Self::PatternTerminator => {
                 write!(
@@ -307,8 +314,7 @@ impl fmt::Display for DefectKind {
             ),
             Self::EmptyGlob => write!(
                 f,
-                "is nothing but whitespace once Claude Code expands its braces, so it matches \
-                 nothing"
+                "is nothing but whitespace once its braces are expanded, so it matches nothing"
             ),
             Self::EmptyNegation => write!(f, "is a `!` with no glob after it, {RELEASES}"),
             Self::LeadingNegation => write!(
@@ -317,27 +323,26 @@ impl fmt::Display for DefectKind {
             ),
             Self::ByteOrderMark => write!(
                 f,
-                "has a byte-order mark where it starts or after its `!`, which the releases of \
-                 Claude Code's matcher and git strip in some positions and keep in others"
+                "has a byte-order mark where it starts or after its `!`, which gitignore \
+                 matchers strip in some positions and keep in others"
             ),
             Self::DanglingEscape => write!(f, "ends in `\\`, which escapes nothing"),
             Self::Escape(escaped) if escaped.is_ascii_alphanumeric() => write!(
                 f,
-                "escapes `{escaped}`, and the matcher Claude Code bundles reads some escaped \
-                 letters and digits as regular-expression syntax (`\\d` is any digit), so none \
-                 is held to read as itself"
+                "escapes `{escaped}`, and a gitignore matcher reads some escaped letters and \
+                 digits as regular-expression syntax (`\\d` is any digit), so none is held to \
+                 read as itself"
             ),
             Self::Escape(escaped) => write!(
                 f,
-                "escapes `{}`, which the releases of Claude Code's matcher read differently in \
-                 some context",
+                "escapes `{}`, which gitignore matchers read differently in some context",
                 escaped.escape_debug()
             ),
             Self::EscapedTrailingStar => write!(f, "ends in an escaped `*`, {RELEASES}"),
             Self::TrailingWhitespace => write!(
                 f,
                 "ends in whitespace other than a space, where only trailing spaces are held to \
-                 be trimmed alike by every release of Claude Code's matcher"
+                 be trimmed alike by every gitignore matcher"
             ),
             Self::TrailingSpace => write!(f, "ends in spaces after a `/`, {RELEASES}"),
             Self::EmptySegment => write!(
@@ -383,7 +388,7 @@ impl fmt::Display for DefectKind {
                             "has a bracket expression {shape}, where only plain characters and \
                              ascending ranges within digits, lower-case letters, upper-case \
                              letters or characters past ASCII are held to read alike in every \
-                             release of Claude Code's matcher"
+                             gitignore matcher"
                         )
                     }
                 }
@@ -437,7 +442,7 @@ impl DefectKind {
             Self::SlashInBrackets => "keep `/` out of the bracket expression",
             Self::Bracket(BracketDefect::Negated) => {
                 "list the characters it should match; no negated bracket expression reads alike \
-                 across the releases"
+                 across gitignore matchers"
             }
             Self::Bracket(_) => {
                 "list plain characters and ascending ranges within one kind, as `[abc]` or \
@@ -504,7 +509,7 @@ fn parent(path: &str) -> &str {
 }
 
 /// A project-relative path's segments in UTF-16 code units, the units
-/// Claude Code's matcher reads a path in.
+/// `ignore` reads a path in.
 fn units(path: &str) -> Vec<Vec<u16>> {
     path.split('/')
         .map(|segment| segment.encode_utf16().collect())
@@ -672,7 +677,7 @@ struct Pattern {
     anchored: bool,
     directory_only: bool,
     segments: Vec<Segment>,
-    /// How the releases read the glob differently once it or a later glob
+    /// How the matchers read the glob differently once it or a later glob
     /// is negated, a `!` glob then re-including a directory under it.
     negation_defect: Option<DefectKind>,
 }
@@ -685,7 +690,7 @@ enum Segment {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Atom {
-    /// A UTF-16 code unit, the unit Claude Code's matcher reads a glob in.
+    /// A UTF-16 code unit, the unit `ignore` reads a glob in.
     Unit(u16),
     AnyChar,
     AnyRun,
@@ -732,7 +737,7 @@ impl Glob {
         self.text.ends_with("/**")
     }
 
-    /// The defect the releases part on once the glob or a later one is
+    /// The defect the matchers part on once the glob or a later one is
     /// negated, as written or with its trailing `/**` dropped.
     fn negation_defect(&self) -> Option<Defect> {
         if let Some(kind) = self.as_written.negation_defect {
@@ -844,7 +849,7 @@ impl Pattern {
             .into_iter()
             .map(segment)
             .collect::<Result<Vec<_>, _>>()?;
-        // The bundled release anchors `dir/` before it trims the spaces after,
+        // `ignore` 7.0.5 anchors `dir/` before it trims the spaces after,
         // which parts the readings wherever anchoring does: on one segment
         // other than `**`.
         if trimmed
@@ -931,8 +936,8 @@ fn tokens(text: &str) -> Result<Vec<Token>, DefectKind> {
                 escaped if escape_held_alike(escaped) => push_units(&mut out, escaped),
                 escaped => return Err(DefectKind::Escape(escaped)),
             },
-            // Claude Code splits at or expands every comma its syntax
-            // separates at; one left is one it reads as a literal.
+            // The split and the expansion take every comma the syntax
+            // separates at; one left may be read as a literal.
             ',' => return Err(DefectKind::UnsplitComma),
             '*' => out.push(Token::Atom(Atom::AnyRun)),
             '?' => out.push(Token::Atom(Atom::AnyChar)),
@@ -945,12 +950,12 @@ fn tokens(text: &str) -> Result<Vec<Token>, DefectKind> {
 }
 
 /// Whether an escape of `escaped` outside a bracket expression is one every
-/// release is held to read as the character: a space, ASCII punctuation other
-/// than `\`, `/` and `?`, or a character past ASCII. The bundled release hands
-/// an escape to a JavaScript regex, which gives some escaped letters and
-/// digits a meaning (`\d`, `\b`, `\1`), so every letter and digit is refused
-/// rather than the ones a release reads apart today; it rewrites an escaped
-/// `\`, `/`, `?` or other whitespace in some context.
+/// matcher is held to read as the character: a space, ASCII punctuation other
+/// than `\`, `/` and `?`, or a character past ASCII. `ignore` hands an escape
+/// to a JavaScript regex, which gives some escaped letters and digits a
+/// meaning (`\d`, `\b`, `\1`), so every letter and digit is refused rather
+/// than the ones a release reads apart today; it rewrites an escaped `\`, `/`,
+/// `?` or other whitespace in some context.
 fn escape_held_alike(escaped: char) -> bool {
     !(escaped.is_ascii_alphanumeric()
         || matches!(escaped, '\\' | '/' | '?')
@@ -1038,7 +1043,7 @@ fn segment(mut atoms: Vec<Atom>) -> Result<Segment, DefectKind> {
         return Err(DefectKind::EmptySegment);
     }
     // A run of `*`, three or more in a segment of their own included, reads
-    // as one wherever the releases agree on it.
+    // as one wherever the matchers agree on it.
     atoms.dedup_by(|later, earlier| *later == Atom::AnyRun && *earlier == Atom::AnyRun);
     Ok(Segment::Name(atoms))
 }
@@ -1164,17 +1169,20 @@ static CASE_GROUPS: LazyLock<HashMap<u16, Vec<u16>>> = LazyLock::new(|| {
     groups
 });
 
-/// Why Claude Code splits an entry otherwise than its syntax says. It splits
-/// at each comma its count of braces leaves at zero, counting an escaped
-/// brace and an unpaired `}` alike, and trims each piece, before it reads an
-/// escape or a bracket expression.
+/// Why an entry may be split otherwise than its syntax says. The page
+/// documents a comma-separated value and not how its split counts braces, so
+/// the split read here counts them without regard to escapes — at each comma
+/// a count of braces leaves at zero, an escaped brace and an unpaired `}`
+/// counted alike, each piece trimmed, before an escape or a bracket
+/// expression is read — and an entry where that split parts from the syntax
+/// is a defect.
 fn split_defect(entry: &str) -> Option<DefectKind> {
     let paired: HashSet<usize> = paired_braces(entry)
         .into_iter()
         .flat_map(|(open, close)| [open, close])
         .collect();
-    // Claude Code's count, the count without escaped braces, and the depth
-    // of the paired groups the syntax has.
+    // The split's count, the count without escaped braces, and the depth of
+    // the paired groups the syntax has.
     let (mut depth, mut unescaped_depth, mut group_depth) = (0i64, 0i64, 0i64);
     let mut bracket_members: Option<usize> = None;
     let mut chars = entry.char_indices();
@@ -1271,8 +1279,8 @@ fn entries(value: &yaml_serde::Value) -> Vec<&str> {
     }
 }
 
-/// A piece Claude Code splits an entry into, and the globs it expands the
-/// piece to before it drops a trailing `/**`.
+/// A piece an entry is split into, and the globs it expands to before a
+/// trailing `/**` is dropped.
 struct Piece {
     text: String,
     globs: Vec<String>,
@@ -1280,7 +1288,7 @@ struct Piece {
     defect: Option<DefectKind>,
 }
 
-/// The pieces Claude Code reads from a `paths:` value, in order.
+/// The pieces read from a `paths:` value, in order.
 ///
 /// Each string — the value, or each entry of a list — is split at every comma
 /// outside braces, a bracket expression's included, and each piece trimmed as
@@ -1350,8 +1358,7 @@ fn expand_braces(text: String, budget: &mut BraceBudget) -> Piece {
     let mut pending = vec![text.clone()];
     while let Some(glob) = pending.pop() {
         let Some((head, body, tail)) = first_group(&glob) else {
-            // Claude Code expands nothing past a `{` it cannot take a group
-            // at.
+            // Nothing past a `{` no group can be taken at is expanded.
             if paired_braces(&glob)
                 .iter()
                 .any(|&(open, close)| close > open + 1)
@@ -1385,10 +1392,10 @@ fn expand_braces(text: String, budget: &mut BraceBudget) -> Piece {
     }
 }
 
-/// Why expanding the group `{body}` after `head` is not what its braces say:
-/// Claude Code takes the first `{` and the first `}` after it, splits at
-/// every comma between and trims each alternative, all before it reads an
-/// escape.
+/// Why expanding the group `{body}` after `head` may not be what its braces
+/// say: the expansion read here takes the first `{` and the first `}` after
+/// it, splits at every comma between and trims each alternative, all before
+/// an escape is read.
 fn group_defect(head: &str, body: &str, alternatives: &[&str]) -> Option<DefectKind> {
     // An alternative ending in an escape escaped the comma or the `}` after
     // it.
@@ -1754,7 +1761,7 @@ mod tests {
     }
 
     #[test]
-    fn globs_the_releases_part_on_once_negated_are_defects_only_then() {
+    fn globs_the_matchers_part_on_once_negated_are_defects_only_then() {
         use DefectKind as D;
         for (paths, expected) in [
             (&["/**", "!d/"][..], &[D::RootGlobstar][..]),
@@ -1817,7 +1824,7 @@ mod tests {
             messages,
             [
                 "'lit/a\\*/**', read as 'lit/a\\*' once its trailing `/**` is dropped, ends in \
-                 an escaped `*`, which the releases of Claude Code's matcher read differently",
+                 an escaped `*`, which gitignore matchers read differently",
                 "'#a.md' starts with `#`, which makes it a comment that matches nothing",
             ]
         );

@@ -494,10 +494,10 @@ pub const HOOK_SPEC_SETS: &[(&str, &[&str])] = &[
 /// (`[a-zA-Z0-9_|, -]`) and split on `|` and `,` alike. Every other event
 /// takes `[a-zA-Z0-9_|]` split on `|` only.
 ///
-/// /en/hooks names the two narrow events among those with matcher support,
-/// `FileChanged` and `StopFailure`, so this set is the rest of its matcher
-/// table; the dispatcher's own set literal agreed with it. It is distinct
-/// from the dispatcher's query-field switch.
+/// /en/hooks names the two narrow events among those with matcher support —
+/// "`FileChanged` and `StopFailure` use a narrower exact-match set of letters,
+/// digits, `_`, and `|` only" — so this set is the rest of its matcher table.
+/// It is distinct from the events whose matcher compares a tool name.
 pub const KNOWN_MATCHER_EVENTS: &[&str] = &[
     "ConfigChange",
     "DirectoryAdded",
@@ -524,10 +524,10 @@ pub const KNOWN_MATCHER_EVENTS: &[&str] = &[
 ];
 
 /// The events whose matcher query is a tool name — the only events where a
-/// token like `mcp__server__tool` is what the dispatcher compares. On an
-/// event outside the dispatcher's query switch it consults no matcher at
-/// all and every hook fires, so a matcher there is ignored, not dead. The
-/// tool-name row of /en/hooks's matcher table.
+/// token like `mcp__server__tool` is what a matcher compares: the tool-name
+/// row of /en/hooks's matcher table. An event the table marks "no matcher
+/// support" "always fires on every occurrence", so a matcher there is
+/// ignored, not dead.
 pub const TOOL_QUERY_EVENTS: &[&str] = &[
     "PermissionDenied",
     "PermissionRequest",
@@ -537,21 +537,20 @@ pub const TOOL_QUERY_EVENTS: &[&str] = &[
 ];
 
 /// The alternatives an exact-string matcher compares by membership, or
-/// `None` where the dispatcher reads the matcher another way: absent, empty
-/// and `*` match everything, and a matcher outside its event's charset is an
-/// unanchored regex over the query. Tokens are trimmed and empty
-/// alternatives dropped, as the dispatcher drops them — an empty token
-/// narrows nothing and widens nothing.
+/// `None` where the matcher is read another way: absent, empty and `*` match
+/// everything, and a matcher outside its event's charset is an unanchored
+/// regex over the query (/en/hooks, "Matcher patterns"). Tokens are trimmed,
+/// the page's "optional surrounding whitespace", and an empty alternative is
+/// dropped: it equals no query as an exact string, so dropping it narrows
+/// nothing and widens nothing.
 ///
-/// Two alias layers are deliberately unmodelled. The session-level
-/// expansion is additive and unknowable from a settings file, so omitting
-/// it only under-reports what a matcher covers. The static substitution
-/// (`Task` → `Agent` and eleven siblings) CAN invert a verdict in general —
-/// a `Task` matcher never fires for a tool literally named Task — but no
-/// key or value of that map is a session source or begins with `mcp__`, so
-/// neither consumer of this function can reach a token it rewrites. A
-/// consumer comparing tool names outside the `mcp__` namespace must model
-/// it before trusting membership.
+/// Aliases are unmodelled. The sub-agents page documents one — the Task tool
+/// renamed Agent, "Existing `Task(...)` references in settings and agent
+/// definitions still work as aliases" — and the hooks page does not say a
+/// matcher token is rewritten. `Task` is neither a session source nor an
+/// `mcp__` name, so neither consumer of this function compares a token that
+/// alias could rewrite; a consumer comparing tool names outside the `mcp__`
+/// namespace must settle the alias before trusting membership.
 pub(crate) fn exact_matcher_tokens<'a>(event: &str, matcher: &'a str) -> Option<Vec<&'a str>> {
     if matcher.is_empty() || matcher == "*" {
         return None;
@@ -869,7 +868,7 @@ impl SettingsValidator {
     /// [`exact_matcher_tokens`] decides what an alternative is: a matcher
     /// outside the event's charset is a regex (`.*` matches sources this set
     /// cannot enumerate, so membership is not asked of it), and within it the
-    /// dispatcher splits on `|` and `,`, trims, and drops empty tokens — so
+    /// matcher splits on `|` and `,`, trims, and drops empty tokens — so
     /// `startup, resume` fires for both and is not flagged, while
     /// `startup resume` and `startup-resume` survive splitting as single
     /// tokens that equal no source and fire for nothing, which is precisely
@@ -917,11 +916,11 @@ impl SettingsValidator {
 mod tests {
     use super::{PERMISSION_TOPIC_KEYS, SANDBOX_TOPIC_KEYS, SPEC_SETS, ScopeClass};
 
-    /// A misspelled entry in either measured set would silently take the
+    /// A misspelled entry in either matcher set would silently take the
     /// wrong arm — the narrow charset, or no MCP judgment at all — so both
     /// are held inside the event vocabulary the validator already owns.
     #[test]
-    fn the_measured_matcher_sets_name_known_events_only() {
+    fn the_matcher_sets_name_known_events_only() {
         for event in super::KNOWN_MATCHER_EVENTS {
             assert!(
                 super::KNOWN_HOOK_EVENTS.contains(event),

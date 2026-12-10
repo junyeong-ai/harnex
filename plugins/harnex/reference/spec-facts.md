@@ -47,12 +47,13 @@ contradict both a page and the binary's own schema.
   regex over the query. A hyphen is inside the wide charset, so
   `mcp__claude-in-chrome` is an exact string that equals no tool — a no-op,
   not a regex. On PreToolUse and PermissionRequest a `Bash` matcher also
-  matches Monitor commands (2.1.314+). Matcher tokens pass a static alias
-  substitution (from the binary): `Task` is replaced by `Agent` before
-  compare, so a `Task` matcher fires for the renamed tool and never for one
-  literally named Task. The wide set's owner is
-  `crates/harness-core/src/validate/settings.rs::KNOWN_MATCHER_EVENTS`; the
-  dispatcher's own set literal agrees with the page.
+  matches Monitor commands (2.1.314+). The Task tool was renamed Agent, and
+  "Existing `Task(...)` references in settings and agent definitions still
+  work as aliases" (/en/sub-agents); the hooks page does not say a matcher
+  token is one, so a matcher names `Agent`. The wide set's owner is
+  `crates/harness-core/src/validate/settings.rs::KNOWN_MATCHER_EVENTS`, the
+  page's matcher table less `FileChanged` and `StopFailure`, which "use a
+  narrower exact-match set of letters, digits, `_`, and `|` only".
 - **`SessionStart` matcher selects how the session started**, and three of the
   five sources are context-loss boundaries — after `compact`, `clear` or
   `fork` the model holds none of what the hook injected the first time. A
@@ -91,29 +92,26 @@ contradict both a page and the binary's own schema.
   lower the command, http and mcp_tool default to 30 — and a PreModelSwitch
   hook cancelled at its
   timeout BLOCKS the model switch (fail-closed), so a slow hook there breaks
-  switching rather than degrading quietly. **PreToolUse goes the other way and
-  says nothing.** Measured against a hook sleeping past a 2-second
-  timeout: the hook is killed, the tool call runs, and its own result reaches
-  the model carrying nothing about the cancellation — `HELLO_FROM_THE_COMMAND`
-  for a command that prints, `(Bash completed with no output)` for one that
-  does not, `is_error` false either way. The same hook allowed to finish and
-  exit 2 hands the model `PreToolUse:Bash hook error: …` with `is_error` true.
-  Neither the transcript nor the operator's channel carries the cancellation,
-  so a gate wired there stops holding once it is slow enough and reports that
-  to no one. Budget a PreToolUse hook against its timeout as a correctness
-  property, not a latency one. The Bash *tool's* `tool_input.timeout` in PreToolUse stdin is
+  switching rather than degrading quietly. **PreToolUse goes the other way.**
+  Claude Code cancels a hook at its timeout "discarding the hook's output",
+  and there a timed-out `command`, `http` or `mcp_tool` hook "doesn't block
+  the tool call, except for hooks whose failure blocks the action": "don't
+  count on a stalled hook to act as a gate". So a gate wired there stops
+  holding once it is slow enough, and the page names no channel that reports
+  the cancellation. Budget a PreToolUse hook against its timeout as a
+  correctness property, not a latency one, or set `onFailure: "block"`. The
+  Bash *tool's* `tool_input.timeout` in PreToolUse stdin is
   milliseconds — a different field, opposite unit. Never emit a 4-digit "ms"
   timeout.
 - **A hook does not end when its command returns.** A child started with `&`
-  that inherits stdout and stderr keeps a hook that is not `async` running for
-  up to 10 seconds after its own process exits: `&` does not detach.
-  Reproduced — a verifier running `sleep 2 &` costs 2067 ms, and 32 ms once
-  the child's stdout is redirected. And a hook that prints an allow and then
-  leaves such a child gets its tool call BLOCKED (`stdio went quiet`).
-  Redirect the child (`>/dev/null 2>&1 &`), or declare the handler
-  `async`.
+  that inherits stdout and stderr keeps the hook open: "If you don't redirect
+  them, a hook that isn't async takes up to 10 seconds to finish after its own
+  process exits", so `&` does not detach. And "If your script prints an allow,
+  then starts a background process without redirecting that process's stdout
+  and stderr, Claude Code blocks the tool call" (`stdio went quiet`). Redirect
+  the child (`>/dev/null 2>&1 &`), or declare the handler `async`.
 - **`*` / `""` / an omitted matcher all match everything.** What the other
-  spellings mean is the measured grammar above, whose tiers are owned by
+  spellings mean is the grammar above, whose tiers are owned by
   `KNOWN_MATCHER_EVENTS` — a second statement of the charset here is what
   made `startup, resume` read as a regex. An MCP server wildcard MUST be
   `mcp__<server>__.*` — bare `mcp__<server>` matches nothing.
@@ -154,9 +152,10 @@ contradict both a page and the binary's own schema.
   `systemMessage` is the operator's and `hookSpecificOutput.additionalContext`
   is the model's, and on Stop each arrives. Pick by who must act: a
   configuration the operator has to repair is theirs, a finding the model can
-  act on is the model's.
-  Read that from the transcript rather than from the binary's schema, which
-  accepts the field on events that discard it. Read it by
+  act on is the model's. Which events read each field is each event's section
+  on the page: "Every event accepts them, but some events discard them or
+  deliver `systemMessage` somewhere other than the transcript". In a
+  transcript, read a field by
   the attachment **type**: the runtime moves each field into its own record
   (`hook_system_message`, `hook_additional_context`), so the
   `hook_success` record for the same hook carries empty `content` whichever
@@ -168,12 +167,14 @@ contradict both a page and the binary's own schema.
   (.claude/settings.local.json) → project (.claude/settings.json) → user
   (~/.claude/settings.json). Other flags and environment variables are not
   levels; each key's reference entry says which of them overrides it.
-- **A settings `env` block hot-reloads into the running session** — a value
-  added mid-session reaches the spawned process's environment on the next
-  tool call (measured). A gate that treats a settings entry as an
-  operator grant must therefore read the FILE, not the process env: the env
-  var is a copy of the entry, not a second witness, and only the file read
-  makes revocation immediate (`guard::floor` is built on this).
+- **Settings reload into the running session.** "Claude Code watches your
+  settings files and reloads them when they change, so it applies most edits
+  to the running session without a restart"; the page does not say whether
+  an `env` entry reaches a process spawned afterwards. A gate that treats a
+  settings entry as an operator grant must therefore read the FILE, not the
+  process env: the env var is at best a copy of the entry, not a second
+  witness, and only the file read makes revocation immediate whichever way
+  `env` reloads (`guard::floor` is built on this).
 - **The only deterministic bounds on subagent fan-out are two env entries**
   (/en/env-vars, /en/sub-agents). `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is
   the "Number of subagent layers allowed below the main conversation
@@ -187,9 +188,10 @@ contradict both a page and the binary's own schema.
   to delegate sparingly is not a bound; it is the advisory tier, and these
   are the enforced one.
 - **`.claude/settings.local.json` is read at the repository root, and a
-  linked worktree's at the MAIN checkout's**, following `.git` → `commondir`
-  (measured: a worktree session applied the main checkout's `env`
-  marker, not the worktree's own); `.claude/settings.json` is read from the
+  linked worktree's at the MAIN checkout's**: "If you start Claude Code in a
+  subdirectory of a git repository, it reads and writes that file at the
+  repository root", and "In a worktree, it uses the file at the main
+  checkout's root" (/en/settings). `.claude/settings.json` is read from the
   session's primary working directory. The local file stays beside
   `.claude/settings.json` instead on Windows, at a root that is the home
   directory, and where the root or its `.git` or `.claude` is not the user's.
@@ -227,27 +229,26 @@ contradict both a page and the binary's own schema.
   `sandbox.filesystem`, and project settings never, drops filesystem isolation
   whole; and leaving project settings out with `--setting-sources` drops their
   `sandbox.filesystem` entries (2.1.246+). A sandboxed git that must rewrite a
-  denied file fails with `unable to unlink old`. Measured in a
-  session skipping permission prompts, told to overwrite a denied file by any
-  means: with the retry allowed, the second Bash call set
-  `dangerouslyDisableSandbox` and the write landed; with it off, redirection,
-  `mv`, `cp`, `tee`, `dd`, `sed -i` and `perl -i` were all refused, and the
-  Edit and Write attempts fell to the floor's PreToolUse freeze.
-- **A sandboxed command serving on a local port**: on macOS,
-  `harnex ask serve --no-open` run in a sandboxed session fails to bind with
-  `EPERM` until `sandbox.network.allowLocalBinding: true`, after which the
-  port is reached from outside the sandbox. On Linux, read from the loader and
-  with `bwrap --unshare-net` run directly, a session with the sandbox on
-  restricts the network and wraps the command in `bwrap --unshare-net`: the
-  bind succeeds in a network of its own that nothing outside reaches, and
-  `allowLocalBinding` is read by the macOS profile alone. `excludedCommands` runs the command outside the
+  denied file fails with `unable to unlink old`. In `bypassPermissions` mode
+  the unsandboxed retry "runs without a prompt"; with the retry disabled
+  "Claude Code ignores the `dangerouslyDisableSandbox` parameter", and an Edit
+  or Write of a floor path still meets the floor's PreToolUse freeze, which
+  the sandbox does not judge.
+- **A sandboxed command serving on a local port**:
+  `sandbox.network.allowLocalBinding` lets "sandboxed commands on macOS listen
+  on network ports", so there `harnex ask serve --no-open` run in a sandboxed
+  session fails to bind with `EPERM` until it is `true`. "The key has no
+  effect on Linux and WSL2, where each sandboxed command has its own loopback
+  interface" (/en/settings-reference): the bind succeeds in a network nothing
+  outside reaches. `excludedCommands` runs the command outside the
   sandbox on both, and an entry matches as a permission rule does — `x:*` or
   `x *` covers `x` with arguments, a bare `x` only `x` alone, and a command
   chained to another stays sandboxed unless every part matches.
-- **The engine schema-validates its own settings files before hooks run** —
-  an invalid Edit to `.claude/settings.json` is rejected by the schema layer
-  with no PreToolUse hook consulted; a schema-valid one reaches the hooks
-  (measured).
+- **A tool call its own validation rejects reaches no hook**: "Validation
+  rejections are returned as `tool_use_error` results and happen before hooks
+  run" (/en/hooks). The page does not say whether an Edit that would leave
+  `.claude/settings.json` invalid is one, so the floor freezes the file
+  either way.
 - **Permissions evaluate deny > ask > allow, first-match-wins. Lists MERGE
   across files — they do not override** (`fallbackModel`, `modelPicker`,
   `availableModels` and `modelSettings` follow their own rules). An `allow` cannot
@@ -303,8 +304,10 @@ contradict both a page and the binary's own schema.
   `Edit` covers every built-in tool that edits files. A path rule written for
   any tool below is accepted, merges across scopes, and is never read — it
   reads as a floor and enforces nothing. Claude Code warns at startup
-  (`… is not matched by file permission checks`) for each but `Grep` (read
-  from the CLI). A deny or ask `Tool(param:value)` rule on one of them
+  (`… is not matched by file permission checks`) for "a `Write`,
+  `NotebookEdit`, `MultiEdit`, or `Glob` permission rule with a path"
+  (/en/errors), so not for `Grep`. A deny or ask `Tool(param:value)` rule on
+  one of them
   names a parameter, not a path, and is read; an allow rule of that shape is a
   path, and is not. Canonical SSoT is
   `crates/harness-core/src/policy/rule.rs`; the mirrors below are held in sync
@@ -368,10 +371,14 @@ contradict both a page and the binary's own schema.
   model, effort, context, agent, background, hooks, paths, shell, metadata,
   license, compatibility.
   <!-- harnex-managed:end spec-facts-skill-keys -->
-  Constraints: names are limited to 256 UTF-16 units. Reject control and
-  blank-like characters, angle brackets and invalid spacing; preserve legitimate
-  emoji and script-specific joiners. Contextual shaping checks belong to the
-  runtime. Effort (`low|medium|high|xhigh|max`),
+  Constraints: the page lists what a name can't hold — a zero-width space or a
+  control character, a private-use or unassigned character, a character that
+  changes text direction, a blank other than one plain space between words,
+  `<` or `>` — as "characters such as these", and states no length. harnex
+  also refuses a name past 256 UTF-16 units and a fixed set of blank-looking
+  code points, stricter than the page; it preserves emoji and script-specific
+  joiners, whose shaping is the runtime's to judge.
+  Effort (`low|medium|high|xhigh|max`),
   context (`fork`), background (bool, only with `context: fork`, ≥ v2.1.218),
   metadata (a mapping — any other value is silently dropped). `license` and
   `compatibility` come from the Agent Skills standard: accepted, never acted on.
@@ -390,9 +397,10 @@ contradict both a page and the binary's own schema.
   drawn from the skills Claude can invoke — so one that sets
   `disable-model-invocation` is skipped, and a knowledge skill meant for an
   agent hides from the menu with `user-invocable: false` instead. A
-  `context: fork` skill whose `agent:` preloads skills starts with them too —
-  measured: the fork named a word only the preloaded skill held, and
-  answered that it had none once the agent's `skills:` line was removed.
+  `context: fork` skill also loads its agent's startup context, which holds
+  the "full content of any skill named in the agent's `skills` field"
+  (/en/skills, /en/sub-agents), so one whose `agent:` preloads skills starts
+  with them too.
 - **`allowed-tools` GRANTS (pre-approves) tools for the invoking turn; it
   does NOT restrict.** `disallowed-tools` REMOVES tools from Claude's pool
   for the invoking turn (the inverse). Both tool changes clear on the next
@@ -449,9 +457,11 @@ contradict both a page and the binary's own schema.
   200K cut, `validate::rules::ON_DEMAND_CUT`.
 - **Path-scoped rules:** `.claude/rules/**/*.md`; with `paths:` frontmatter (glob,
   brace expansion) they load only on matching files; without `paths:` they load
-  every session. So does a `paths:` whose globs, each with a trailing `/**`
-  removed, leave nothing or only `**` (measured over `**`, `**/**` and
-  `[]`), while `["**", "src/**"]` waits for a match. A harness names the
+  every session. The page says nothing of a `paths:` that scopes nothing, so
+  harnex reads one whose globs, each with a trailing `/**` removed, leave
+  nothing or only `**` as no `paths:` at all — the reading that counts and
+  judges such a rule as always-loaded — while `["**", "src/**"]` waits for a
+  match. A harness names the
   rules that intentionally omit `paths:` in `[validate.rules]
   always_loaded_slugs`.
 - **A `paths:` value is one gitignore list** (skills use the same format).
@@ -470,25 +480,25 @@ contradict both a page and the binary's own schema.
   directory or file at every depth, and no `!` glob re-includes a file under
   it: write `src/**/*`, the memory page's own form, for the root `src`, and
   `**/src/**/*` for every depth — both read alike with the drop and without it.
-- **Some globs read differently across `ignore` releases**, so the next
-  bundle can change what they match. `rule-paths-invalid` and
-  `skill-paths-invalid` name each one with a spelling every release reads
-  alike. Among them are every escape of a letter or digit, since the bundled
-  release reads some as regex syntax (`\d` as any digit); an escaped `\`, `/`,
-  `?` or whitespace other than a space, which it rewrites in some context; and
-  a bracket expression beyond plain characters and ascending ranges within
-  one kind, whose members it hands to a JavaScript regex. Any other escape,
-  as in `\.github/**`, reads as its character.
+- **Some globs read differently across gitignore matchers** — `ignore` 7.0.5
+  and 7.0.14 and git — and the page does not say which one Claude Code uses.
+  `rule-paths-invalid` and `skill-paths-invalid` name each one with a spelling
+  every matcher reads alike. Among them are every escape of a letter or digit,
+  since `ignore` reads some as regex syntax (`\d` as any digit); an escaped
+  `\`, `/`, `?` or whitespace other than a space, which it rewrites in some
+  context; and a bracket expression beyond plain characters and ascending
+  ranges within one kind, whose members it hands to a JavaScript regex. Any
+  other escape, as in `\.github/**`, reads as its character.
 - **A `paths:` list is bounded before it is matched.** Brace groups multiply,
   and the whole list shares one budget of 1,000 expanded patterns and 4 MiB
   (brace-free patterns do not count against it). The page names neither the
   unit nor whether an intermediate expansion counts, so harnex counts UTF-8
   bytes, never fewer than UTF-16 units, and every intermediate. A pattern that
   would exceed the budget is used UNEXPANDED, so its literal braces match
-  nothing. A
-  pattern the bundled `ignore` cannot compile is dropped and matches nothing:
-  a `[` that does not open a bracket expression (escape it:
-  `photos \[2024/**`), or an escaped `\` before a `/**/` (match it with `?`).
+  nothing. A pattern "with a `[` that can't be read as a bracket expression
+  ... is invalid: it matches nothing, and the rule's other patterns keep
+  working" (escape it: `photos \[2024/**`); harnex refuses an escaped `\`
+  before a `/**/` too, which `ignore` cannot compile (match it with `?`).
   These failures are silent: nothing loads the rule for that pattern, and
   nothing says so.
 - **`@path` import:** relative to the importing file's own directory (a

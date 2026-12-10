@@ -281,9 +281,9 @@ so a rule is returned where either reading covers a target — as written, or
 with the `/**` dropped, so that `src/**` is a `src` directory or file at every
 depth, and case folded — naming a rule that may not load rather than leaving
 out one that does. A rule whose
-`paths:` Claude Code splits, expands or trims otherwise than its syntax says,
-or holds a glob the releases of Claude Code's matcher read differently, one
-that can match nothing it spells, an escape of a letter, a digit, `\`, `/`,
+`paths:` may be split, expanded or trimmed otherwise than its syntax says,
+or holds a glob gitignore matchers read differently — the documentation does
+not say which one Claude Code uses — one that can match nothing it spells, an escape of a letter, a digit, `\`, `/`,
 `?` or whitespace other than a space, or a bracket expression beyond plain
 characters and ascending ranges within one kind, fails resolution, and
 `check` names a rewrite. `paths-reading-differs` names a rule or skill whose
@@ -381,8 +381,8 @@ patterns covered out of the box:
   field — refused at every boundary one can be written
 - Claude Code spec compliance (rules / skills / agents / output-styles /
   settings frontmatter)
-- `paths:` scope as Claude Code reads it: a glob the releases of its matcher
-  read differently is refused, and a rule or skill that covers other files of
+- `paths:` scope: a glob gitignore matchers read differently is refused, and
+  a rule or skill that covers other files of
   the project with its trailing `/**` dropped than as written is named with
   a spelling that reads alike both ways
 - A character budget over the files the repository puts into every session

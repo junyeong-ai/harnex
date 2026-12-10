@@ -49,6 +49,11 @@ use crate::validate::frontmatter;
 use crate::validate::settings::KNOWN_HOOK_EVENTS;
 use crate::validate::skills::KNOWN_EFFORT_LEVELS;
 
+/// The sub-agents page skips "A `name` that starts with `-`, contains `:`, or
+/// is longer than 256 characters". It does not say what a character is, so
+/// the length is counted in UTF-16 units, never fewer than code points, and
+/// the colon's look-alikes are refused with it: a validator errs safe by
+/// refusing more.
 pub(crate) fn name_is_valid(name: &str) -> bool {
     const COLONS: [char; 5] = [':', '\u{2a74}', '\u{fe13}', '\u{fe55}', '\u{ff1a}'];
     !name.is_empty()

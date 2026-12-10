@@ -123,7 +123,7 @@ impl SpecSurface {
             name: "settings",
             doc: "/en/settings",
             vocabulary: &[],
-            measured: "2026-11-15",
+            measured: "2026-12-10",
             digest: 0xcbf2_9ce4_8422_2325,
         },
         Self {
@@ -137,7 +137,7 @@ impl SpecSurface {
             name: "permissions",
             doc: "/en/permissions",
             vocabulary: rule::SPEC_SETS,
-            measured: "2026-11-15",
+            measured: "2026-12-10",
             digest: 0x18f8_5df8_6f02_6eba,
         },
         Self {
@@ -151,7 +151,7 @@ impl SpecSurface {
             name: "sandboxing",
             doc: "/en/sandboxing",
             vocabulary: crate::guard::floor::sandbox::SPEC_SETS,
-            measured: "2026-12-09",
+            measured: "2026-12-10",
             digest: 0x0e3f_12c3_ba6e_2808,
         },
     ];

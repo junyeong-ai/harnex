@@ -510,7 +510,7 @@ fn settings_validator_flags_a_session_start_source_that_starts_no_session() {
 
 #[test]
 fn settings_validator_flags_a_dead_literal_session_start_matcher() {
-    // The dispatcher splits on `|` and `,` and trims each token, so a dead
+    // The matcher splits on `|` and `,` and trims each token, so a dead
     // alternative is one that survives that as a whole token equalling no
     // source: an interior space or hyphen glues two sources into one dead
     // literal, and a typo is a dead literal outright.
@@ -539,9 +539,10 @@ fn settings_validator_flags_a_dead_literal_session_start_matcher() {
 }
 
 #[test]
-fn settings_validator_accepts_the_separator_spellings_the_dispatcher_splits() {
-    // Measured: on known events the matcher splits on `|` AND `,`, tokens are
-    // trimmed, and empty alternatives are dropped — so every spelling here
+fn settings_validator_accepts_the_separator_spellings_the_matcher_splits() {
+    // The hooks page: "list of exact strings separated by `|` or `,` with
+    // optional surrounding whitespace", and an empty alternative equals
+    // nothing — so every spelling here
     // fires for real sources and a finding against one is a false positive.
     let v = SettingsValidator::new();
     for matcher in [

@@ -55,8 +55,17 @@ static FORBIDDEN_NAME_CHARACTERS: LazyLock<Regex> = LazyLock::new(|| {
         .expect("FORBIDDEN_NAME_CHARACTERS")
 });
 
-/// Reject context-independent invalid names. Emoji and script-specific joiner
-/// composition is the runtime's to judge; a character blacklist cannot model it.
+/// Reject context-independent invalid names.
+///
+/// The skills page lists what a name can't hold — "A zero-width space or a
+/// control character", "A private-use or unassigned character", "A character
+/// that changes the direction of the text around it", "A blank other than one
+/// plain space between words", "`<` or `>`" — as "characters such as these",
+/// and states no length. A validator errs safe by refusing more, so this also
+/// refuses a name past 256 UTF-16 units, the sub-agents page's bound counted
+/// in units never fewer than characters, and a fixed set of blank-looking code
+/// points. Emoji and script-specific joiner composition is the runtime's to
+/// judge; a character blacklist cannot model it.
 fn name_is_valid(name: &str) -> bool {
     !name.is_empty()
         && name.encode_utf16().count() <= 256

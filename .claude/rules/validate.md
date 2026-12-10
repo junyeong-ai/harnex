@@ -11,8 +11,11 @@ governs:
 
 Seven sub-validators. Each reads frontmatter or JSON, returns
 [`Finding`] list, never mutates input. Frontmatter is split by
-`frontmatter::split`, the runtime's grammar that `always_loaded` reads with
-too; a validator never finds the fences itself. A routine is harnex's own
+`frontmatter::split`, which `always_loaded` reads with too; a validator never
+finds the fences itself. The pages state that a block opens only with `---`
+on the first line and do not say where it closes, and no close reading errs
+safe for every consumer, so the split stays one owner whose close is
+unverified. A routine is harnex's own
 document, read by YAML's line fences (`frontmatter::parse_owned`), so a `---`
 in its prompt stays text.
 
@@ -22,27 +25,30 @@ states what `DeclaredPaths::read` refuses and where the two `Reading`s part.
 The memory page settles neither reading, so `context resolve` names a rule
 either one covers and the arm names a value they part on. A
 refusal is a `Defect` naming a spelling every reader takes alike, never a match
-as one release of the matcher would make it. Each `DefectKind` stands on one of
-four grounds, and a new one takes the same: Claude Code splitting, expanding or
-trimming an entry otherwise than its syntax says, as its pipeline decides it; a
-measured disagreement between `ignore` 7.0.5, 7.0.14 and git; a spelling that
-matches nothing it says; or an escape or bracket expression the module doc
-names. Draw those two by the grammar that reads them, never by measured
-contexts, because the next context breaks a line drawn by cases: escapes by
-class, since the regex grammar gives meaning only to an escaped letter or digit
-and the bundled release rewrites a few characters before it; brackets as a
-closed set, since a member's reading turns on its neighbours. A glob judged
+as one gitignore matcher would make it: the memory page does not say which
+matcher Claude Code uses, and a refusal costs a finding whose hint reads alike
+everywhere where an acceptance costs a rule that may never load. Each
+`DefectKind` stands on one of four grounds, and a new one takes the same: an
+entry whose comma split, brace expansion or trim — documented to happen, not
+how — could read otherwise than its syntax says; a disagreement between
+`ignore` 7.0.5, 7.0.14 and git; a spelling that matches nothing it says; or an
+escape or bracket expression the module doc names. Draw those two by the
+grammar that reads them, never by tried contexts, because the next context
+breaks a line drawn by cases: escapes by class, since the regex grammar gives
+meaning only to an escaped letter or digit and `ignore` rewrites a few
+characters before it; brackets as a closed set, since a member's reading turns
+on its neighbours. A glob judged
 only as written misses what the matcher is given once the trailing `/**` is
 dropped, and one judged alone misses the `!` globs around it.
 
 Rule validator — discovery is recursive (`.claude/rules/**/*.md`, per the
 memory spec), and every check keys on load scope, which is whether `paths:`
 carries a glob other than `**` once a trailing `/**` is removed —
-`path_globs::declares_scope` states the rule the runtime applies. A `paths:`
-key with no value, an empty list, blank entries, or only `**` scopes nothing,
-so the rule loads unconditionally and is judged as always-loaded — reading key
-presence alone would exempt it from both checks below while it costs every
-turn:
+`path_globs::declares_scope`. The memory page says only that a rule without
+`paths` loads at launch, so a `paths:` key with no value, an empty list, blank
+entries, or only `**` is read as scoping nothing and judged as always-loaded:
+reading key presence alone would exempt it from both checks below while it may
+cost every turn:
 - `paths:` required unless slug in `always_loaded_slugs`.
 - `paths:` must be a glob string or a list of glob strings, each inside the
   grammar (Major, one finding per `Defect`).
@@ -153,9 +159,10 @@ Settings validator:
   detection — it errs toward accepting, never asserts an exact count.
 - A `SessionStart` matcher's alternatives must be in
   `KNOWN_SESSION_START_SOURCES` (Major). What an alternative IS has one
-  owner: `exact_matcher_tokens`, the measured dispatcher grammar — on the
-  `KNOWN_MATCHER_EVENTS` the charset is `[a-zA-Z0-9_|, -]` split on `|` and
-  `,`, tokens trimmed and empty alternatives dropped, so `startup, resume`
+  owner: `exact_matcher_tokens`, the grammar of the hooks page's matcher
+  table — on the `KNOWN_MATCHER_EVENTS` the charset is `[a-zA-Z0-9_|, -]`
+  split on `|` and `,`, tokens trimmed and empty alternatives dropped (an
+  empty exact token matches nothing either way), so `startup, resume`
   fires for both and is never flagged, while `startup resume` survives as one
   dead token. A matcher outside its event's charset is an unanchored regex
   matching sources no closed set can enumerate, so membership is not asked of

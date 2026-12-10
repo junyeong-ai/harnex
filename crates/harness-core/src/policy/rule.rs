@@ -11,7 +11,7 @@
 //! spelling reads as to a person. The legacy `:*` suffix reads as a
 //! namespace glob and matches as a word-boundary prefix, and a wildcard
 //! matches across whitespace so literal text after one anchors only the
-//! command's end (spec-facts § Bash matching, measured). Both function —
+//! command's end (spec-facts § Bash matching, /en/permissions). Both function —
 //! the operator just holds a different rule than the one they wrote.
 //!
 //! Every surface that writes, generates, or inspects a rule asks
@@ -149,8 +149,8 @@ pub enum RuleDirection {
 }
 
 /// A rule a permission check reads, whose reach differs from what the
-/// spelling reads as to a person. Both shapes are measured behaviour of the
-/// matcher (spec-facts § Bash matching): the rule functions, so
+/// spelling reads as to a person. Both shapes are documented behaviour of the
+/// matcher (spec-facts § Bash matching, /en/permissions): the rule functions, so
 /// [`RuleEffect`] calls it consulted — this is the second question, asked
 /// beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -342,7 +342,7 @@ impl<'a> PermissionRule<'a> {
     /// Asked beside [`Self::effect`], never instead of it: a rule no check
     /// reads has nothing to mislead about, so an inert rule answers `None`
     /// here and the caller surfaces the inertness. Only `Bash` bodies carry
-    /// the two measured shapes. The tail check runs on `Allow` only — a
+    /// the two shapes. The tail check runs on `Allow` only — a
     /// deny or an ask that reaches further than it reads still refuses or
     /// still asks, and the baseline deny writes that shape deliberately.
     pub fn misleading(&self, direction: RuleDirection) -> Option<MisleadingRule> {
@@ -652,7 +652,8 @@ mod tests {
 
     #[test]
     fn the_legacy_colon_wildcard_misleads_in_every_direction() {
-        // Measured: `X:*` is a word-boundary prefix — `Bash(pnpm gate:*)`
+        // The permissions page: `Bash(ls:*)` "matches the same commands as
+        // `Bash(ls *)`", so `X:*` is a word-boundary prefix — `Bash(pnpm gate:*)`
         // grants `pnpm gate <args>` and never reaches `pnpm gate:fast`. The
         // spelling misreads whichever array carries it: an allow grants other
         // than it says, a deny leaves open what it reads as closing.
@@ -678,7 +679,7 @@ mod tests {
 
     #[test]
     fn a_tail_after_a_wildcard_misleads_only_where_it_grants() {
-        // Measured: a wildcard matches across whitespace, so the literal
+        // The permissions page: a `*` "matches any text, including spaces", so the literal
         // after one anchors only the end — `Bash(pnpm --filter * dev)` reads
         // as one package name and grants `pnpm --filter x exec … dev`. A deny
         // spelled that way reaches further and still refuses, which is the
