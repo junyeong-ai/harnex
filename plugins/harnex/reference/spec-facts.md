@@ -528,11 +528,10 @@ contradict both a page and the binary's own schema.
   very pattern.
 - **Frontmatter as every loader reads it** (from the shipped parser): a
   block opens with `---` and closes at the next `---` wherever it falls,
-  mid-line included; without one the whole file is body. YAML that
-  fails is parsed again after a repair — a `key: value` line whose unquoted
-  value holds a YAML indicator is quoted, leading tabs become two spaces — and
-  yields no keys when that fails too. So `paths: **/*.ts` still scopes a rule,
-  while a list item `- **/*.ts` leaves it loading every session. A file loads
+  mid-line included; without one the whole file is body. YAML that does not
+  parse sets no field: a rule loads as if it had no `paths:` (so
+  `paths: **/*.ts`, an alias to YAML, loads it every session), a skill and an
+  output style load with every field unset, and an agent is skipped. A file loads
   only as a regular file within a size limit — memory files 4 MiB, `SKILL.md`
   1,000,000 bytes, commands, agents and output styles 1 MiB — decoded as UTF-8
   with invalid bytes replaced.

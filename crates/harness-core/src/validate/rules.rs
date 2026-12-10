@@ -28,9 +28,9 @@
 //!   alongside the files it governs does not spend it, and auto-failing a
 //!   cohesive long rule is a false positive on a correct harness.
 //! - Never assert a budget on a rule whose frontmatter will not parse. The
-//!   runtime then loads it with whatever keys its repair recovers
-//!   (`always_loaded` reads that scope), which is not the scope the author
-//!   wrote, and the parse error already reported is the one defect to fix.
+//!   runtime then loads it as if it had no `paths:` (`always_loaded` counts
+//!   it so), which is not the scope the author wrote, and the parse error
+//!   already reported is the one defect to fix.
 
 use std::path::Path;
 

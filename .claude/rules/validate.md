@@ -62,8 +62,8 @@ cost every turn:
   (`always_loaded::injected_text`, UTF-16 units). Advisory, because the
   runtime tells Claude to read the rest and a larger context window cuts later.
 - Unparseable frontmatter returns the Blocker alone and asserts no budget:
-  the runtime loads such a rule under whatever keys its repair recovers,
-  which is not the scope the author wrote.
+  the runtime loads such a rule as if it had no `paths:`, which is not the
+  scope the author wrote.
 - `governs:` shape is checked wherever declared (`harness_core::governs` owns
   the grammar); `require_governs` (opt-in) demands one on path-scoped rules
   only — always-loaded rules cross no load boundary and may have no truth in

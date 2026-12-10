@@ -25,10 +25,10 @@
 //!   ([`MEMORY_FILE_LIMIT`], [`SKILL_FILE_LIMIT`], [`DEFINITION_FILE_LIMIT`]),
 //!   decoded as UTF-8 with invalid bytes replaced.
 //! - Frontmatter is split as [`frontmatter::split`] reads it; without it the
-//!   whole file is body. YAML that does not parse is parsed again after the
-//!   runtime's repair — a `key: value` line whose unquoted value holds a YAML
-//!   indicator is quoted, leading tabs become spaces — and yields no keys when
-//!   that fails too.
+//!   whole file is body. YAML that does not parse yields no keys, as the
+//!   memory, skills, output-styles and sub-agents pages say: such a rule loads
+//!   as if it had no `paths:`, a skill is listed by its body, an output style
+//!   is found by its file name, and an agent, which has no `name`, is skipped.
 //! - A rule under `.claude/rules/`, and each file its imports reach, loads when
 //!   its own `paths:` scopes nothing (`validate::path_globs::declares_scope`);
 //!   a file `CLAUDE.md` imports loads whatever its `paths:` says. A skill
@@ -92,7 +92,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use std::sync::LazyLock;
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
@@ -132,15 +131,6 @@ pub const DEFINITION_FILE_LIMIT: u64 = 1_048_576;
 /// Commands and output styles are read from every directory below their root.
 const COMMAND_GLOB: &str = ".claude/commands/**/*.md";
 const OUTPUT_STYLE_GLOB: &str = ".claude/output-styles/**/*.md";
-
-/// A top-level `key: value` line, as the runtime's YAML repair matches one.
-static PLAIN_PAIR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([a-zA-Z_-]+):\s+([^\n\r\u{2028}\u{2029}]+)$").expect("PLAIN_PAIR regex")
-});
-
-/// A value the runtime's YAML repair quotes.
-static INDICATOR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[{}\[\]*&#!|>%@`]|: ").expect("INDICATOR regex"));
 
 wire_enum! {
     /// Why a member is in every session.
@@ -1355,45 +1345,13 @@ fn read(path: &Path, limit: u64) -> Option<(PathBuf, Source)> {
     Some((target, Source::parse(&String::from_utf8_lossy(&bytes))))
 }
 
-/// Frontmatter keys: the YAML, else the YAML after the runtime's repair, and
-/// none where the one that parses is not a mapping.
+/// Frontmatter keys, and none where the YAML does not parse or is not a
+/// mapping.
 fn fields(yaml: &str) -> Mapping {
-    let parse = |text: &str| yaml_serde::from_str::<Value>(text).ok();
-    match parse(yaml).or_else(|| parse(&repaired(yaml))) {
-        Some(Value::Mapping(fields)) => fields,
+    match yaml_serde::from_str::<Value>(yaml) {
+        Ok(Value::Mapping(fields)) => fields,
         _ => Mapping::new(),
     }
-}
-
-/// YAML as the runtime repairs it after a failed parse: a `key: value` line
-/// whose unquoted value holds an indicator is quoted, and each leading tab
-/// becomes two spaces.
-fn repaired(yaml: &str) -> String {
-    let lines: Vec<String> = yaml
-        .split('\n')
-        .map(|line| {
-            let line = match PLAIN_PAIR.captures(line) {
-                Some(pair) if needs_quotes(&pair[2]) => format!(
-                    "{}: \"{}\"",
-                    &pair[1],
-                    pair[2].replace('\\', "\\\\").replace('"', "\\\"")
-                ),
-                _ => line.to_string(),
-            };
-            let tabs = line.len() - line.trim_start_matches('\t').len();
-            format!("{}{}", "  ".repeat(tabs), &line[tabs..])
-        })
-        .collect();
-    lines.join("\n")
-}
-
-fn needs_quotes(value: &str) -> bool {
-    let quoted = (value.starts_with('"') && value.ends_with('"'))
-        || (value.starts_with('\'') && value.ends_with('\''));
-    let flow_list = value.starts_with('[')
-        && value.ends_with(']')
-        && matches!(yaml_serde::from_str::<Value>(value), Ok(Value::Sequence(_)));
-    !quoted && !flow_list && INDICATOR.is_match(value)
 }
 
 /// A skill's or command's listing text, or `None` where it is not listed at
@@ -2875,33 +2833,49 @@ mod tests {
     }
 
     #[test]
-    fn frontmatter_is_split_and_repaired_as_the_runtime_does() {
+    fn frontmatter_that_does_not_parse_sets_no_field() {
         let unclosed = "---\nA rule under a thematic break.\n\nbody\n";
         let set = loaded(&[
             ("CLAUDE.md", unclosed),
             (".claude/CLAUDE.md", "---\ntitle: a---\nbody\n"),
             (
-                ".claude/rules/repaired.md",
-                "---\npaths: **/*.ts\n---\nscoped once repaired\n",
-            ),
-            (
-                ".claude/rules/listed.md",
-                "---\npaths:\n  - **/*.ts\n---\nbeyond repair\n",
+                ".claude/rules/alias.md",
+                "---\npaths: **/*.ts\n---\nalias\n",
             ),
             (
                 ".claude/rules/tabbed.md",
-                "---\npaths:\n\t- \"src/**\"\n---\nscoped once untabbed\n",
+                "---\npaths:\n\t- \"src/**\"\n---\ntabbed\n",
+            ),
+            (
+                ".claude/skills/broken/SKILL.md",
+                "---\ndescription: a: b\ndisable-model-invocation: true\n---\nfrom the body\n",
+            ),
+            (
+                ".claude/agents/broken.md",
+                "---\nname: broken\ndescription: a: b\n---\nbody\n",
+            ),
+            (".claude/settings.json", r#"{"outputStyle": "terse"}"#),
+            (
+                ".claude/output-styles/terse.md",
+                "---\nname: Other\nnote: a: b\n---\nstyle\n",
             ),
         ]);
         assert_eq!(chars_of(&set, "CLAUDE.md"), unclosed.trim().len());
         assert_eq!(chars_of(&set, ".claude/CLAUDE.md"), "body".len());
         assert_eq!(
             paths(&set),
-            [".claude/CLAUDE.md", ".claude/rules/listed.md", "CLAUDE.md"]
+            [
+                ".claude/CLAUDE.md",
+                ".claude/output-styles/terse.md",
+                ".claude/rules/alias.md",
+                ".claude/rules/tabbed.md",
+                ".claude/skills/broken/SKILL.md",
+                "CLAUDE.md"
+            ]
         );
         assert_eq!(
-            chars_of(&set, ".claude/rules/listed.md"),
-            "beyond repair".len()
+            chars_of(&set, ".claude/skills/broken/SKILL.md"),
+            "from the body".len()
         );
     }
 
@@ -3582,28 +3556,6 @@ mod tests {
         assert!(cut.ends_with("..."));
         let emoji = fallback_description(&"😀".repeat(60), "Skill");
         assert_eq!(emoji, format!("{}\u{fffd}...", "😀".repeat(48)));
-    }
-
-    #[test]
-    fn the_repair_quotes_only_an_unquoted_value_holding_an_indicator() {
-        // `broken` fails the first parse; every other line is one the repair
-        // must leave as it is, or quote, for the whole block to parse right.
-        let fields = fields(
-            "broken: a: \"b\"\nsingle: a: 'b'\nquoted: 'q: r'\nlist: [\"src/**\", x]\n\
-             alias: [*x]\ncommented: [a, b] # c\nclosing: - a ]\nplain: text",
-        );
-        let text = |key: &str| fields.get(key).and_then(|v| v.as_str());
-        assert_eq!(text("broken"), Some("a: \"b\""));
-        assert_eq!(text("single"), Some("a: 'b'"));
-        assert_eq!(text("quoted"), Some("q: r"));
-        assert!(
-            fields.get("list").is_some_and(Value::is_sequence),
-            "{fields:?}"
-        );
-        assert_eq!(text("alias"), Some("[*x]"));
-        assert_eq!(text("commented"), Some("[a, b] # c"));
-        assert_eq!(text("closing"), Some("- a ]"));
-        assert_eq!(text("plain"), Some("text"));
     }
 
     #[test]
