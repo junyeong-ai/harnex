@@ -106,7 +106,7 @@
 //! - Never counts tokens. That needs the model's tokenizer, which is not
 //!   available offline, and characters are exact.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
@@ -1152,54 +1152,25 @@ fn present(root: &Path, names: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The commands the runtime registers under `.claude/commands/`, each with the
-/// name `skillOverrides` knows it by: its directories below that one joined by
-/// `:`, then its file name without `.md`. A directory holding a `SKILL.md`
-/// registers that file alone, named by the directory.
+/// Every `.md` under `.claude/commands/`, each with the name `skillOverrides`
+/// knows it by, as the skills page derives a command's name: its directories
+/// below that one joined by `:`, then its file name without `.md`.
 fn commands(root: &Path) -> Result<Vec<(PathBuf, String)>> {
     let base = root.join(".claude/commands");
-    let namespaced = |dir: &Path, leaf: &str| {
-        let namespace: Vec<String> = dir
-            .strip_prefix(&base)
-            .into_iter()
-            .flat_map(Path::components)
-            .map(|part| part.as_os_str().to_string_lossy().into_owned())
-            .collect();
-        if namespace.is_empty() {
-            leaf.to_string()
-        } else {
-            format!("{}:{leaf}", namespace.join(":"))
-        }
-    };
-    let mut by_dir: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
-    for path in discover(root, COMMAND_GLOB)? {
-        let dir = path.parent().unwrap_or(&base).to_path_buf();
-        by_dir.entry(dir).or_default().push(path);
-    }
-    let mut out = Vec::new();
-    for (dir, files) in by_dir {
-        let skill = files.iter().find(|file| {
-            file.file_name()
-                .is_some_and(|name| name.eq_ignore_ascii_case("skill.md"))
-        });
-        match skill {
-            Some(skill) => {
-                let leaf = dir.file_name().unwrap_or_default().to_string_lossy();
-                out.push((
-                    skill.clone(),
-                    namespaced(dir.parent().unwrap_or(&dir), &leaf),
-                ));
-            }
-            None => {
-                for file in files {
-                    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-                    let name = namespaced(&dir, &stem);
-                    out.push((file, name));
-                }
-            }
-        }
-    }
-    Ok(out)
+    Ok(discover(root, COMMAND_GLOB)?
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .strip_prefix(&base)
+                .expect("a command is discovered under the commands directory")
+                .with_extension("")
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(":");
+            (path, name)
+        })
+        .collect())
 }
 
 fn discover(root: &Path, pattern: &str) -> Result<Vec<PathBuf>> {
@@ -2513,7 +2484,8 @@ mod tests {
             (
                 ".claude/settings.json",
                 r#"{"skillOverrides": {"big": "off", "terse": "name-only",
-                    "uio": "user-invocable-only", "sub:run": "off", "kept": "on"}}"#,
+                    "uio": "user-invocable-only", "sub:run": "off", "kept": "on",
+                    "packed:off": "off"}}"#,
             ),
             (
                 ".claude/skills/big/SKILL.md",
@@ -2545,6 +2517,10 @@ mod tests {
                 "---\ndescription: extra\n---\n",
             ),
             (
+                ".claude/commands/packed/off.md",
+                "---\ndescription: off\n---\n",
+            ),
+            (
                 ".claude/agents/a.md",
                 "---\nname: dup\ndescription: first\n---\n",
             ),
@@ -2562,6 +2538,7 @@ mod tests {
             [
                 ".claude/agents/a.md",
                 ".claude/commands/packed/SKILL.md",
+                ".claude/commands/packed/extra.md",
                 ".claude/commands/run.md",
                 ".claude/skills/kept/SKILL.md"
             ]
