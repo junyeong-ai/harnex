@@ -12,12 +12,14 @@
 //!
 //! - A session reads its own directory and each one above it up to the
 //!   repository's top, with its own directory's settings alone ([`levels`]).
-//!   The home directory's `.claude/` holds the user's memory and rules, and
-//!   no skill, command, agent or output style is read from it or above it.
-//!   Memory is read from the top down, so a file two levels reach goes by the
-//!   higher one. A skill, command, agent or output style defined at two
-//!   levels is the nearest one's, and a skill's name hides a command's
-//!   wherever either is defined, unless the skill waits on `paths:`.
+//!   The home directory's `.claude/` is the user's, and nothing in it is
+//!   counted. Memory is read from the top down, so a file two levels reach
+//!   goes by the higher one. An agent or output style defined at two levels
+//!   is the nearest one's, as the sub-agents and output-styles pages say.
+//!   Every skill and command at every level is listed: the skills page keeps
+//!   a nested skill of another's name available and says only which of a
+//!   skill and a command of one name runs, and no page leaves a skill waiting
+//!   on `paths:` out of the listing.
 //! - `CLAUDE.md` and `.claude/CLAUDE.md` both load; `AGENTS.md` and
 //!   `.claude/AGENTS.md` load in their place at every level when no level
 //!   holds either ([`reads_agents_md`]).
@@ -31,9 +33,7 @@
 //!   is found by its file name, and an agent, which has no `name`, is skipped.
 //! - A rule under `.claude/rules/`, and each file its imports reach, loads when
 //!   its own `paths:` scopes nothing (`validate::path_globs::declares_scope`);
-//!   a file `CLAUDE.md` imports loads whatever its `paths:` says. A skill
-//!   whose `paths:` scopes something waits for a matching file and is not
-//!   listed.
+//!   a file `CLAUDE.md` imports loads whatever its `paths:` says.
 //! - A memory file loses each top-level HTML block that opens with a comment,
 //!   and a file holding a comment has its line breaks read as `\n`. An inline
 //!   comment, and one inside a list or a quote, stays.
@@ -215,14 +215,13 @@ pub fn resolve(project: &Path) -> Result<AlwaysLoaded> {
 fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
     let project = canonical_root(project)?;
     let levels = levels(&project);
-    // The home directory's `.claude/` is the user's: the runtime reads its
-    // memory and rules as the user's, and reads skills, commands, agents and
-    // output styles only from the levels below it.
+    // The home directory's `.claude/` is the user's: its memory, rules,
+    // skills, commands, agents and output styles are not the repository's.
     let user_dir = home.map(|home| home.join(".claude"));
     let definitions: Vec<&Path> = levels
         .iter()
         .copied()
-        .take_while(|level| Some(*level) != home)
+        .filter(|level| Some(*level) != home)
         .collect();
     let settings = ProjectSettings::read(&project)?;
     let mut walk = Walk {
@@ -233,7 +232,6 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         overrides: &settings.skill_overrides,
         seen: HashMap::new(),
         listed: HashSet::new(),
-        names: HashSet::new(),
         agents: HashSet::new(),
         members: Vec::new(),
         unmeasured: Vec::new(),
@@ -259,8 +257,6 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
     if let Some(name) = &settings.output_style {
         walk.output_style(name, &definitions)?;
     }
-    // Every level's skills before any command: a skill's name hides a
-    // command's wherever either is defined.
     for level in &definitions {
         for path in discover(level, <SkillValidator as SurfaceValidator>::GLOB)? {
             let name = path
@@ -663,11 +659,10 @@ struct Walk<'a> {
     /// walked at: a file reached twice loads once, and its imports reach as
     /// far as its shallowest route lets them.
     seen: HashMap<PathBuf, usize>,
-    /// Canonical paths of skills and commands already listed, the names
-    /// skills and commands already hold, and agent names already registered:
-    /// the runtime lists each once, from the nearest level that defines it.
+    /// Canonical paths of skills and commands already listed, and agent names
+    /// already registered: a file reached twice is listed once, and an agent
+    /// name is the nearest level's.
     listed: HashSet<PathBuf>,
-    names: HashSet<String>,
     agents: HashSet<String>,
     members: Vec<Member>,
     unmeasured: Vec<Unmeasured>,
@@ -866,18 +861,6 @@ impl Walk<'_> {
                 .filter(|(name, _)| self.agents.insert(name.clone()))
                 .map(|(_, entry)| entry),
             _ => {
-                // A skill waiting on `paths:` is set aside at launch, name and
-                // all, so a command or a farther skill of its name still lists.
-                if kind == MemberKind::Skill
-                    && path_globs::declares_scope(source.fields.get("paths"))
-                {
-                    return;
-                }
-                if let Some(name) = &name
-                    && !self.names.insert(name.clone())
-                {
-                    return;
-                }
                 let offered = name
                     .and_then(|name| self.overrides.get(&name))
                     .and_then(|mode| mode.as_str());
@@ -1431,26 +1414,26 @@ mod tests {
         assert_eq!(paths(&set), ["../../CLAUDE.md", ".claude/rules/scoped.md"]);
     }
 
-    // Claude Code listed the command, and the top's skill, beside a skill of
-    // their name that waits on `paths:`.
+    // No page leaves a skill waiting on `paths:` out of the listing, or lets a
+    // skill's name keep a command of that name out of it.
     #[test]
-    fn a_skill_waiting_on_paths_holds_no_name() {
-        let waiting = "---\npaths: [\"src/**\"]\n---\nwaiting\n";
+    fn a_skill_waiting_on_paths_is_listed_beside_a_command_of_its_name() {
         let set = loaded(&[
-            (".claude/skills/deploy/SKILL.md", waiting),
+            (
+                ".claude/skills/deploy/SKILL.md",
+                "---\npaths: [\"src/**\"]\n---\nwaiting\n",
+            ),
             (
                 ".claude/commands/deploy.md",
                 "---\ndescription: deploy\n---\n",
             ),
-            (
-                ".claude/skills/dup/SKILL.md",
-                "---\ndescription: top\n---\n",
-            ),
-            ("app/.claude/skills/dup/SKILL.md", waiting),
         ]);
         assert_eq!(
             paths(&set),
-            [".claude/commands/deploy.md", ".claude/skills/dup/SKILL.md"]
+            [
+                ".claude/commands/deploy.md",
+                ".claude/skills/deploy/SKILL.md"
+            ]
         );
     }
 
@@ -1470,7 +1453,7 @@ mod tests {
     }
 
     #[test]
-    fn the_home_directory_s_claude_is_the_user_s_and_nothing_is_listed_from_it_or_above() {
+    fn the_home_directory_s_claude_is_the_user_s_and_is_not_counted() {
         let skill = |d: &str| format!("---\ndescription: {d}\n---\n");
         let files = [
             ("CLAUDE.md", "top\n".to_string()),
@@ -1496,6 +1479,7 @@ mod tests {
         assert_eq!(
             paths(&at_home),
             [
+                "../../.claude/skills/top/SKILL.md",
                 "../../CLAUDE.md",
                 "../CLAUDE.md",
                 ".claude/skills/own/SKILL.md",
@@ -1601,10 +1585,12 @@ mod tests {
         );
     }
 
-    // Claude Code kept one definition per name, the nearest level's, and
-    // listed a skill over a command of its name whichever level held either.
+    // The sub-agents and output-styles pages keep the nearest level's
+    // definition of a name; the skills page keeps a nested skill of another's
+    // name available, and says of a skill and a command of one name only
+    // which one runs.
     #[test]
-    fn a_name_is_the_nearest_level_s_and_a_skill_s_name_hides_a_command() {
+    fn an_agent_or_style_is_the_nearest_level_s_and_every_skill_and_command_lists() {
         let skill = |d: &str| format!("---\ndescription: {d}\n---\n");
         let agent = |d: &str| format!("---\nname: shared\ndescription: {d}\n---\n");
         let style = |d: &str| format!("---\nname: shared\n---\n{d}\n");
@@ -1614,7 +1600,6 @@ mod tests {
             (".claude/skills/shared/SKILL.md", skill("top")),
             (".claude/commands/cmd.md", skill("top")),
             (".claude/skills/dup1/SKILL.md", skill("top")),
-            (".claude/commands/dup3.md", skill("top")),
             ("packages/.claude/commands/cmd.md", skill("mid")),
             (
                 "packages/app/.claude/settings.json",
@@ -1624,9 +1609,10 @@ mod tests {
             ("packages/app/.claude/agents/shared.md", agent("app")),
             ("packages/app/.claude/skills/shared/SKILL.md", skill("app")),
             ("packages/app/.claude/commands/dup1.md", skill("app")),
-            ("packages/app/.claude/skills/dup2/SKILL.md", skill("app")),
-            ("packages/app/.claude/commands/dup2.md", skill("app")),
-            ("packages/app/.claude/skills/dup3/SKILL.md", skill("app")),
+            (
+                "packages/app/.claude/skills/alias/SKILL.md",
+                "---\nname: dup1\ndescription: app\n---\n".into(),
+            ),
         ];
         let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (*p, t.as_str())).collect();
         let dir = project(&files);
@@ -1634,19 +1620,21 @@ mod tests {
         assert_eq!(
             paths(&set),
             [
+                "../../.claude/commands/cmd.md",
                 "../../.claude/skills/dup1/SKILL.md",
+                "../../.claude/skills/shared/SKILL.md",
                 "../.claude/commands/cmd.md",
                 ".claude/agents/shared.md",
+                ".claude/commands/dup1.md",
                 ".claude/output-styles/shared.md",
-                ".claude/skills/dup2/SKILL.md",
-                ".claude/skills/dup3/SKILL.md",
+                ".claude/skills/alias/SKILL.md",
                 ".claude/skills/shared/SKILL.md",
             ]
         );
     }
 
     #[test]
-    fn skill_overrides_and_precedence_use_the_directory_name() {
+    fn skill_overrides_use_the_directory_name() {
         for (key, mode, listed) in [
             ("deploy", "on", true),
             ("deploy", "off", true),
@@ -1661,10 +1649,6 @@ mod tests {
                     ".claude/skills/deploy-staging/SKILL.md",
                     "---\nname: deploy\ndescription: Deploy staging\n---\n",
                 ),
-                (
-                    ".claude/commands/deploy-staging.md",
-                    "---\ndescription: Shadowed command\n---\n",
-                ),
             ]);
             let set = resolve(dir.path()).unwrap();
             let expected = if listed {
@@ -1673,30 +1657,6 @@ mod tests {
                 vec![]
             };
             assert_eq!(paths(&set), expected, "{key}: {mode}");
-        }
-    }
-
-    #[test]
-    fn display_aliases_do_not_shadow_other_skill_directories() {
-        for alias in ["b", "shared", "👩‍💻"] {
-            let md = format!("---\nname: {alias}\ndescription: Other skill\n---\n");
-            let dir = project(&[
-                (
-                    ".claude/skills/a/SKILL.md",
-                    "---\nname: b\ndescription: Shared skill\n---\n",
-                ),
-                (".claude/skills/b/SKILL.md", &md),
-                (
-                    ".claude/commands/b.md",
-                    "---\ndescription: Hidden command\n---\n",
-                ),
-            ]);
-            let set = resolve(dir.path()).unwrap();
-            assert_eq!(
-                paths(&set),
-                [".claude/skills/a/SKILL.md", ".claude/skills/b/SKILL.md"],
-                "{alias:?}"
-            );
         }
     }
 
@@ -2499,9 +2459,9 @@ mod tests {
             chars_of(&set, ".claude/agents/named.md"),
             "Reviews\n\nthings".len()
         );
+        assert_eq!(chars_of(&set, ".claude/skills/conditional/SKILL.md"), 1);
         for absent in [
             ".claude/skills/hidden/SKILL.md",
-            ".claude/skills/conditional/SKILL.md",
             ".claude/agents/nameless.md",
             ".claude/agents/dashed.md",
         ] {

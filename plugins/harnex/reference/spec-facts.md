@@ -434,19 +434,20 @@ contradict both a page and the binary's own schema.
   Subdir CLAUDE.md (below cwd) loads lazily when Claude reads files there,
   and so does its `AGENTS.md` where the session reads `AGENTS.md` and that
   directory holds no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`.
-- **The rest of the harness walks up too** (from the request sent): a
-  session in a subdirectory reads the rules, skills, commands, agents and
-  output styles of each directory above it up to the repository root — rules,
-  like CLAUDE.md, beyond it as well — but `settings.json` only from its own
-  `.claude/`: a root `outputStyle` or `claudeMdExcludes` did not reach it,
-  while its own reached every level. A name defined at two levels is the
-  nearest one's, and a skill hides a command of its name at any level unless
-  the skill waits on `paths:`. Memory is read from the top down, and reading a
+- **The rest of the harness walks up too**: a session in a subdirectory
+  reads the skills, agents and output styles of each directory above it up to
+  the repository root, as their pages say, and harnex counts the rules and
+  commands there too. Project settings "aren't inherited from parent
+  directories" (large-codebases), so a root `outputStyle` or
+  `claudeMdExcludes` does not reach a package's session, while the package's
+  own reaches every level. An agent or output style defined at two levels is
+  the nearest one's. The skills page keeps a nested skill of another's name
+  available and says of a skill and a command of one name only which runs, so
+  harnex lists every skill and command at every level, a skill waiting on
+  `paths:` included. Memory is read from the top down, and reading a
   rule marks it read even where its `paths:` then holds it back, so the top's
-  scoped rule stayed out though the package's CLAUDE.md imported it. Read
-  from the loader: the walk for skills, commands, agents and output styles
-  stops at the home directory, and the memory walk does not, but the home
-  directory's `.claude/` is read as the user's before any level's.
+  scoped rule stayed out though the package's CLAUDE.md imported it. The home
+  directory's `.claude/` is the user's and is not counted.
 - **Target ≤ 200 lines** per file; longer reduces adherence. A file over 4 MiB
   is skipped whole rather than truncated.
 - **A file that loads on demand is cut** (2.1.309+): a path-scoped rule, a
@@ -563,11 +564,10 @@ contradict both a page and the binary's own schema.
     or the `skillListingMaxDescChars` setting — both in UTF-16 code units, the
     runtime's `.length`. None under `disable-model-invocation`, or where
     `skillOverrides` names it `off` or `user-invocable-only`; `name-only`
-    lists the name alone. A skill whose `paths:` scopes something waits for a
-    matching file and is not listed. Overrides and precedence use a skill
-    directory's internal name, independently of its frontmatter display alias;
-    commands use their path below `.claude/commands/` with `:` between parts, and
-    a file reached twice is listed once.
+    lists the name alone. A skill is listed whatever its `paths:` says.
+    Overrides use a skill directory's name, independently of its frontmatter
+    display alias; commands use their path below `.claude/commands/` with `:`
+    between parts, and a file reached twice is listed once.
   - One entry per agent `name`, its `description`.
   - When the whole listing outgrows a budget that scales with the context
     window, some entries are sent as a name alone.
