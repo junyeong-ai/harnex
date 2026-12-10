@@ -400,7 +400,9 @@ at work, which can show either one wrong.
   `compatibility` come from the Agent Skills standard: accepted, never acted on.
   A flag field takes `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0` in any
   letter case; any other value leaves the flag unset. harnex
-  reads a number by the way YAML writes it, so `1.0` sets nothing.
+  reads a number by the value the YAML parser yields: an integer by value, so
+  `0x1` is `1`, and a float with its fraction, so `1.0` sets nothing. No page
+  says which YAML version the runtime parses.
 - **Location:** `.claude/skills/<name>/SKILL.md` (project/personal),
   `<plugin-root>/skills/<name>/SKILL.md` (plugin), or a bare
   `SKILL.md` at the plugin root with no `skills/` dir and no `skills` manifest

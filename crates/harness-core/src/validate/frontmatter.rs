@@ -103,8 +103,10 @@ pub fn parse_owned(content: &str, source: &Path) -> Result<Option<Frontmatter>> 
 }
 
 /// `String(value)` as the runtime spells a frontmatter value, `None` for null.
-/// A number is spelled as YAML writes it (`1.0` stays `1.0`): no page says how
-/// the runtime spells one.
+/// A number is spelled as the value the YAML parser yields prints: an integer
+/// in decimal whatever base or sign wrote it (`0x1` is `1`), a float with its
+/// fraction (`1.0` stays `1.0`, `1.50` is `1.5`). No page says how the runtime
+/// spells one.
 pub fn js_string(value: &Value) -> Option<String> {
     match value {
         Value::Null => None,
@@ -128,7 +130,10 @@ pub const FLAG_SPELLINGS: &str = "true/false, yes/no, on/off or 1/0";
 
 /// A flag as the skills page documents it: `true`, `1`, `yes` and `on` set
 /// it, and `false`, `0`, `no` and `off` clear it, in any letter case. A
-/// number is read by its spelling ([`js_string`]), so `1.0` is neither. `None`
+/// number is read by its spelling ([`js_string`]), so `1.0` is neither, while
+/// an integer written `+1`, `0x1` or `0o1` parses to the value the documented
+/// `1` does and reads as it does: no page says which YAML version the runtime
+/// parses, and under YAML 1.1 `0o1` would be text. `None`
 /// is a value read as neither, which leaves the flag unset.
 pub fn flag(value: &Value) -> Option<bool> {
     match value {
@@ -232,10 +237,13 @@ mod tests {
     }
 
     #[test]
-    fn a_number_flag_is_set_only_by_a_documented_spelling() {
+    fn a_number_flag_is_read_from_the_value_it_parses_to() {
         for (text, expected) in [
             ("1", Some(true)),
             ("0", Some(false)),
+            ("+1", Some(true)),
+            ("0x1", Some(true)),
+            ("0o0", Some(false)),
             ("1.0", None),
             ("0.0", None),
             ("1e0", None),
@@ -247,8 +255,14 @@ mod tests {
     }
 
     #[test]
-    fn a_number_is_spelled_as_yaml_writes_it() {
-        for (text, spelled) in [("42", "42"), ("-7", "-7"), ("1.0", "1.0"), ("0.5", "0.5")] {
+    fn a_number_is_spelled_as_the_value_it_parses_to_prints() {
+        for (text, spelled) in [
+            ("42", "42"),
+            ("-7", "-7"),
+            ("0x2A", "42"),
+            ("1.0", "1.0"),
+            ("1.50", "1.5"),
+        ] {
             let value: Value = yaml_serde::from_str(text).unwrap();
             assert_eq!(js_string(&value).as_deref(), Some(spelled), "{text}");
         }
