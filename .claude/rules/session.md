@@ -84,10 +84,9 @@ baseline written by one build is read by another, and a report is written
 against the names. Add one line to the `wire_enum!` block (it writes `ALL`, `from_str` and
 `as_str`, and the exhaustive match forces the rest). Where a shipped document
 depends on the new name, add it to the `CONTRACTS` table
-([file: crates/harness-core/tests/plugin_prose_sync.rs :: const CONTRACTS]) as `Type.field` **and
-move that document's declared citation count**: the count is the guard's
-denominator, so a document that gains a citation fails the build until the
-citation is either watched or the count is moved deliberately.
+([file: crates/harness-core/tests/plugin_prose_sync.rs :: const CONTRACTS]) as `Type.field`
+and cite it in a code span: the guard fails when the type stops carrying the
+field or the document stops citing it.
 
 A variant no input can produce is deleted rather than kept.
 
