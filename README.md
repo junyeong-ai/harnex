@@ -277,10 +277,10 @@ rules fail instead of returning a partial instruction set. Rule
 globs share their grammar with validation, and a glob with no `/` but a
 trailing one matches at every depth. Claude Code's documentation does not say
 whether a trailing `/**` is dropped before matching or whether case is folded,
-so a rule is returned where either reading covers a target — as written, or
-with the `/**` dropped, so that `src/**` is a `src` directory or file at every
-depth, and case folded — naming a rule that may not load rather than leaving
-out one that does. A rule whose
+and neither answer implies the other, so a rule is returned where any
+pairing covers a target — the `/**` kept or dropped (dropped, `src/**` is a
+`src` directory or file at every depth), case kept or folded — naming a rule
+that may not load rather than leaving out one that does. A rule whose
 `paths:` may be split, expanded or trimmed otherwise than its syntax says,
 or holds a glob gitignore matchers read differently — the documentation does
 not say which one Claude Code uses — one that can match nothing it spells, an escape of a letter, a digit, `\`, `/`,

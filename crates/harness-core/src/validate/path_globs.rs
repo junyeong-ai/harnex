@@ -3,14 +3,14 @@
 //!
 //! The memory page (<https://code.claude.com/docs/en/memory>) gives a table of
 //! what five globs match and says nothing of whether a trailing `/**` reaches
-//! the matcher or whether case is folded. So a value has two readings: the
-//! globs as written, in gitignore's syntax with case kept, and the globs with
-//! one trailing `/**` dropped and case folded. They part only where
-//! [`Reading`] says, and each consumer takes the side that errs its safe way:
-//! `context resolve` names a rule either reading covers, and
-//! [`PathsReadingAuditor`] reports a value whose dropped `/**` parts them on a
-//! file the project has, case folded on both sides, with a spelling both read
-//! alike.
+//! the matcher or whether case is folded, and neither answer implies the
+//! other, so a value has four readings ([`Reading`]). Two are named: the globs
+//! as written, in gitignore's syntax with case kept, and the globs with one
+//! trailing `/**` dropped and case folded. Each consumer takes the side that
+//! errs its safe way: `context resolve` names a rule any of the four covers,
+//! and [`PathsReadingAuditor`] reports a value whose dropped `/**` parts the
+//! named two on a file the project has, case folded on both sides, with a
+//! spelling both read alike.
 //!
 //! The page documents the value's shape ("Accepts a YAML list or a
 //! comma-separated string"), brace expansion under a shared budget, and that a
@@ -89,8 +89,9 @@ pub(crate) fn is_answerable(target: &str) -> bool {
     !target.contains(LINE_TERMINATORS)
 }
 
-/// How a glob is read. The memory page settles neither field, so a
-/// consumer reads a value both ways ([`Self::ALL`]).
+/// How a glob is read. The memory page settles neither field and neither
+/// implies the other, so a consumer that must miss no reading takes every
+/// pairing ([`Self::ALL`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Reading {
     drops_trailing_globstar: bool,
@@ -112,7 +113,18 @@ impl Reading {
         folds_case: false,
     };
 
-    pub(crate) const ALL: [Self; 2] = [Self::DROPPED, Self::AS_WRITTEN];
+    pub(crate) const ALL: [Self; 4] = [
+        Self::DROPPED,
+        Self::AS_WRITTEN,
+        Self {
+            drops_trailing_globstar: true,
+            folds_case: false,
+        },
+        Self {
+            drops_trailing_globstar: false,
+            folds_case: true,
+        },
+    ];
 }
 
 /// The globs a `paths:` value declares, in order, every one in the grammar

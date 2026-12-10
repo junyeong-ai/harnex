@@ -485,9 +485,9 @@ at work, which can show either one wrong.
   Each entry is split at every comma outside braces — inside `[...]` too —
   and trimmed, and brace groups are expanded. The page's table says what five
   globs match and not whether a trailing `/**` reaches the matcher or whether
-  case is folded, so harnex reads a value both ways: as written with case
-  kept, and with one trailing `/**` dropped from each glob and case folded.
-  `context resolve` returns a rule either reading covers. The last glob a
+  case is folded, and neither answer implies the other. `context resolve`
+  returns a rule any pairing covers: one trailing `/**` kept or dropped from
+  each glob, case kept or folded. The last glob a
   path matches decides, so a `!` glob narrows only the globs before it, and a
   file under a matched directory stays matched whatever a later `!` glob
   says. A glob whose only `/` is a trailing one matches at every depth —

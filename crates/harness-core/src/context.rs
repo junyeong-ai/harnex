@@ -10,8 +10,8 @@
 //! directory asks, except under a `harness.toml` that is not a repository's
 //! top, whose directory answers for its files only to a call made beneath it.
 //!
-//! A rule is named when either [`path_globs::Reading`] of its `paths:` covers
-//! a target. The memory page does not say whether a trailing `/**` reaches
+//! A rule is named when any [`path_globs::Reading`] of its `paths:` covers a
+//! target. The memory page does not say whether a trailing `/**` reaches
 //! the matcher or whether case is folded, and a rule named that does not load
 //! costs a reader less than one left out that does.
 
@@ -908,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_names_a_rule_either_reading_of_its_paths_covers() {
+    fn resolve_names_a_rule_any_reading_of_its_paths_covers() {
         let temp = fixture();
         put(
             temp.path(),
@@ -920,12 +920,28 @@ mod tests {
             ".claude/rules/notes.md",
             "---\npaths: ['notes/*.md', '!notes/README.md']\n---\n",
         );
+        put(
+            temp.path(),
+            ".claude/rules/folded.md",
+            "---\npaths: ['LIB/*', '!docs/**']\n---\n",
+        );
+        put(
+            temp.path(),
+            ".claude/rules/dropped.md",
+            "---\npaths: ['src/**', '!SRC/**']\n---\n",
+        );
         for (file, rule) in [
             // Only with the trailing `/**` dropped: a `src` directory at any
             // depth.
             ("apps/src/a.ts", ".claude/rules/source.md"),
             // Only as written, case kept: the `!` glob leaves this one in.
             ("notes/readme.md", ".claude/rules/notes.md"),
+            // Only case folded with the `/**` kept: dropped, `!docs` takes a
+            // file named `docs` out at any depth.
+            ("lib/docs", ".claude/rules/folded.md"),
+            // Only the `/**` dropped with case kept: folded, `!SRC` would
+            // take `src` back out.
+            ("apps/src/a.ts", ".claude/rules/dropped.md"),
         ] {
             let out = resolve(&at(temp.path()), &[file.into()]).unwrap();
             assert!(out.required_instructions.contains(&rule.into()), "{file}");

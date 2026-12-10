@@ -21,9 +21,10 @@ in its prompt stays text.
 
 `validate::path_globs` owns the `paths:` grammar shared by rule and skill
 validation, `context resolve` and check's `paths-reading` arm; its module doc
-states what `DeclaredPaths::read` refuses and where the two `Reading`s part.
-The memory page settles neither reading, so `context resolve` names a rule
-either one covers and the arm names a value they part on. A
+states what `DeclaredPaths::read` refuses and how a `Reading` pairs the two
+questions the memory page leaves open, whether a trailing `/**` is dropped and
+whether case is folded. `context resolve` names a rule any pairing covers, and
+the arm names a value the drop parts. A
 refusal is a `Defect` naming a spelling every reader takes alike, never a match
 as one gitignore matcher would make it: the memory page does not say which
 matcher Claude Code uses, and a refusal costs a finding whose hint reads alike
