@@ -293,7 +293,8 @@ not say which one Claude Code uses — one that can match nothing it spells, an 
 characters and ascending ranges within one kind, fails resolution, and
 `check` names a rewrite. `paths-reading-differs` names a rule or skill whose
 `paths:` covers other project files with a trailing `/**` dropped than as
-written, with a spelling both readings take alike. The result describes declared
+written, with case folded or kept alike on both sides, and a spelling every
+reading takes alike. The result describes declared
 scope, not Claude's runtime loading limits. This is not Claude's memory
 runtime: imports, memory exclusions, user memory, output styles, a Project
 instructions value other than the default, hooks and lifecycle orchestration

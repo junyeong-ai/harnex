@@ -8,9 +8,9 @@
 //! as written, in gitignore's syntax with case kept, and the globs with one
 //! trailing `/**` dropped and case folded. Each consumer takes the side that
 //! errs its safe way: `context resolve` names a rule any of the four covers,
-//! and [`PathsReadingAuditor`] reports a value whose dropped `/**` parts the
-//! named two on a file the project has, case folded on both sides, with a
-//! spelling both read alike.
+//! and [`PathsReadingAuditor`] reports a value whose dropped `/**` changes what
+//! it covers of the project's files, with case folded on both sides or kept on
+//! both, with a spelling every reading takes alike.
 //!
 //! The page documents the value's shape ("Accepts a YAML list or a
 //! comma-separated string"), brace expansion under a shared budget, and that a
@@ -39,7 +39,7 @@
 //! answers for a path holding one ([`is_answerable`]): `context resolve`
 //! refuses such a target, and the auditor compares no such file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -575,23 +575,25 @@ impl PathsReadingAuditor {
     pub(crate) fn audit(&self, paths: &DroppingPaths) -> Option<Finding> {
         let declared = &paths.declared;
         let dropping: Vec<&Glob> = declared.globs.iter().filter(|glob| glob.drops()).collect();
-        // Both sides fold case, as the dropped reading does, so the dropped
-        // `/**` is the one difference left between them.
-        let folds_case = Reading::DROPPED.folds_case;
-        // Every other glob matches alike on both sides, so a file no
-        // dropping glob may part is covered alike.
-        let candidates: Vec<&str> = self
-            .files
-            .iter()
-            .zip(&self.segments)
-            .filter(|(_, segments)| {
-                dropping
-                    .iter()
-                    .any(|glob| glob.may_part(segments, folds_case))
+        // The dropped `/**` is judged with case folded on both sides and with
+        // it kept on both, so the drop is the one difference between the two
+        // sides compared, and a difference either case reading shows counts.
+        let sides: Vec<(bool, Vec<usize>)> = [true, false]
+            .into_iter()
+            .map(|folds_case| {
+                // Every other glob matches alike on both sides, so a file no
+                // dropping glob may part is covered alike.
+                let candidates = (0..self.files.len())
+                    .filter(|&file| {
+                        dropping
+                            .iter()
+                            .any(|glob| glob.may_part(&self.segments[file], folds_case))
+                    })
+                    .collect();
+                (folds_case, candidates)
             })
-            .map(|(file, _)| file.as_str())
             .collect();
-        let covers = |drops: &[bool]| {
+        let covers = |drops: &[bool], folds_case: bool, candidates: &[usize]| {
             let globs = declared
                 .globs
                 .iter()
@@ -604,28 +606,53 @@ impl PathsReadingAuditor {
                     })
                 })
                 .collect();
-            PathScope { globs, folds_case }.covers_each(&candidates)
+            let files: Vec<&str> = candidates
+                .iter()
+                .map(|&file| self.files[file].as_str())
+                .collect();
+            PathScope { globs, folds_case }.covers_each(&files)
         };
         let all_drops: Vec<bool> = declared.globs.iter().map(Glob::drops).collect();
-        let dropped = covers(&all_drops);
-        let written = covers(&vec![false; all_drops.len()]);
-        let (applied, withheld): (Vec<usize>, Vec<usize>) = (0..candidates.len())
-            .filter(|&i| dropped[i] != written[i])
-            .partition(|&i| dropped[i]);
+        let none = vec![false; all_drops.len()];
+        let written: Vec<Vec<bool>> = sides
+            .iter()
+            .map(|(folds_case, candidates)| covers(&none, *folds_case, candidates))
+            .collect();
+        let mut applied = BTreeSet::new();
+        let mut withheld = BTreeSet::new();
+        for ((folds_case, candidates), written) in sides.iter().zip(&written) {
+            let dropped = covers(&all_drops, *folds_case, candidates);
+            for (at, &file) in candidates.iter().enumerate() {
+                if dropped[at] != written[at] {
+                    if dropped[at] {
+                        &mut applied
+                    } else {
+                        &mut withheld
+                    }
+                    .insert(file);
+                }
+            }
+        }
         if applied.is_empty() && withheld.is_empty() {
             return None;
         }
         // Each glob in turn keeps its dropped `/**` where the value still
-        // covers what it does as written, so applying every rewrite left
-        // clears the finding.
-        let mut drops = vec![false; all_drops.len()];
+        // covers what it does as written under both case readings, so applying
+        // every rewrite left clears the finding.
+        let mut drops = none.clone();
         let mut rewrites: Vec<String> = Vec::new();
         for (index, glob) in declared.globs.iter().enumerate() {
             if !glob.drops() {
                 continue;
             }
             drops[index] = true;
-            if covers(&drops) != written {
+            let parts = sides
+                .iter()
+                .zip(&written)
+                .any(|((folds_case, candidates), written)| {
+                    covers(&drops, *folds_case, candidates) != *written
+                });
+            if parts {
                 drops[index] = false;
                 let rewrite = glob.rewrite();
                 if !rewrites.contains(&rewrite) {
@@ -638,14 +665,14 @@ impl PathsReadingAuditor {
             parts.push(format!(
                 "applies to {} the globs as written leave out, such as `{}`",
                 file_count(applied.len()),
-                candidates[first]
+                self.files[first]
             ));
         }
         if let Some(&first) = withheld.first() {
             parts.push(format!(
                 "does not apply to {} the globs as written cover, such as `{}`",
                 file_count(withheld.len()),
-                candidates[first]
+                self.files[first]
             ));
         }
         Some(Finding {
@@ -2064,7 +2091,7 @@ mod tests {
     }
 
     #[test]
-    fn auditor_folds_case_on_both_sides() {
+    fn auditor_compares_with_case_folded_and_with_case_kept() {
         assert!(audit(&["Docs/a.md"], "\"docs/*.md\"").is_none());
         assert!(audit(&["src/a.ts", "SRC/b.ts"], "\"src/**\"").is_none());
         let finding = audit(&["docs/a.md", "apps/Docs/b.md"], "\"docs/**\"")
@@ -2081,6 +2108,11 @@ mod tests {
             "{}",
             finding.message
         );
+        // Folded, `!A.md` takes `a.md` out either way; kept, it does not, and
+        // the dropped `/**` reaches the file itself.
+        let finding = audit(&["a.md"], "[\"a.md/**\", \"!A.md\"]")
+            .expect("with case kept, the dropped `/**` reaches `a.md`");
+        assert!(finding.message.ends_with("`a.md`"), "{}", finding.message);
     }
 
     #[test]
