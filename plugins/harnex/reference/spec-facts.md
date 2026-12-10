@@ -476,10 +476,12 @@ contradict both a page and the binary's own schema.
   one kind, whose members it hands to a JavaScript regex. Any other escape,
   as in `\.github/**`, reads as its character.
 - **A `paths:` list is bounded before it is matched.** Brace groups multiply,
-  and the whole list shares one budget of 1,000 expanded patterns and
-  4,194,304 UTF-16 code units, each intermediate expansion counted (brace-free
-  patterns do not count against it). A pattern that would exceed
-  the budget is used UNEXPANDED, so its literal braces match nothing. A
+  and the whole list shares one budget of 1,000 expanded patterns and 4 MiB
+  (brace-free patterns do not count against it). The page names neither the
+  unit nor whether an intermediate expansion counts, so harnex counts UTF-8
+  bytes, never fewer than UTF-16 units, and every intermediate. A pattern that
+  would exceed the budget is used UNEXPANDED, so its literal braces match
+  nothing. A
   pattern the bundled `ignore` cannot compile is dropped and matches nothing:
   a `[` that does not open a bracket expression (escape it:
   `photos \[2024/**`), or an escaped `\` before a `/**/` (match it with `?`).

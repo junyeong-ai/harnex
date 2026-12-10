@@ -281,9 +281,9 @@ impl fmt::Display for DefectKind {
             ),
             Self::BraceLimit => write!(
                 f,
-                "expands past what Claude Code expands one `paths:` value to (1,000 globs, \
-                 4,194,304 UTF-16 code units with every intermediate expansion counted), so it \
-                 is read with its braces"
+                "expands past the budget one `paths:` value shares (1,000 patterns and 4 MiB, \
+                 counted in bytes with every intermediate expansion), so it is read with its \
+                 braces"
             ),
             Self::UnexpandedGroup => write!(
                 f,
@@ -1300,11 +1300,17 @@ fn expanded(value: &yaml_serde::Value) -> Vec<Piece> {
         .collect()
 }
 
+/// The memory page: "a rule's whole `paths` list shares one budget of 1,000
+/// expanded patterns and 4 MiB, and patterns without braces don't count
+/// against it", and a pattern that would exceed it is used unexpanded.
 const BRACE_RESULTS_MAX: i64 = 1_000;
 const BRACE_BYTES_MAX: i64 = 4 * 1024 * 1024;
 
-/// What is left of the shared expansion budget, counted in UTF-16 code units
-/// as the runtime counts a string's length.
+/// What is left of the shared expansion budget. The page names neither the
+/// unit of its 4 MiB nor whether an intermediate expansion counts, so the
+/// length is in UTF-8 bytes, never fewer than a string's UTF-16 units, and
+/// every intermediate is counted: a value is called over the budget no later
+/// than any of those readings would call it.
 struct BraceBudget {
     results: i64,
     bytes: i64,
@@ -1338,7 +1344,7 @@ fn expand_braces(text: String, budget: &mut BraceBudget) -> Piece {
             defect: None,
         };
     }
-    let length = js_len(&text);
+    let length = text.len() as i64;
     let mut defect = None;
     let mut globs = Vec::new();
     let mut pending = vec![text.clone()];
@@ -1357,7 +1363,7 @@ fn expand_braces(text: String, budget: &mut BraceBudget) -> Piece {
         };
         let raw: Vec<&str> = body.split(',').collect();
         defect = defect.or_else(|| group_defect(head, body, &raw));
-        budget.bytes -= js_len(&glob);
+        budget.bytes -= glob.len() as i64;
         let count = (globs.len() + pending.len() + raw.len()) as i64;
         if budget.bytes < 0 || count > budget.results || count * length > budget.bytes {
             return Piece {
@@ -1434,10 +1440,6 @@ fn is_js_space(c: char) -> bool {
                 | '\u{3000}'
                 | '\u{feff}'
     )
-}
-
-fn js_len(text: &str) -> i64 {
-    text.encode_utf16().count() as i64
 }
 
 #[cfg(test)]
@@ -1541,16 +1543,18 @@ mod tests {
         assert_eq!(shared.last().map(String::as_str), Some(second.as_str()));
         assert_eq!(over_budget(&value(&["{}.md"])), [false]);
 
-        // Lengths in UTF-16 code units; `가` is one unit and three UTF-8 bytes.
-        let piece = |units: usize, prefix: &str| {
-            format!("{prefix}{}{{a,b}}", "가".repeat(units - 5 - prefix.len()))
-        };
-        assert_eq!(globs(&value(&[&piece(1_398_101, "")])).len(), 2);
-        let over = piece(1_398_102, "");
+        // Lengths in UTF-8 bytes; `가` is three of them and one UTF-16 unit.
+        // Two alternatives and the glob they came from spend three lengths,
+        // so 1,398,101 bytes is the longest glob that expands.
+        let piece =
+            |syllables: usize, prefix: &str| format!("{prefix}{}{{a,b}}", "가".repeat(syllables));
+        assert_eq!(piece(466_032, "").len(), 1_398_101);
+        assert_eq!(globs(&value(&[&piece(466_032, "")])).len(), 2);
+        let over = piece(466_033, "");
         assert_eq!(globs(&value(&[&over])), [over.as_str()]);
-        let second = piece(700_000, "x");
+        let second = piece(233_333, "x");
         assert_eq!(globs(&value(&[&second])).len(), 2);
-        let shared = globs(&value(&[&piece(700_000, ""), &second]));
+        let shared = globs(&value(&[&piece(233_333, ""), &second]));
         assert_eq!(shared.len(), 3);
         assert_eq!(shared.last().map(String::as_str), Some(second.as_str()));
 
