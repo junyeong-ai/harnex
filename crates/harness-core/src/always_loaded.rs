@@ -806,17 +806,26 @@ impl Walk<'_> {
     /// names a file.
     fn import(&mut self, importer: &Path, from: &Path, written: &Written, depth: usize) {
         let mut outside = None;
-        for token in written.tokens() {
+        // Where the quotes a token opened close: an `@` before it sits inside
+        // them and opens no import.
+        let mut quoted_until = 0;
+        for (at, token) in written.tokens() {
+            if at < quoted_until {
+                continue;
+            }
             // Wrapped in quotes as written, the token imports nothing, whatever
-            // a `#` in it would cut; and the quotes close where the run ends, so
-            // every later `@` sits inside them.
+            // a `#` in it would cut, and its quotes close where the run ends.
             if readings(token).1 {
                 break;
             }
             let Some(target) = import_target(token) else {
                 continue;
             };
-            let (readings, _) = readings(&target);
+            let (readings, wrapped) = readings(&target);
+            if wrapped {
+                // The `#` that cut the token closed these quotes.
+                quoted_until = at + 1 + token.find('#').unwrap_or(token.len());
+            }
             let mut names_a_file = false;
             for reading in &readings {
                 if reading.starts_with("~/") {
@@ -1058,9 +1067,10 @@ struct Written {
 }
 
 impl Written {
-    /// The token after each `@`, the first `@`'s first.
-    fn tokens(&self) -> impl Iterator<Item = &str> {
-        self.ats.iter().map(|&at| &self.text[at + 1..])
+    /// The token after each `@`, the first `@`'s first, with where that `@`
+    /// sits in the run.
+    fn tokens(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.ats.iter().map(|&at| (at, &self.text[at + 1..]))
     }
 }
 
@@ -2037,7 +2047,7 @@ mod tests {
             panic!("one run, one Written: {}", out.len());
         };
         assert_eq!(written.text.len(), PATH_MAX_BYTES + 1);
-        let lengths: Vec<usize> = written.tokens().map(str::len).collect();
+        let lengths: Vec<usize> = written.tokens().map(|(_, token)| token.len()).collect();
         assert_eq!(lengths.first(), Some(&PATH_MAX_BYTES));
         assert_eq!(lengths.last(), Some(&0));
         assert_eq!(lengths.len(), PATH_MAX_BYTES + 1);
@@ -2056,6 +2066,7 @@ mod tests {
                  @+plus.md and @@docs/at.md\n\n@\"docs/quoted.md\" and @'docs/quoted.md'\n\n\
                  @'named.md' and @\"named.md\". and @'q@inner.md'\n\n\
                  @\"draft#@frag.md#section\" and @\"a.md\"#x@docs/after.md\n\n\
+                 @\"a@b.md\"#x@docs/c.md\n\n\
                  @docs/anchor.md#intro\n",
             ),
             ("'named.md'", "x"),
@@ -2064,6 +2075,8 @@ mod tests {
             ("frag.md", "x"),
             ("\"draft", "x"),
             ("docs/after.md", "x"),
+            ("b.md\"", "x"),
+            ("docs/c.md", "x"),
             ("docs/start.md", "x"),
             ("docs/space.md", "x"),
             ("docs/heading.md", "x"),
@@ -2090,6 +2103,7 @@ mod tests {
                 "docs/after.md",
                 "docs/anchor.md",
                 "docs/at.md",
+                "docs/c.md",
                 "docs/comment.md",
                 "docs/dot.md",
                 "docs/heading.md",
