@@ -53,7 +53,8 @@
 //! - `@path` imports a file wherever the token after an `@` names one, outside
 //!   the code spans and fenced code blocks the memory page says import
 //!   parsing skips; a path wrapped in quotes, which it says imports nothing,
-//!   keeps its quotes and names no file. The page says nothing of the
+//!   is not read, nor is a token after an `@` inside those quotes. The page
+//!   says nothing of the
 //!   character before the `@`, of the path's first character, or of HTML
 //!   comments and indented code, so an `@` after any character, a path opening
 //!   with any character, and a token in a comment or indented code all count:
@@ -807,7 +808,7 @@ impl Walk<'_> {
             let Some(target) = import_target(token) else {
                 continue;
             };
-            let readings = readings(&target);
+            let (readings, wrapped) = readings(&target);
             let mut names_a_file = false;
             for reading in &readings {
                 if reading.starts_with("~/") {
@@ -828,6 +829,11 @@ impl Walk<'_> {
                     file: self.relative(importer),
                     written: token.to_string(),
                 });
+            }
+            // The quotes close where the run ends, so every later `@` sits
+            // inside them.
+            if wrapped {
+                break;
             }
         }
         if let Some(token) = outside {
@@ -1175,14 +1181,19 @@ fn import_target(written: &str) -> Option<String> {
 
 /// The paths an import may name: as written, and for one ending in `.` or
 /// `,`, without that character as well — the memory page does not say which
-/// one loads. A path wrapped in quotes is none of them: the page says it
-/// "isn't imported at all", whatever file carries that name.
-fn readings(path: &str) -> Vec<&str> {
+/// one loads. A reading wrapped in quotes is left out, since the page says
+/// such a path "isn't imported at all", whatever file carries that name; the
+/// second value says one was.
+fn readings(path: &str) -> (Vec<&str>, bool) {
     let all = match path.strip_suffix(['.', ',']) {
         Some(bare) if !bare.is_empty() => vec![bare, path],
         _ => vec![path],
     };
-    all.into_iter().filter(|reading| !quoted(reading)).collect()
+    let wrapped = all.iter().any(|reading| quoted(reading));
+    (
+        all.into_iter().filter(|reading| !quoted(reading)).collect(),
+        wrapped,
+    )
 }
 
 /// Whether `path` opens and closes with the same quote mark.
@@ -2039,10 +2050,12 @@ mod tests {
                  <!-- @docs/comment.md -->\n\nsee @docs/sp\\ ace.md here\n\n@docs/missing.md\n\n\
                  @docs\n\nline one\n@docs/wrapped.md\n\n<div> @docs/html.md --></div>\n\n\
                  @+plus.md and @@docs/at.md\n\n@\"docs/quoted.md\" and @'docs/quoted.md'\n\n\
-                 @'named.md' and @\"named.md\".\n\n@docs/anchor.md#intro\n",
+                 @'named.md' and @\"named.md\". and @'q@inner.md'\n\n\
+                 @docs/anchor.md#intro\n",
             ),
             ("'named.md'", "x"),
             ("\"named.md\"", "x"),
+            ("inner.md'", "x"),
             ("docs/start.md", "x"),
             ("docs/space.md", "x"),
             ("docs/heading.md", "x"),
