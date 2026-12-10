@@ -805,6 +805,7 @@ impl Walk<'_> {
     fn import(&mut self, importer: &Path, from: &Path, written: &Written, depth: usize) {
         let mut outside = None;
         for token in written.tokens() {
+            let wrapped_as_written = readings(token).1;
             let Some(target) = import_target(token) else {
                 continue;
             };
@@ -831,8 +832,8 @@ impl Walk<'_> {
                 });
             }
             // The quotes close where the run ends, so every later `@` sits
-            // inside them.
-            if wrapped {
+            // inside them, a `#` between or not.
+            if wrapped || wrapped_as_written {
                 break;
             }
         }
@@ -2051,11 +2052,13 @@ mod tests {
                  @docs\n\nline one\n@docs/wrapped.md\n\n<div> @docs/html.md --></div>\n\n\
                  @+plus.md and @@docs/at.md\n\n@\"docs/quoted.md\" and @'docs/quoted.md'\n\n\
                  @'named.md' and @\"named.md\". and @'q@inner.md'\n\n\
+                 @\"draft#@frag.md#section\"\n\n\
                  @docs/anchor.md#intro\n",
             ),
             ("'named.md'", "x"),
             ("\"named.md\"", "x"),
             ("inner.md'", "x"),
+            ("frag.md", "x"),
             ("docs/start.md", "x"),
             ("docs/space.md", "x"),
             ("docs/heading.md", "x"),
