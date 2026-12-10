@@ -53,7 +53,7 @@ const OWNER: [&str; 9] = [
 const NOT_RESTATEMENTS: [(&str, &str); 4] = [
     (
         "plugins/harnex/reference/spec-facts.md",
-        "Claude Code's vocabulary, measured from transcripts — the field is the runtime's to name",
+        "Claude Code's vocabulary, as /en/hooks names it — the field is the runtime's to name",
     ),
     (
         "hooks/check-on-stop.sh",
