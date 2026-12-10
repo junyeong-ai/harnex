@@ -256,6 +256,7 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         overrides: &settings.skill_overrides,
         seen: HashMap::new(),
         counted: HashSet::new(),
+        examined: BTreeSet::new(),
         listed: HashSet::new(),
         agents: HashSet::new(),
         members: Vec::new(),
@@ -681,6 +682,10 @@ struct Walk<'a> {
     /// Canonical paths of memory files already counted: a file counts once,
     /// under the first route that loads it.
     counted: HashSet<PathBuf>,
+    /// Memory files already read as a kind: read again as that kind and no
+    /// deeper than [`Self::seen`] records, a file decides nothing new, so a
+    /// file named many times is read once rather than once per name.
+    examined: BTreeSet<(PathBuf, MemberKind)>,
     /// Canonical paths of skills and commands already listed, and agent names
     /// already registered: a file reached twice is listed once, and an agent
     /// name is the nearest level's.
@@ -753,9 +758,20 @@ impl Walk<'_> {
         let limit = (kind == MemberKind::Memory
             || path.file_name() == Some(std::ffi::OsStr::new("CLAUDE.md")))
         .then_some(CLAUDE_MD_LIMIT);
-        let Some((target, source)) = read(path, limit) else {
+        let Some(target) = locate(path, limit) else {
             return false;
         };
+        let walked = self
+            .seen
+            .get(&target)
+            .is_some_and(|&walked| walked <= depth);
+        if walked && self.examined.contains(&(target.clone(), kind)) {
+            return true;
+        }
+        let Some(source) = load(&target) else {
+            return false;
+        };
+        self.examined.insert((target.clone(), kind));
         let read = read_memory(&source.body, kind == MemberKind::Memory);
         let text = runtime_trim(&read.text);
         let loads =
@@ -763,11 +779,7 @@ impl Walk<'_> {
         if loads && !text.is_empty() && self.counted.insert(target.clone()) {
             self.admit(kind, path, &target, text);
         }
-        if self
-            .seen
-            .get(&target)
-            .is_some_and(|&walked| walked <= depth)
-        {
+        if walked {
             return true;
         }
         self.seen.insert(target.clone(), depth);
@@ -922,13 +934,23 @@ impl Source {
 /// and text — or `None` where the runtime loads nothing: not a regular file,
 /// over `limit` bytes where its kind has one, or unreadable.
 fn read(path: &Path, limit: Option<u64>) -> Option<(PathBuf, Source)> {
+    let target = locate(path, limit)?;
+    let source = load(&target)?;
+    Some((target, source))
+}
+
+/// The content's canonical path for `path`, as [`read`] finds it, without
+/// reading the content.
+fn locate(path: &Path, limit: Option<u64>) -> Option<PathBuf> {
     let target = std::fs::canonicalize(path).ok()?;
     let metadata = std::fs::metadata(&target).ok()?;
-    if !metadata.is_file() || limit.is_some_and(|limit| metadata.len() > limit) {
-        return None;
-    }
-    let bytes = std::fs::read(&target).ok()?;
-    Some((target, Source::parse(&String::from_utf8_lossy(&bytes))))
+    (metadata.is_file() && limit.is_none_or(|limit| metadata.len() <= limit)).then_some(target)
+}
+
+/// The content at a path [`locate`] found.
+fn load(target: &Path) -> Option<Source> {
+    let bytes = std::fs::read(target).ok()?;
+    Some(Source::parse(&String::from_utf8_lossy(&bytes)))
 }
 
 /// Frontmatter keys, and none where the YAML does not parse or is not a
