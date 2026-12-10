@@ -196,16 +196,34 @@ mod tests {
     }
 
     #[test]
-    fn timestamp_schema_describes_the_string_jiff_writes() {
+    fn a_timestamp_is_described_as_the_string_jiff_writes_and_its_null_is_admitted() {
         let written = serde_json::to_value(jiff::Timestamp::UNIX_EPOCH).unwrap();
         assert_eq!(written, "1970-01-01T00:00:00Z");
-        let schema = <TimestampSchema as schemars::JsonSchema>::json_schema(
-            &mut schemars::SchemaGenerator::default(),
-        );
+        let event = schema_for(SchemaTarget::Event);
         assert_eq!(
-            schema.as_value(),
-            &serde_json::json!({ "type": "string", "format": "date-time" })
+            event["properties"]["timestamp"],
+            serde_json::json!({ "type": "string", "format": "date-time" })
         );
+
+        let coverage = serde_json::to_value(crate::session::Coverage::default()).unwrap();
+        let schema = to_value(schemars::schema_for!(crate::session::Coverage));
+        let nulls: Vec<&String> = coverage
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(_, value)| value.is_null())
+            .map(|(name, _)| name)
+            .collect();
+        assert!(!nulls.is_empty());
+        for name in nulls {
+            let admits = &schema["properties"][name]["type"];
+            assert!(
+                admits
+                    .as_array()
+                    .is_some_and(|t| t.contains(&Value::from("null"))),
+                "{name} is written as null but described as {admits}"
+            );
+        }
     }
 
     #[test]

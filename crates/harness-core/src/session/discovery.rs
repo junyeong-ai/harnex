@@ -176,6 +176,27 @@ mod tests {
         assert_eq!(err.code(), crate::error::ErrorCode::SessionRootUnreadable);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_directory_under_a_root_is_reported_with_its_cause() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let locked = dir.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads a mode-000 directory regardless, and nothing is refused.
+        let refused = std::fs::read_dir(&locked).is_err();
+        let result = discover_with_home(&roots(&[dir.path()]), None);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if !refused {
+            return;
+        }
+        let err = result.unwrap_err();
+        assert_eq!(err.code(), crate::error::ErrorCode::SessionRootUnreadable);
+        let cause = std::io::Error::from_raw_os_error(13).to_string();
+        assert!(err.to_string().contains(&cause), "{err}");
+    }
+
     #[test]
     fn empty_root_is_an_empty_corpus_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
