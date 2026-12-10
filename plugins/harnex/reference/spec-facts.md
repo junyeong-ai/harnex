@@ -465,8 +465,8 @@ at work, which can show either one wrong.
   harnex lists every skill and command at every level, a skill waiting on
   `paths:` included. The home directory's `.claude/` is the user's and is
   not counted.
-- **Target ≤ 200 lines** per file; longer reduces adherence. A file over 4 MiB
-  is skipped whole rather than truncated.
+- **Target ≤ 200 lines** per file; longer reduces adherence. A `CLAUDE.md`
+  over 4 MiB is skipped whole rather than truncated.
 - **A file that loads on demand is cut** (2.1.309+): a subdirectory
   `CLAUDE.md`, or a rules file that loads on demand, past 40,000 characters at
   a 200K-token context window (at 1M, 200,000 on Claude Opus 4.6 and Sonnet
@@ -556,8 +556,10 @@ at work, which can show either one wrong.
   that does not parse sets no field: a rule loads as if it had no `paths:` (so
   `paths: **/*.ts`, an alias to YAML, loads it every session), a skill and an
   output style load with every field unset, and a project agent is skipped. A
-  memory file over 4 MiB is skipped; no page names a limit for a skill,
-  command, agent or output style, and harnex counts each whatever its size.
+  `CLAUDE.md` over 4 MiB is skipped; the page's "skips a file over 4 MiB"
+  does not say which other files, and no page names a limit for a skill,
+  command, agent or output style, so harnex counts every other file whatever
+  its size.
   No page says where the closing `---` falls or how a file is decoded. harnex
   closes the block at the next `---` wherever it falls, mid-line included —
   no close is safe for every check, since a mid-line one counts more body and

@@ -26,9 +26,10 @@
 //!   `.claude/AGENTS.md` load in their place at every level when no level
 //!   holds either ([`reads_agents_md`]).
 //! - A file loads only as a regular file, decoded as UTF-8 with invalid bytes
-//!   replaced, and a memory file only within [`MEMORY_FILE_LIMIT`], the 4 MiB
-//!   the memory page names. No page names a limit for a skill, command, agent
-//!   or output style, so each counts whatever its size.
+//!   replaced, and a `CLAUDE.md` only within [`CLAUDE_MD_LIMIT`], the 4 MiB
+//!   the memory page names for one. It names no limit for a rule, an import,
+//!   `CLAUDE.local.md`, `AGENTS.md`, a skill, command, agent or output style,
+//!   so each counts whatever its size.
 //! - Frontmatter is split as [`frontmatter::split`] reads it; without it the
 //!   whole file is body. YAML that does not parse yields no keys, as the
 //!   memory, skills, output-styles and sub-agents pages say: such a rule loads
@@ -141,9 +142,11 @@ const PATH_MAX_BYTES: usize = 4096;
 /// direction.
 pub const LISTING_ENTRY_CAP: usize = 1536;
 
-/// Bytes past which the runtime skips a memory file whole — `CLAUDE.md`, a
-/// rule, an import.
-pub const MEMORY_FILE_LIMIT: u64 = 4_194_304;
+/// Bytes past which the runtime skips a `CLAUDE.md` whole: "Claude Code skips
+/// a CLAUDE.md file over 4 MiB". The page's other sentence, "skips a file over
+/// 4 MiB", does not say which files, so no other file is skipped by size —
+/// for a budget the over-count is the safe direction.
+pub const CLAUDE_MD_LIMIT: u64 = 4_194_304;
 
 /// Commands and output styles are read from every directory below their root.
 const COMMAND_GLOB: &str = ".claude/commands/**/*.md";
@@ -731,7 +734,7 @@ impl Walk<'_> {
     }
 
     /// A memory file and what it imports, and whether the runtime reads it:
-    /// neither excluded nor past its size limit. It counts once, on the first
+    /// not excluded, and for a `CLAUDE.md`, within [`CLAUDE_MD_LIMIT`]. It counts once, on the first
     /// route that may load it: a rule only where its `paths:` scopes nothing,
     /// `CLAUDE.md` and an import always. Its imports resolve against the
     /// directory its content lives in, and are followed whether or not the
@@ -741,7 +744,9 @@ impl Walk<'_> {
         if self.excludes.matches(path, kind) {
             return false;
         }
-        let Some((target, source)) = read(path, Some(MEMORY_FILE_LIMIT)) else {
+        let limit = (path.file_name() == Some(std::ffi::OsStr::new("CLAUDE.md")))
+            .then_some(CLAUDE_MD_LIMIT);
+        let Some((target, source)) = read(path, limit) else {
             return false;
         };
         let read = read_memory(&source.body, kind == MemberKind::Memory);
@@ -1935,15 +1940,16 @@ mod tests {
         );
     }
 
-    // The memory page skips a file over 4 MiB; no page names a limit for a
-    // skill, command, agent or output style.
+    // The memory page skips a CLAUDE.md over 4 MiB and names no limit for any
+    // other file.
     #[test]
-    fn only_a_memory_file_has_a_size_limit_and_bad_bytes_are_replaced() {
-        let oversized = "x".repeat(MEMORY_FILE_LIMIT as usize + 1);
+    fn only_a_claude_md_has_a_size_limit_and_bad_bytes_are_replaced() {
+        let oversized = "x".repeat(CLAUDE_MD_LIMIT as usize + 1);
         let large = format!("---\ndescription: z\n---\n{}", "y".repeat(1_048_577));
         let dir = project(&[
-            ("CLAUDE.md", "@big.md\n"),
+            ("CLAUDE.md", "@big.md @docs/CLAUDE.md\n"),
             ("big.md", &oversized),
+            ("docs/CLAUDE.md", &oversized),
             (".claude/skills/large/SKILL.md", &large),
             (".claude/commands/large.md", &large),
         ]);
@@ -1955,7 +1961,8 @@ mod tests {
                 ".claude/CLAUDE.md",
                 ".claude/commands/large.md",
                 ".claude/skills/large/SKILL.md",
-                "CLAUDE.md"
+                "CLAUDE.md",
+                "big.md"
             ]
         );
         assert_eq!(
