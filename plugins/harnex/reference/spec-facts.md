@@ -537,10 +537,10 @@ contradict both a page and the binary's own schema.
   mid-line included; without one the whole file is body. YAML that does not
   parse sets no field: a rule loads as if it had no `paths:` (so
   `paths: **/*.ts`, an alias to YAML, loads it every session), a skill and an
-  output style load with every field unset, and an agent is skipped. A file loads
-  only as a regular file within a size limit — memory files 4 MiB, `SKILL.md`
-  1,000,000 bytes, commands, agents and output styles 1 MiB — decoded as UTF-8
-  with invalid bytes replaced.
+  output style load with every field unset, and an agent is skipped. A memory
+  file over 4 MiB is skipped; no page names a limit for a skill, command,
+  agent or output style, and harnex counts each whatever its size. A file is
+  decoded as UTF-8 with invalid bytes replaced.
 - **Block-level HTML comments in CLAUDE.md files are stripped before
   injection** (free for notes); comments inside code blocks are preserved.
   harnex strips the comments of a top-level HTML block that opens with one in

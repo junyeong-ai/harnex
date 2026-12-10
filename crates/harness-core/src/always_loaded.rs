@@ -22,9 +22,10 @@
 //! - `CLAUDE.md` and `.claude/CLAUDE.md` both load; `AGENTS.md` and
 //!   `.claude/AGENTS.md` load in their place at every level when no level
 //!   holds either ([`reads_agents_md`]).
-//! - A file loads only as a regular file within its kind's size limit
-//!   ([`MEMORY_FILE_LIMIT`], [`SKILL_FILE_LIMIT`], [`DEFINITION_FILE_LIMIT`]),
-//!   decoded as UTF-8 with invalid bytes replaced.
+//! - A file loads only as a regular file, decoded as UTF-8 with invalid bytes
+//!   replaced, and a memory file only within [`MEMORY_FILE_LIMIT`], the 4 MiB
+//!   the memory page names. No page names a limit for a skill, command, agent
+//!   or output style, so each counts whatever its size.
 //! - Frontmatter is split as [`frontmatter::split`] reads it; without it the
 //!   whole file is body. YAML that does not parse yields no keys, as the
 //!   memory, skills, output-styles and sub-agents pages say: such a rule loads
@@ -133,12 +134,6 @@ pub const LISTING_ENTRY_CAP: usize = 1536;
 /// Bytes past which the runtime skips a memory file whole — `CLAUDE.md`, a
 /// rule, an import.
 pub const MEMORY_FILE_LIMIT: u64 = 4_194_304;
-
-/// Bytes past which the runtime skips a skill's `SKILL.md`.
-pub const SKILL_FILE_LIMIT: u64 = 1_000_000;
-
-/// Bytes past which the runtime skips a command, an agent or an output style.
-pub const DEFINITION_FILE_LIMIT: u64 = 1_048_576;
 
 /// Commands and output styles are read from every directory below their root.
 const COMMAND_GLOB: &str = ".claude/commands/**/*.md";
@@ -731,7 +726,7 @@ impl Walk<'_> {
         if self.excludes.matches(path, kind) {
             return false;
         }
-        let Some((target, source)) = read(path, MEMORY_FILE_LIMIT) else {
+        let Some((target, source)) = read(path, Some(MEMORY_FILE_LIMIT)) else {
             return false;
         };
         let read = read_memory(&source.body, kind == MemberKind::Memory);
@@ -824,7 +819,7 @@ impl Walk<'_> {
     fn output_style_in(&mut self, level: &Path, selected: &str) -> Result<bool> {
         let mut by_stem = None;
         for path in discover(level, OUTPUT_STYLE_GLOB)? {
-            let Some((target, source)) = read(&path, DEFINITION_FILE_LIMIT) else {
+            let Some((target, source)) = read(&path, None) else {
                 continue;
             };
             match source.fields.get("name").and_then(js_string) {
@@ -855,11 +850,7 @@ impl Walk<'_> {
     /// One listing entry: a skill or command offered under `name`, or an
     /// agent, which names itself.
     fn listing(&mut self, path: &Path, kind: MemberKind, name: Option<String>) {
-        let limit = match kind {
-            MemberKind::Skill => SKILL_FILE_LIMIT,
-            _ => DEFINITION_FILE_LIMIT,
-        };
-        let Some((target, source)) = read(path, limit) else {
+        let Some((target, source)) = read(path, None) else {
             return;
         };
         let entry = match kind {
@@ -901,11 +892,11 @@ impl Source {
 
 /// The file at `path` as the runtime reads it — its content's canonical path
 /// and text — or `None` where the runtime loads nothing: not a regular file,
-/// over `limit` bytes, or unreadable.
-fn read(path: &Path, limit: u64) -> Option<(PathBuf, Source)> {
+/// over `limit` bytes where its kind has one, or unreadable.
+fn read(path: &Path, limit: Option<u64>) -> Option<(PathBuf, Source)> {
     let target = std::fs::canonicalize(path).ok()?;
     let metadata = std::fs::metadata(&target).ok()?;
-    if !metadata.is_file() || metadata.len() > limit {
+    if !metadata.is_file() || limit.is_some_and(|limit| metadata.len() > limit) {
         return None;
     }
     let bytes = std::fs::read(&target).ok()?;
@@ -1899,21 +1890,17 @@ mod tests {
         );
     }
 
+    // The memory page skips a file over 4 MiB; no page names a limit for a
+    // skill, command, agent or output style.
     #[test]
-    fn a_file_the_runtime_skips_loads_nothing_and_bad_bytes_are_replaced() {
+    fn only_a_memory_file_has_a_size_limit_and_bad_bytes_are_replaced() {
         let oversized = "x".repeat(MEMORY_FILE_LIMIT as usize + 1);
-        let at_limit = "y".repeat(SKILL_FILE_LIMIT as usize - "---\ndescription: z\n---\n".len());
+        let large = format!("---\ndescription: z\n---\n{}", "y".repeat(1_048_577));
         let dir = project(&[
             ("CLAUDE.md", "@big.md\n"),
             ("big.md", &oversized),
-            (
-                ".claude/skills/edge/SKILL.md",
-                &format!("---\ndescription: z\n---\n{at_limit}"),
-            ),
-            (
-                ".claude/skills/over/SKILL.md",
-                &format!("---\ndescription: z\n---\n{at_limit}!"),
-            ),
+            (".claude/skills/large/SKILL.md", &large),
+            (".claude/commands/large.md", &large),
         ]);
         std::fs::write(dir.path().join(".claude/CLAUDE.md"), b"ok \xff\n").unwrap();
         let set = resolve(dir.path()).unwrap();
@@ -1921,7 +1908,8 @@ mod tests {
             paths(&set),
             [
                 ".claude/CLAUDE.md",
-                ".claude/skills/edge/SKILL.md",
+                ".claude/commands/large.md",
+                ".claude/skills/large/SKILL.md",
                 "CLAUDE.md"
             ]
         );
@@ -1931,9 +1919,6 @@ mod tests {
         );
     }
 
-    // The memory page says import parsing skips code spans and fenced code
-    // blocks, and that a quoted path imports nothing; every other `@` token
-    // that names a file counts.
     #[test]
     fn an_import_is_any_token_after_an_at_outside_code_spans_and_fences() {
         let set = loaded(&[
