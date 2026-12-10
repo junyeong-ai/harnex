@@ -222,8 +222,10 @@ at work, which can show either one wrong.
   permission-rule meaning of `/` does not apply); a trailing `/` or `/**` is
   stripped and a directory entry covers what is below it. Before 2.1.224 a
   trailing `/` was passed through, and paths under a `denyRead` or `denyWrite`
-  entry written with one stayed readable and writable; on Linux and
-  WSL2 an entry with `*`, `?` or `[` is skipped. The sandbox also refuses,
+  entry written with one stayed readable and writable. On Linux and WSL2
+  `denyWrite` and `allowWrite` take no wildcard but a trailing `/**`, so
+  `./src/*` covers only a path named `*`; macOS reads `*`, `?` and `[` as
+  patterns in every list. The sandbox also refuses,
   whatever `denyWrite` says, what configures a session in the working
   directory and each one above it, as the page's "Protected paths" names it
   (`guard::floor::sandbox::SANDBOX_PROTECTED`):

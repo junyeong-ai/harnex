@@ -10,10 +10,12 @@
 //! An entry covers a floor path when it names that path or a directory above
 //! it, read as the sandbox reads an entry in project settings: `./` or no
 //! prefix is the project root, and a trailing `/` or `/**` names the directory
-//! itself. Two spellings the sandbox accepts are not coverage here. An absolute
-//! or `~/` path names this checkout on one machine, while
-//! `.claude/settings.json` is every developer's; and an entry carrying `*`, `?`
-//! or `[` is skipped by the Linux and WSL2 sandbox.
+//! itself. Every other character is compared as itself: on Linux and WSL2 a
+//! `denyWrite` entry takes no wildcard but that trailing `/**`, so only what it
+//! names literally holds for every developer, and a `[guard.floor]` path is
+//! literal. An absolute or `~/` path is not coverage here, because it names
+//! this checkout on one machine while `.claude/settings.json` is every
+//! developer's.
 
 /// Paths the sandbox refuses to write whatever `denyWrite` says, in the
 /// working directory and each one above it, as the "Protected paths" section
@@ -76,9 +78,6 @@ fn project_components(entry: &str) -> Option<Vec<&str>> {
         return None;
     }
     let entry = entry.strip_suffix("/**").unwrap_or(entry);
-    if entry.contains(['*', '?', '[']) {
-        return None;
-    }
     let mut components = Vec::new();
     for part in entry.split('/') {
         match part {
@@ -144,14 +143,17 @@ mod tests {
             "/hooks",
             "~/repo/hooks",
             "~",
-            "./hooks/*",
-            "./hook?",
-            "./[h]ooks",
             "../repo/hooks",
             "",
         ] {
             assert_eq!(project_components(deny), None, "{deny}");
         }
+        // macOS reads these as patterns over `hooks`; Linux and WSL2 read
+        // each as the path it spells, which is not `hooks`.
+        assert_eq!(
+            left(&["hooks/"], &["./hooks/*", "./hook?", "./[h]ooks"]),
+            ["hooks/"]
+        );
         // `[guard.floor]` takes `~` as the name of a project directory, and
         // the sandbox reads the same spelling as the home directory.
         assert_eq!(
