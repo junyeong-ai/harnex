@@ -399,76 +399,6 @@ fn run_scaffold_validation(lang: &str) {
             &findings,
         );
     }
-
-    // --- Skill validation: the harnex SKILL.md itself must validate ---
-    // The skill ships with the plugin; we copy it into the project tree's
-    // canonical location (mirroring how an installed plugin's skill would be
-    // discovered) and run SkillValidator. This exercises the full closed-set
-    // surface against the plugin's own contract. Its description names the
-    // modes it drives, so the side-effect heuristic is off for this one file.
-    let plugin_skill =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/harnex/SKILL.md");
-    if plugin_skill.exists() {
-        let dst = proj_root.join(".claude/skills/harnex/SKILL.md");
-        copy_file(&plugin_skill, &dst);
-        let lenient = SkillsPolicy {
-            flag_side_effect_verbs: false,
-            ..skill_policy.clone()
-        };
-        let sv = SkillValidator::new(&lenient).with_scope(SkillScope::Plugin);
-        let findings = sv.validate_file(&dst);
-        assert_no_findings(lang, "validate.skills(harnex SKILL.md)", &findings);
-    }
-
-    // --- Agent validation: the sub-agents the plugin ships must validate ---
-    // A sub-agent's model and tool grant are frontmatter, so a typo costs the
-    // field it was meant to set and Claude Code says nothing. `reject_unknown_keys`
-    // is on here because these files are ours: the list lagging upstream would
-    // cost a warning on a file we control, where staying silent costs the grant.
-    let plugin_agents =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/harnex/agents");
-    if plugin_agents.exists() {
-        let policy = AgentsPolicy {
-            reject_unknown_keys: true,
-        };
-        let av = AgentValidator::new(&policy);
-        for agent in fs::read_dir(&plugin_agents).expect("agents dir").flatten() {
-            let src = agent.path();
-            if src.extension().and_then(|e| e.to_str()) != Some("md") {
-                continue;
-            }
-            let dst = proj_root
-                .join(".claude/agents")
-                .join(src.file_name().unwrap());
-            copy_file(&src, &dst);
-            let findings = av.validate_file(&dst);
-            assert_no_findings(
-                lang,
-                &format!("validate.agents({})", src.display()),
-                &findings,
-            );
-        }
-    }
-
-    // --- The `extend skill` scaffold template must itself validate clean ---
-    // The skeleton `extend skill <name>` writes (before the operator fills the
-    // body) must pass SkillValidator as-is, so a freshly scaffolded skill is
-    // spec-correct from the first commit.
-    // --- The `extend rule` template must itself validate clean ---
-    // Same contract as the skill skeleton below: the file the verb writes is
-    // held to the policy the scaffold ships, so a derived rule is spec-correct
-    // from its first commit rather than from whenever someone runs the gate.
-    let rule_template = plugin_templates().join("common/rule-template.md");
-    let dst = proj_root.join(".claude/rules/example-derived.md");
-    copy_file(&rule_template, &dst);
-    let findings = rv.validate_file(&dst);
-    assert_no_findings(lang, "validate.rules(rule-template.md)", &findings);
-
-    let skill_template = plugin_templates().join("common/skill-template.md");
-    let dst = proj_root.join(".claude/skills/example-skill/SKILL.md");
-    copy_file(&skill_template, &dst);
-    let findings = SkillValidator::new(&skill_policy).validate_file(&dst);
-    assert_no_findings(lang, "validate.skills(skill-template.md)", &findings);
 }
 
 fn glob_under(dir: &Path, pattern: &str) -> Vec<PathBuf> {
@@ -586,6 +516,110 @@ fn foundation_only_scaffold_is_coherent_without_a_language() {
         "every foundation artifact must report present: {:?}",
         outcome.coverage
     );
+}
+
+/// What the plugin ships beside the composition — its own skill, its
+/// sub-agents, and the skeletons `extend rule` and `extend skill` write — held
+/// to the policy the scaffold's `harness.toml` declares. None of it depends on
+/// a language tier, so it is validated once.
+#[test]
+fn what_the_plugin_ships_beside_the_scaffold_validates() {
+    let templates = plugin_templates();
+    let manifest = ScaffoldManifest::load(&templates).unwrap();
+    let project = common::project();
+    let proj_root = project.path();
+    emit_tier(
+        &manifest,
+        Tier::Foundation,
+        &templates,
+        None,
+        proj_root,
+        &mut serde_json::json!({}),
+    );
+    let scaffolded = harness_core::config::Config::load_from(&proj_root.join("harness.toml"))
+        .expect("the scaffold's harness.toml loads");
+    let declared = scaffolded
+        .validate
+        .as_ref()
+        .expect("the scaffold's harness.toml declares validators");
+    let rule_policy = declared
+        .rules
+        .clone()
+        .expect("the scaffold's harness.toml declares a rule policy");
+    let skill_policy = declared
+        .skills
+        .clone()
+        .expect("the scaffold's harness.toml declares a skill policy");
+
+    // --- Skill validation: the harnex SKILL.md itself must validate ---
+    // The skill ships with the plugin; we copy it into the project tree's
+    // canonical location (mirroring how an installed plugin's skill would be
+    // discovered) and run SkillValidator. This exercises the full closed-set
+    // surface against the plugin's own contract. Its description names the
+    // modes it drives, so the side-effect heuristic is off for this one file.
+    let plugin_skill =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/harnex/SKILL.md");
+    if plugin_skill.exists() {
+        let dst = proj_root.join(".claude/skills/harnex/SKILL.md");
+        copy_file(&plugin_skill, &dst);
+        let lenient = SkillsPolicy {
+            flag_side_effect_verbs: false,
+            ..skill_policy.clone()
+        };
+        let sv = SkillValidator::new(&lenient).with_scope(SkillScope::Plugin);
+        let findings = sv.validate_file(&dst);
+        assert_no_findings("plugin", "validate.skills(harnex SKILL.md)", &findings);
+    }
+
+    // --- Agent validation: the sub-agents the plugin ships must validate ---
+    // A sub-agent's model and tool grant are frontmatter, so a typo costs the
+    // field it was meant to set and Claude Code says nothing. `reject_unknown_keys`
+    // is on here because these files are ours: the list lagging upstream would
+    // cost a warning on a file we control, where staying silent costs the grant.
+    let plugin_agents =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/harnex/agents");
+    if plugin_agents.exists() {
+        let policy = AgentsPolicy {
+            reject_unknown_keys: true,
+        };
+        let av = AgentValidator::new(&policy);
+        for agent in fs::read_dir(&plugin_agents).expect("agents dir").flatten() {
+            let src = agent.path();
+            if src.extension().and_then(|e| e.to_str()) != Some("md") {
+                continue;
+            }
+            let dst = proj_root
+                .join(".claude/agents")
+                .join(src.file_name().unwrap());
+            copy_file(&src, &dst);
+            let findings = av.validate_file(&dst);
+            assert_no_findings(
+                "plugin",
+                &format!("validate.agents({})", src.display()),
+                &findings,
+            );
+        }
+    }
+
+    // --- The `extend rule` template must itself validate clean ---
+    // Same contract as the skill skeleton below: the file the verb writes is
+    // held to the policy the scaffold ships, so a derived rule is spec-correct
+    // from its first commit rather than from whenever someone runs the gate.
+    let rule_template = plugin_templates().join("common/rule-template.md");
+    let dst = proj_root.join(".claude/rules/example-derived.md");
+    copy_file(&rule_template, &dst);
+    let findings = RuleValidator::new(&rule_policy).validate_file(&dst);
+    assert_no_findings("plugin", "validate.rules(rule-template.md)", &findings);
+
+    // --- The `extend skill` scaffold template must itself validate clean ---
+    // The skeleton `extend skill <name>` writes (before the operator fills the
+    // body) must pass SkillValidator as-is, so a freshly scaffolded skill is
+    // spec-correct from the first commit.
+    let skill_template = plugin_templates().join("common/skill-template.md");
+    let dst = proj_root.join(".claude/skills/example-skill/SKILL.md");
+    copy_file(&skill_template, &dst);
+    let findings = SkillValidator::new(&skill_policy).validate_file(&dst);
+    assert_no_findings("plugin", "validate.skills(skill-template.md)", &findings);
 }
 
 #[test]
