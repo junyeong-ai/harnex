@@ -65,11 +65,12 @@
 //!   build that leaves a binary file out loads less, and for a budget that
 //!   over-count is the safe direction.
 //! - A path ending in `.` or `,` is read both without that character and as
-//!   written, and every reading that names a file counts, because Claude Code
-//!   builds differ on which one loads. For a budget the over-count is the safe
-//!   direction: an under-count is the false pass the budget exists to catch.
-//!   Each such import is named in `punctuated_imports`, and
-//!   [`punctuation_findings`] gives the spelling every build reads alike.
+//!   written, and every reading that names a file counts, because the page
+//!   does not say whether the character ends the sentence or the path. For a
+//!   budget the over-count is the safe direction: an under-count is the false
+//!   pass the budget exists to catch. Each such import is named in
+//!   `punctuated_imports`, and [`punctuation_findings`] gives a spelling both
+//!   readings take alike.
 //! - `claudeMdExcludes` removes a memory file whose absolute path it matches —
 //!   a rule's path under `.claude/rules/` or its link target — and a relative
 //!   pattern matches nothing. The pages show literal paths, `*` within a
@@ -438,8 +439,8 @@ pub fn over_budget(loaded: &AlwaysLoaded, max_chars: usize, root: &Path) -> Opti
 }
 
 /// One advisory finding per import counted under both of its readings,
-/// located at the file that writes it, naming the spelling every Claude Code
-/// build reads alike.
+/// located at the file that writes it, naming a spelling both readings take
+/// alike.
 pub fn punctuation_findings(loaded: &AlwaysLoaded, root: &Path) -> Vec<Finding> {
     loaded
         .punctuated_imports
@@ -451,15 +452,14 @@ pub fn punctuation_findings(loaded: &AlwaysLoaded, root: &Path) -> Vec<Finding> 
                 severity: Severity::Info,
                 location: Location::file(normalize(&at).unwrap_or(at)),
                 message: format!(
-                    "`@{}` ends in punctuation that Claude Code builds read differently — as \
-                     part of the path or after it — so every reading that names a file is \
-                     counted",
+                    "`@{}` ends in punctuation the memory page does not place — as part of the \
+                     path or after it — so every reading that names a file is counted",
                     import.written
                 ),
                 hint: Some(
                     "separate the path from the punctuation with whitespace if the file is meant \
                      to load, or wrap the import in backticks if it only mentions the file; \
-                     every build then reads it alike"
+                     both readings then take it alike"
                         .into(),
                 ),
             }

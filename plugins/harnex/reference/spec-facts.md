@@ -526,13 +526,12 @@ at work, which can show either one wrong.
   path wrapped in quotes imports nothing. The page says nothing of the
   character before the `@` or of comments and indented code, so harnex counts
   the token after any other `@` — `a@x`, one in a comment or indented code —
-  wherever it names a file. From 2.1.339 a
-  Markdown import followed by `,` or `.` loads, where earlier builds imported
-  nothing. `harnex validate always-loaded` counts every reading of such a path
-  that names a file — for a budget the over-count is the safe direction — and
-  names the import (`always-loaded-import-punctuated`): whitespace between the
-  path and the punctuation, or backticks around a mention, reads alike on
-  every build. The page names no file type an import refuses, so harnex
+  wherever it names a file. Nor does it say whether a `,` or `.` right after
+  the path ends the sentence or the path, so `harnex validate always-loaded`
+  counts every reading of such a path that names a file — for a budget the
+  over-count is the safe direction — and names the import
+  (`always-loaded-import-punctuated`): whitespace between the path and the
+  punctuation, or backticks around a mention, reads alike either way. The page names no file type an import refuses, so harnex
   counts every file an import names, read as any memory file is; a build
   that leaves a binary file out loads less.
 - **`claudeMdExcludes`:** glob patterns to skip memory files — CLAUDE.md,
