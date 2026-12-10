@@ -457,6 +457,34 @@ fn settings_validator_flags_unknown_hook_event() {
 }
 
 #[test]
+fn settings_validator_accepts_a_pre_skill_shell_command_hook() {
+    // The hooks page's event that runs before a skill's injected command; its
+    // matcher filters the tool that runs it.
+    let v = SettingsValidator::new();
+    let json = r#"{
+        "hooks": {
+            "PreSkillShellCommand": [
+                {
+                    "matcher": "Bash|PowerShell",
+                    "hooks": [{"type": "command", "command": "./block.sh", "onFailure": "block"}]
+                }
+            ]
+        }
+    }"#;
+    let findings = v.validate_text(
+        json,
+        Path::new(".claude/settings.json"),
+        SettingsScope::Project,
+    );
+    assert!(
+        findings
+            .iter()
+            .all(|f| f.slug != "settings-unknown-hook-event"),
+        "{findings:?}"
+    );
+}
+
+#[test]
 fn settings_validator_flags_a_session_start_source_that_starts_no_session() {
     let v = SettingsValidator::new();
     let json = r#"{

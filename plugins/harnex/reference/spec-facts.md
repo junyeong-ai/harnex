@@ -30,7 +30,8 @@ contradict both a page and the binary's own schema.
   the build).
   <!-- harnex-managed:start spec-facts-hook-events -->
   SessionStart, SessionEnd, Setup, UserPromptSubmit, UserPromptExpansion,
-  PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch,
+  PreSkillShellCommand, PreToolUse, PostToolUse, PostToolUseFailure,
+  PostToolBatch,
   PermissionRequest, PermissionDenied, Stop, StopFailure, SubagentStart,
   SubagentStop, Notification, MessageDisplay, PreCompact, PostCompact,
   PreModelSwitch, PostModelSwitch,

@@ -95,8 +95,8 @@ impl SpecSurface {
             name: "hooks",
             doc: "/en/hooks",
             vocabulary: settings::HOOK_SPEC_SETS,
-            measured: "2026-11-15",
-            digest: 0xc574_4a82_e57b_91ff,
+            measured: "2026-12-10",
+            digest: 0xc11f_cdee_8506_423f,
         },
         Self {
             name: "skills",
