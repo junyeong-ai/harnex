@@ -23,9 +23,9 @@ When adding a new schema target:
 2. Add one `Variant => "wire-string"` line to the `SchemaTarget` wire_enum
    (`ALL` and `from_str` are generated) + a match arm in `schema_for` —
    the exhaustive match forces it.
-3. Name the target in README's `export schema` brace block —
-   `the_readme_names_every_schema_the_binary_will_emit`
-   (release_install_sync) fails until it appears.
+3. List the target nowhere else: README points at
+   `harnex export schema --help`, whose possible values
+   `schema_target_values` reads from `SchemaTarget::ALL`.
 
 `error-codes` derives from `ErrorCode::ALL` (the single source) via
 `error_code_strings()` — no parallel hand-maintained list; `wire_enum!`
