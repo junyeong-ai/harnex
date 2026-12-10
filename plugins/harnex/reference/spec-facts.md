@@ -173,15 +173,18 @@ contradict both a page and the binary's own schema.
   operator grant must therefore read the FILE, not the process env: the env
   var is a copy of the entry, not a second witness, and only the file read
   makes revocation immediate (`guard::floor` is built on this).
-- **The only deterministic bounds on subagent fan-out are two env entries.**
-  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` bounds nesting and
-  `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` bounds how many run at once; each
-  refuses with its own message, so reaching one is visible rather than silent.
-  Measured from the binary — no page in the sources above states
-  them, and neither default is a constant there: the depth cap reads a
-  remotely served value, so an operator who has not written the entry has no
-  bound they can name. Prose asking an agent to delegate sparingly is not one
-  either; it is the advisory tier, and this is the enforced one.
+- **The only deterministic bounds on subagent fan-out are two env entries**
+  (/en/env-vars, /en/sub-agents). `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is
+  the "Number of subagent layers allowed below the main conversation
+  (default: 3)": at the limit a subagent loses the `Agent` tool and does the
+  work itself. `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is "How many subagents
+  can be running in one session before the Agent tool refuses to spawn
+  another (default: at least 20)": past it a spawn fails with `Concurrent
+  subagent limit reached`, though a resumed subagent takes a slot without
+  checking and an ultracode session is exempt. Each takes a positive whole
+  number, so either can be lowered and neither removed. Prose asking an agent
+  to delegate sparingly is not a bound; it is the advisory tier, and these
+  are the enforced one.
 - **`.claude/settings.local.json` is read at the repository root, and a
   linked worktree's at the MAIN checkout's**, following `.git` → `commondir`
   (measured: a worktree session applied the main checkout's `env`

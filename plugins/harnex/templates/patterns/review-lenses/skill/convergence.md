@@ -213,7 +213,9 @@ Each reviewer is spawned once, reports, and is done. A reviewer asked to judge a
 second round is no longer the fresh context that was its whole value.
 
 Every axis above multiplies what a round spends. The bound on agents is the
-runtime's, written in the
-settings `env` block as `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and
+runtime's: at least 20 running at once and three layers of nesting by
+default, set lower in the settings `env` block as
+`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (spec-facts, settings). Scaling along
-more than one axis without them states a fan-out nothing bounds.
+more than one axis spends up to those defaults unless the entries are written
+for the round's size.
