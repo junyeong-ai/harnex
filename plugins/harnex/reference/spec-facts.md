@@ -466,7 +466,10 @@ at work, which can show either one wrong.
   `paths:` included. The home directory's `.claude/` is the user's and is
   not counted.
 - **Target ≤ 200 lines** per file; longer reduces adherence. A `CLAUDE.md`
-  over 4 MiB is skipped whole rather than truncated.
+  over 4 MiB is skipped whole rather than truncated, and so is an `AGENTS.md`
+  read in its place, which the page says differs from one only in
+  `InstructionsLoaded` hooks, `--add-dir` loading and external-import
+  approval.
 - **A file that loads on demand is cut** (2.1.309+): a subdirectory
   `CLAUDE.md`, or a rules file that loads on demand, past 40,000 characters at
   a 200K-token context window (at 1M, 200,000 on Claude Opus 4.6 and Sonnet
@@ -556,8 +559,9 @@ at work, which can show either one wrong.
   that does not parse sets no field: a rule loads as if it had no `paths:` (so
   `paths: **/*.ts`, an alias to YAML, loads it every session), a skill and an
   output style load with every field unset, and a project agent is skipped. A
-  `CLAUDE.md` over 4 MiB is skipped; the page's "skips a file over 4 MiB"
-  does not say which other files, and no page names a limit for a skill,
+  `CLAUDE.md` over 4 MiB is skipped, and an `AGENTS.md` read in its place; the
+  page's "skips a file over 4 MiB" does not say which other files, and no page
+  names a limit for a skill,
   command, agent or output style, so harnex counts every other file whatever
   its size.
   No page says where the closing `---` falls or how a file is decoded. harnex
