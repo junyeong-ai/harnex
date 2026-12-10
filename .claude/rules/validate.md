@@ -78,11 +78,13 @@ Skill validator (per <https://code.claude.com/docs/en/skills>):
 - Validate directory identity independently of the display alias for project
   and user skills. `SkillScope::Plugin` leaves folder sanitization to the
   runtime; callers declare scope rather than inferring it from a path.
-- The listing text ≤ `max_description_chars`. `always_loaded` owns both the
-  text (`skill_listing_text`, the runtime's fallback to the body included)
-  and how it is counted (`runtime_len`, UTF-16 code units); the default is
-  the runtime's own cut (`LISTING_ENTRY_CAP`), which a project's
-  `skillListingMaxDescChars` moves and this default does not follow.
+- The listing text ≤ `max_description_chars`. `always_loaded` owns the text
+  (`skill_listing_text`: the fallback to the body's first line, and `<` and
+  `>` escaped as the listing shows them) and its count (`utf16_len`, UTF-16
+  code units, never fewer than its characters, so the check flags a text past
+  the cap however the runtime counts it). The default is the listing's cut
+  (`LISTING_ENTRY_CAP`), which a project's `skillListingMaxDescChars` moves
+  and this default does not follow.
 - File ≤ `max_skill_md_lines`; line limits do not measure compaction tokens.
 - `disable-model-invocation`, `user-invocable` and `background` are flags as
   `frontmatter::flag` reads them — the spellings the skills page documents,

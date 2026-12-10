@@ -3,9 +3,10 @@
 //! Checks per Claude Code skills spec (<https://code.claude.com/docs/en/skills>):
 //! - Frontmatter present and parses as YAML.
 //! - Effective `name` (frontmatter or directory) has no documented forbidden characters.
-//! - The listing text `description - when_to_use` ≤ `max_description_chars`,
-//!   measured as Claude Code measures it (`always_loaded::runtime_len`), which
-//!   cuts an entry at `always_loaded::LISTING_ENTRY_CAP`.
+//! - The listing text `description - when_to_use`, `<` and `>` escaped as the
+//!   listing shows them, ≤ `max_description_chars`, counted in UTF-16 code
+//!   units (`always_loaded::utf16_len`), never fewer than its characters; the
+//!   default is the listing's cut, `always_loaded::LISTING_ENTRY_CAP`.
 //! - SKILL.md line count ≤ `max_skill_md_lines` (independent of token budgets).
 //! - Opt-in via `SkillsPolicy.flag_side_effect_verbs`: emit a Minor
 //!   advisory when description contains a side-effect verb
@@ -310,15 +311,15 @@ impl<'a> SkillValidator<'a> {
         }
 
         let listed = crate::always_loaded::skill_listing_text(content);
-        let total_desc = crate::always_loaded::runtime_len(&listed);
+        let total_desc = crate::always_loaded::utf16_len(&listed);
         if total_desc > self.policy.max_description_chars {
             findings.push(Finding {
                 slug: "skill-description-over-budget".into(),
                 severity: Severity::Major,
                 location: Location::line(path.to_path_buf(), fm.begin_line),
                 message: format!(
-                    "the listing text is {total_desc} characters as Claude Code counts them, \
-                     over max_description_chars={}",
+                    "the listing text is {total_desc} UTF-16 code units, `<` and `>` counted \
+                     as the listing shows them (`&lt;`, `&gt;`), over max_description_chars={}",
                     self.policy.max_description_chars
                 ),
                 hint: Some(

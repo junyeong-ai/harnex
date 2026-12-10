@@ -322,12 +322,17 @@ fn a_skill_description_is_measured_as_the_characters_the_listing_shows() {
     let padded = format!("\"{}{}{}\"", " ".repeat(5), "x".repeat(50), " ".repeat(5));
     assert!(!over(&padded, ""), "the listing trims");
     assert!(
-        undescribed(&"h".repeat(51), ""),
-        "without a description the body's first line is listed"
+        undescribed(&"h".repeat(49), ""),
+        "without a description the body's whole first line is listed"
     );
-    assert!(!undescribed(&"h".repeat(50), ""));
-    assert!(undescribed(&"h".repeat(8), &"w".repeat(40)));
-    assert!(!undescribed(&"h".repeat(7), &"w".repeat(40)));
+    assert!(!undescribed(&"h".repeat(48), ""));
+    assert!(undescribed(&"h".repeat(6), &"w".repeat(40)));
+    assert!(!undescribed(&"h".repeat(5), &"w".repeat(40)));
+    assert!(
+        over(&format!("{}<>", "x".repeat(43)), ""),
+        "`<` and `>` count as the listing shows them"
+    );
+    assert!(!over(&format!("{}<", "x".repeat(46)), ""));
 }
 
 #[test]

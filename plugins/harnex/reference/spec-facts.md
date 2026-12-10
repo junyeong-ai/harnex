@@ -564,10 +564,13 @@ contradict both a page and the binary's own schema.
   - The body of the output style `outputStyle` names: frontmatter `name`, or
     the file name of a style declaring none.
   - One listing entry per skill and command: `description`, else the first
-    non-empty body line (a heading's text, cut to 100; `Skill` or
-    `Custom command` for an empty body), plus ` - when_to_use`, cut to 1,536
-    or the `skillListingMaxDescChars` setting — both in UTF-16 code units, the
-    runtime's `.length`. None under `disable-model-invocation`, or where
+    non-empty body line, whole (`Skill` or `Custom command` for an empty
+    body), plus ` - when_to_use`, cut to 1,536 characters or the
+    `skillListingMaxDescChars` setting, with `<` and `>` shown as `&lt;` and
+    `&gt;`. The page names no unit for the cut; harnex cuts in code points and
+    escapes after the cut, which counts no less than any other order or unit,
+    and `skill-description-over-budget` counts the escaped text in UTF-16
+    code units, which flags no later. None under `disable-model-invocation`, or where
     `skillOverrides` names it `off` or `user-invocable-only`; `name-only`
     lists the name alone. A skill is listed whatever its `paths:` says.
     Overrides use a skill directory's name, independently of its frontmatter

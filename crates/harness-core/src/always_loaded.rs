@@ -75,9 +75,9 @@
 //!   files it names are counted.
 //! - The output style is the body of the file whose `name`, or else, for a
 //!   file declaring none, whose file name is `outputStyle`, comments included.
-//! - A skill or command lists `description` — else its body's first non-empty
-//!   line, a heading's text, cut to [`FALLBACK_DESCRIPTION_CAP`] — and
-//!   ` - when_to_use`, cut to [`LISTING_ENTRY_CAP`], unless
+//! - A skill or command lists `description` — else its body's whole first
+//!   non-empty line — and ` - when_to_use`, cut to [`LISTING_ENTRY_CAP`] and
+//!   escaped as the listing shows it ([`escaped`]), unless
 //!   `disable-model-invocation` is set or the committed `skillOverrides`
 //!   offer it `off`, `user-invocable-only` or `name-only`. An agent with a
 //!   usable `name` lists its `description`. A file reached twice is listed
@@ -123,14 +123,12 @@ use crate::wire_enum::wire_enum;
 /// that starts it.
 pub const MAX_IMPORT_HOPS: usize = 4;
 
-/// Length a listing entry's text is cut to, the last character an ellipsis,
-/// counted as [`runtime_len`] counts — unless the committed settings set
-/// `skillListingMaxDescChars`.
+/// Characters a listing entry's text is cut to, the last an ellipsis — unless
+/// the committed settings set `skillListingMaxDescChars`. The skills page
+/// gives the number and not the unit; counted in code points, a cut keeps no
+/// fewer characters than in UTF-16 units, which for a budget is the safe
+/// direction.
 pub const LISTING_ENTRY_CAP: usize = 1536;
-
-/// Length a description taken from a body line is cut to, counted as
-/// [`runtime_len`] counts.
-pub const FALLBACK_DESCRIPTION_CAP: usize = 100;
 
 /// Bytes past which the runtime skips a memory file whole — `CLAUDE.md`, a
 /// rule, an import.
@@ -930,13 +928,20 @@ fn invocable_entry(source: &Source, kind: MemberKind, listing_cap: usize) -> Opt
     if fields.get("disable-model-invocation").and_then(flag) == Some(true) {
         return None;
     }
-    Some(cap(&listed(source, kind), listing_cap, "\u{2026}"))
+    Some(escaped(&cap(&listed(source, kind), listing_cap)))
 }
 
-/// The text a `SKILL.md` lists before the runtime cuts it, whether or not the
-/// skill is listed at launch.
+/// The text a `SKILL.md` lists before the runtime cuts it, as the listing
+/// shows it ([`escaped`]), whether or not the skill is listed at launch.
 pub(crate) fn skill_listing_text(text: &str) -> String {
-    listed(&Source::parse(text), MemberKind::Skill)
+    escaped(&listed(&Source::parse(text), MemberKind::Skill))
+}
+
+/// `text` with `<` and `>` written `&lt;` and `&gt;`, as the skills page says
+/// Claude Code displays them in `description` and `when_to_use`. The listing
+/// is cut first and escaped after, which counts no less than the reverse.
+fn escaped(text: &str) -> String {
+    text.replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// The text a skill or command lists before the runtime cuts it: its
@@ -1114,24 +1119,21 @@ pub(crate) fn normalize(path: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
-/// The body's first non-empty line, a heading's text in place of the line, and
-/// `unnamed` for a body with none.
+/// The body's first non-empty line, whole, and `unnamed` for a body with
+/// none: the skills page says a missing `description` "uses the first
+/// non-empty line of the markdown content", and names no cut of it.
 fn fallback_description(body: &str, unnamed: &str) -> String {
-    let Some(line) = body.lines().map(runtime_trim).find(|l| !l.is_empty()) else {
-        return unnamed.to_string();
-    };
-    let heading = line
-        .strip_prefix('#')
-        .map(|rest| rest.trim_start_matches('#'))
-        .filter(|rest| rest.starts_with(char::is_whitespace))
+    body.lines()
         .map(runtime_trim)
-        .filter(|text| !text.is_empty());
-    cap(heading.unwrap_or(line), FALLBACK_DESCRIPTION_CAP, "...")
+        .find(|line| !line.is_empty())
+        .unwrap_or(unnamed)
+        .to_string()
 }
 
-/// A text's length as the runtime measures one it cuts: UTF-16 code units, so
-/// a character outside the Basic Multilingual Plane counts twice.
-pub(crate) fn runtime_len(text: &str) -> usize {
+/// A text's length in UTF-16 code units, never fewer than its characters: a
+/// check holding a text to a cap counts it so, and flags a text past the cap
+/// however the runtime counts one.
+pub(crate) fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -1140,18 +1142,14 @@ pub(crate) fn runtime_trim(text: &str) -> &str {
     text.trim_matches(frontmatter::is_js_space)
 }
 
-/// `text` cut as the runtime cuts it: past `limit` ([`runtime_len`]), the code
-/// units before `marker`, then `marker`. A cut through a surrogate pair leaves
-/// half a character, which reaches the model as U+FFFD.
-fn cap(text: &str, limit: usize, marker: &str) -> String {
-    if runtime_len(text) <= limit {
+/// `text` cut to `limit` characters, counted in code points: past it, the
+/// characters before an ellipsis, then the ellipsis.
+fn cap(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
         return text.to_string();
     }
-    let keep = limit - runtime_len(marker);
-    let mut out: String = char::decode_utf16(text.encode_utf16().take(keep))
-        .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
-        .collect();
-    out.push_str(marker);
+    let mut out: String = text.chars().take(limit - 1).collect();
+    out.push('\u{2026}');
     out
 }
 
@@ -2415,8 +2413,13 @@ mod tests {
             ),
             (
                 ".claude/skills/emoji/SKILL.md",
-                &format!("---\ndescription: {}\n---\nbody\n", "😀".repeat(1000)),
+                &format!("---\ndescription: {}\n---\nbody\n", "😀".repeat(2000)),
             ),
+            (
+                ".claude/skills/angled/SKILL.md",
+                "---\ndescription: a <b> c\nwhen_to_use: \"x > y\"\n---\n",
+            ),
+            (".claude/commands/long-line.md", &"y".repeat(150)),
             (".claude/commands/sub/run.md", "first line\nsecond\n"),
             (".claude/commands/blank.md", ""),
             (
@@ -2438,7 +2441,7 @@ mod tests {
         );
         assert_eq!(
             chars_of(&set, ".claude/skills/bare/SKILL.md"),
-            "Heading text".len()
+            "# Heading text".len()
         );
         assert_eq!(
             chars_of(&set, ".claude/skills/empty/SKILL.md"),
@@ -2453,8 +2456,15 @@ mod tests {
             chars_of(&set, ".claude/skills/long/SKILL.md"),
             LISTING_ENTRY_CAP
         );
-        // 1,535 code units keep 767 emoji and half of the next.
-        assert_eq!(chars_of(&set, ".claude/skills/emoji/SKILL.md"), 767 + 2);
+        assert_eq!(
+            chars_of(&set, ".claude/skills/emoji/SKILL.md"),
+            LISTING_ENTRY_CAP
+        );
+        assert_eq!(
+            chars_of(&set, ".claude/skills/angled/SKILL.md"),
+            "a &lt;b&gt; c - x &gt; y".len()
+        );
+        assert_eq!(chars_of(&set, ".claude/commands/long-line.md"), 150);
         assert_eq!(
             chars_of(&set, ".claude/commands/sub/run.md"),
             "first line".len()
@@ -2492,6 +2502,21 @@ mod tests {
         assert_eq!(entry(r#"{"skillListingMaxDescChars": 10}"#), 10);
         assert_eq!(entry(r#"{"skillListingMaxDescChars": 0}"#), 16);
         assert_eq!(entry("{}"), 16);
+        // Cut first and escaped after, which counts no less than the reverse.
+        let angled = loaded(&[
+            (
+                ".claude/settings.json",
+                r#"{"skillListingMaxDescChars": 5}"#,
+            ),
+            (
+                ".claude/skills/s/SKILL.md",
+                "---\ndescription: <<<<<<\n---\n",
+            ),
+        ]);
+        assert_eq!(
+            chars_of(&angled, ".claude/skills/s/SKILL.md"),
+            "&lt;&lt;&lt;&lt;\u{2026}".chars().count()
+        );
     }
 
     #[test]
@@ -2590,15 +2615,24 @@ mod tests {
     }
 
     #[test]
-    fn a_description_from_the_body_is_its_first_line_cut_to_a_hundred() {
-        assert_eq!(fallback_description("\n\n## Title\nnext", "Skill"), "Title");
-        assert_eq!(fallback_description("#tag line", "Skill"), "#tag line");
+    fn a_description_from_the_body_is_its_whole_first_line() {
+        assert_eq!(
+            fallback_description("\n\n## Title\nnext", "Skill"),
+            "## Title"
+        );
         assert_eq!(fallback_description("", "Skill"), "Skill");
-        let cut = fallback_description(&"y".repeat(150), "Skill");
-        assert_eq!(cut.chars().count(), FALLBACK_DESCRIPTION_CAP);
-        assert!(cut.ends_with("..."));
-        let emoji = fallback_description(&"😀".repeat(60), "Skill");
-        assert_eq!(emoji, format!("{}\u{fffd}...", "😀".repeat(48)));
+        let long = "y".repeat(150);
+        assert_eq!(fallback_description(&long, "Skill"), long);
+    }
+
+    #[test]
+    fn a_listing_entry_is_cut_in_characters_then_escaped() {
+        assert_eq!(cap(&"😀".repeat(5), 5), "😀".repeat(5));
+        assert_eq!(
+            cap(&"😀".repeat(6), 5),
+            format!("{}\u{2026}", "😀".repeat(4))
+        );
+        assert_eq!(escaped("a <b> c"), "a &lt;b&gt; c");
     }
 
     #[test]
