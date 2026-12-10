@@ -64,11 +64,13 @@ reads a deleted truth as nothing-to-check — and it counts nothing into
 `files_scanned`.
 
 The `paths-reading` arm shares the rule and skill validators' gates and globs
-and reports `paths-reading-differs` (Minor) where dropping a trailing `/**`,
-as Claude Code does, makes a `paths:` value cover different project files than
-as written — `docs/**` once a nested `docs` directory exists. Both sides fold
-case as Claude Code does, so a difference folding alone makes shows on
-neither, and one the drop makes on a file spelled in another case still shows.
+and reports `paths-reading-differs` (Minor) where dropping a trailing `/**`
+makes a `paths:` value cover different project files than as written —
+`docs/**` once a nested `docs` directory exists. The memory page says neither
+whether the drop happens nor whether case folds, so the finding names the
+parting rather than what Claude Code does. Both sides fold case, so a
+difference folding alone makes shows on neither, and one the drop makes on a
+file spelled in another case still shows.
 The hint names a rewrite for each glob whose dropped `/**` the value cannot
 keep and still cover what it does as written, so applying them all clears the
 finding; the every-depth spelling it offers beside one changes what the value

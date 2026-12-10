@@ -144,7 +144,7 @@ impl SpecSurface {
             name: "memory",
             doc: "/en/memory",
             vocabulary: &[],
-            measured: "2026-12-09",
+            measured: "2026-12-10",
             digest: 0xcbf2_9ce4_8422_2325,
         },
         Self {

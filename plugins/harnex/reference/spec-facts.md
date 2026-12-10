@@ -452,15 +452,17 @@ contradict both a page and the binary's own schema.
   always_loaded_slugs`.
 - **A `paths:` value is one gitignore list** (skills use the same format).
   Each entry is split at every comma outside braces — inside `[...]` too —
-  and trimmed, brace groups are expanded, and one trailing `/**` is dropped
-  from each glob before the `ignore` package (7.0.5, by the bundled code)
-  matches them, case folded by its default, which Claude
-  Code does not change. The last glob a path matches decides, so a `!` glob
-  narrows only the globs before it, and a file under a matched directory stays
-  matched whatever a later `!` glob says. A glob whose only `/` is a trailing
-  one matches at every depth — `*.md` is `**/*.md` — and a leading or inner
-  `/` anchors at the root (`/*.toml`). `[...]` is one character, so a route directory such as
-  `app/[id]` is written `app/\[id\]`. `src/**`, read as `src`, is a `src`
+  and trimmed, and brace groups are expanded. The page's table says what five
+  globs match and not whether a trailing `/**` reaches the matcher or whether
+  case is folded, so harnex reads a value both ways: as written with case
+  kept, and with one trailing `/**` dropped from each glob and case folded.
+  `context resolve` returns a rule either reading covers. The last glob a
+  path matches decides, so a `!` glob narrows only the globs before it, and a
+  file under a matched directory stays matched whatever a later `!` glob
+  says. A glob whose only `/` is a trailing one matches at every depth —
+  `*.md` is `**/*.md` — and a leading or inner `/` anchors at the root
+  (`/*.toml`). `[...]` is one character, so a route directory such as
+  `app/[id]` is written `app/\[id\]`. With the drop, `src/**` is a `src`
   directory or file at every depth, and no `!` glob re-includes a file under
   it: write `src/**/*`, the memory page's own form, for the root `src`, and
   `**/src/**/*` for every depth — both read alike with the drop and without it.

@@ -274,17 +274,21 @@ as written, and a relative target or none where the working directory has no
 project as `CONFIG_NOT_FOUND`. Instructions resolving outside their
 repository's directory are refused too. Broken instruction links and malformed
 rules fail instead of returning a partial instruction set. Rule
-globs share their grammar with validation and match as Claude Code reads them:
-a glob with no `/` but a trailing one matches at every depth, `src/**` is a
-`src` directory or file at every depth, and case is folded. A rule whose
+globs share their grammar with validation, and a glob with no `/` but a
+trailing one matches at every depth. Claude Code's documentation does not say
+whether a trailing `/**` is dropped before matching or whether case is folded,
+so a rule is returned where either reading covers a target — as written, or
+with the `/**` dropped, so that `src/**` is a `src` directory or file at every
+depth, and case folded — naming a rule that may not load rather than leaving
+out one that does. A rule whose
 `paths:` Claude Code splits, expands or trims otherwise than its syntax says,
 or holds a glob the releases of Claude Code's matcher read differently, one
 that can match nothing it spells, an escape of a letter, a digit, `\`, `/`,
 `?` or whitespace other than a space, or a bracket expression beyond plain
 characters and ascending ranges within one kind, fails resolution, and
 `check` names a rewrite. `paths-reading-differs` names a rule or skill whose
-`paths:` covers other project files once Claude Code drops a trailing `/**`
-than as written. The result describes declared
+`paths:` covers other project files with a trailing `/**` dropped than as
+written, with a spelling both readings take alike. The result describes declared
 scope, not Claude's runtime loading limits. This is not Claude's memory
 runtime: imports, memory exclusions, user memory, output styles, a Project
 instructions value other than the default, hooks and lifecycle orchestration
@@ -379,7 +383,7 @@ patterns covered out of the box:
   settings frontmatter)
 - `paths:` scope as Claude Code reads it: a glob the releases of its matcher
   read differently is refused, and a rule or skill that covers other files of
-  the project once its trailing `/**` is dropped than as written is named with
+  the project with its trailing `/**` dropped than as written is named with
   a spelling that reads alike both ways
 - A character budget over the files the repository puts into every session
   — memory files and their imports, rules whose `paths:` scope nothing, the

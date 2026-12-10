@@ -1,12 +1,16 @@
 //! The `paths:` grammar shared by rule and skill validation, `context
 //! resolve` and `check`'s `paths-reading` arm.
 //!
-//! A value has two readings. Claude Code's decides when a rule loads or a
-//! skill activates, and `context resolve` answers by it; the other is the
-//! globs as written, in gitignore's syntax with case kept. They part only
-//! where [`Reading`] says, and [`PathsReadingAuditor`] reports a value whose
-//! dropped `/**` parts them on a file the project has, case folded on both
-//! sides as Claude Code folds it.
+//! The memory page (<https://code.claude.com/docs/en/memory>) gives a table of
+//! what five globs match and says nothing of whether a trailing `/**` reaches
+//! the matcher or whether case is folded. So a value has two readings: the
+//! globs as written, in gitignore's syntax with case kept, and the globs with
+//! one trailing `/**` dropped and case folded. They part only where
+//! [`Reading`] says, and each consumer takes the side that errs its safe way:
+//! `context resolve` names a rule either reading covers, and
+//! [`PathsReadingAuditor`] reports a value whose dropped `/**` parts them on a
+//! file the project has, case folded on both sides, with a spelling both read
+//! alike.
 //!
 //! Neither reading is taken of a value [`DeclaredPaths::read`] refuses: an
 //! entry Claude Code splits, expands or trims otherwise than its syntax says,
@@ -78,7 +82,8 @@ pub(crate) fn is_answerable(target: &str) -> bool {
     !target.contains(LINE_TERMINATORS)
 }
 
-/// How a glob is read.
+/// How a glob is read. The memory page settles neither field, so a
+/// consumer reads a value both ways ([`Self::ALL`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Reading {
     drops_trailing_globstar: bool,
@@ -86,11 +91,10 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
-    /// Claude Code's. One trailing `/**` is dropped
-    /// before matching, so `src/**` is a `src` directory at every depth and
-    /// a `!` glob cannot re-include a file under it; case is folded, the
-    /// `ignore` package's default, which Claude Code does not change.
-    pub(crate) const CLAUDE_CODE: Self = Self {
+    /// One trailing `/**` dropped before matching, so `src/**` is a `src`
+    /// directory at every depth and a `!` glob cannot re-include a file under
+    /// it; case folded, the `ignore` package's default.
+    pub(crate) const DROPPED: Self = Self {
         drops_trailing_globstar: true,
         folds_case: true,
     };
@@ -100,6 +104,8 @@ impl Reading {
         drops_trailing_globstar: false,
         folds_case: false,
     };
+
+    pub(crate) const ALL: [Self; 2] = [Self::DROPPED, Self::AS_WRITTEN];
 }
 
 /// The globs a `paths:` value declares, in order, every one in the grammar
@@ -175,7 +181,7 @@ impl DeclaredPaths {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Defect {
     pub(crate) glob: String,
-    /// What Claude Code's matcher is given instead, where dropping the
+    /// The glob [`Reading::DROPPED`] reads instead, where dropping the
     /// trailing `/**` leaves a glob the written one is not.
     pub(crate) given_as: Option<String>,
     pub(crate) kind: DefectKind,
@@ -202,8 +208,7 @@ impl fmt::Display for Defect {
             None => write!(f, "'{}' {}", self.glob, self.kind),
             Some(given) => write!(
                 f,
-                "'{}', which Claude Code's matcher is given as '{given}' once the trailing `/**` \
-                 is dropped, {}",
+                "'{}', read as '{given}' once its trailing `/**` is dropped, {}",
                 self.glob, self.kind
             ),
         }
@@ -506,9 +511,8 @@ fn units(path: &str) -> Vec<Vec<u16>> {
         .collect()
 }
 
-/// A rule or skill whose `paths:` has a glob Claude Code drops a trailing
-/// `/**` from: the only value [`PathsReadingAuditor`] reads the project's
-/// files for.
+/// A rule or skill whose `paths:` has a glob ending in `/**`: the only value
+/// [`PathsReadingAuditor`] reads the project's files for.
 pub(crate) struct DroppingPaths {
     declared: DeclaredPaths,
     location: Location,
@@ -534,7 +538,8 @@ impl DroppingPaths {
 }
 
 /// Reports a rule or skill whose `paths:` covers other files of the project
-/// once Claude Code drops a trailing `/**` than as written.
+/// with a trailing `/**` dropped than as written, naming a spelling both
+/// readings take alike.
 pub(crate) struct PathsReadingAuditor {
     files: Vec<String>,
     segments: Vec<Vec<Vec<u16>>>,
@@ -553,9 +558,9 @@ impl PathsReadingAuditor {
     pub(crate) fn audit(&self, paths: &DroppingPaths) -> Option<Finding> {
         let declared = &paths.declared;
         let dropping: Vec<&Glob> = declared.globs.iter().filter(|glob| glob.drops()).collect();
-        // Both sides fold case as Claude Code does, so the dropped `/**` is
-        // the one difference left between them.
-        let folds_case = Reading::CLAUDE_CODE.folds_case;
+        // Both sides fold case, as the dropped reading does, so the dropped
+        // `/**` is the one difference left between them.
+        let folds_case = Reading::DROPPED.folds_case;
         // Every other glob matches alike on both sides, so a file no
         // dropping glob may part is covered alike.
         let candidates: Vec<&str> = self
@@ -576,7 +581,7 @@ impl PathsReadingAuditor {
                 .zip(drops)
                 .filter_map(|(glob, &drop)| {
                     glob.read(if drop {
-                        Reading::CLAUDE_CODE
+                        Reading::DROPPED
                     } else {
                         Reading::AS_WRITTEN
                     })
@@ -631,12 +636,14 @@ impl PathsReadingAuditor {
             severity: Severity::Minor,
             location: paths.location.clone(),
             message: format!(
-                "Claude Code drops a trailing `/**` from `paths:`, so it {}",
+                "`paths:` covers other files with a trailing `/**` dropped than as written, and \
+                 the memory page does not say which Claude Code reads: dropped, it {}",
                 parts.join(", and ")
             ),
             hint: Some(format!(
-                "A glob with its `/**` dropped matches the directory itself, at every depth \
-                 unless another `/` anchors it, and no `!` glob re-includes a file under it: {}",
+                "write it so both readings take it alike; with its `/**` dropped a glob matches \
+                 the directory itself, at every depth unless another `/` anchors it, and no `!` \
+                 glob re-includes a file under it: {}",
                 rewrites.join("; ")
             )),
         })
@@ -654,7 +661,7 @@ fn file_count(count: usize) -> String {
 struct Glob {
     text: String,
     as_written: Pattern,
-    /// What Claude Code's matcher is given: the glob with a trailing `/**`
+    /// What [`Reading::DROPPED`] reads: the glob with a trailing `/**`
     /// dropped, `None` when nothing is left.
     as_given: Option<Pattern>,
 }
@@ -720,13 +727,13 @@ impl Glob {
         })
     }
 
-    /// Whether Claude Code drops a trailing `/**` from the glob.
+    /// Whether the glob ends in the `/**` [`Reading::DROPPED`] drops.
     fn drops(&self) -> bool {
         self.text.ends_with("/**")
     }
 
     /// The defect the releases part on once the glob or a later one is
-    /// negated, as written or as the matcher is given it.
+    /// negated, as written or with its trailing `/**` dropped.
     fn negation_defect(&self) -> Option<Defect> {
         if let Some(kind) = self.as_written.negation_defect {
             return Some(Defect::new(&self.text, kind));
@@ -1797,7 +1804,7 @@ mod tests {
     }
 
     #[test]
-    fn a_defect_names_what_the_matcher_is_given() {
+    fn a_defect_names_the_glob_its_trailing_globstar_dropped() {
         let defects = DeclaredPaths::read(&value(&["lit/a\\*/**", "#a.md"]))
             .err()
             .expect("both globs are defects");
@@ -1805,9 +1812,8 @@ mod tests {
         assert_eq!(
             messages,
             [
-                "'lit/a\\*/**', which Claude Code's matcher is given as 'lit/a\\*' once the \
-                 trailing `/**` is dropped, ends in an escaped `*`, which the releases of Claude \
-                 Code's matcher read differently",
+                "'lit/a\\*/**', read as 'lit/a\\*' once its trailing `/**` is dropped, ends in \
+                 an escaped `*`, which the releases of Claude Code's matcher read differently",
                 "'#a.md' starts with `#`, which makes it a comment that matches nothing",
             ]
         );
@@ -1830,7 +1836,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_code_reads_as_measured() {
+    fn dropped_reading_drops_the_trailing_globstar_and_folds_case() {
         for (paths, target, expected) in [
             (&["*.yaml"][..], "sub/deep/a.yaml", true),
             (&["README.md"], "apps/README.md", true),
@@ -1891,7 +1897,7 @@ mod tests {
             (&["\\#a.md"], "#a.md", true),
         ] {
             assert_eq!(
-                scope(paths, Reading::CLAUDE_CODE).matches(target),
+                scope(paths, Reading::DROPPED).matches(target),
                 expected,
                 "{paths:?}: {target}"
             );
@@ -1958,16 +1964,17 @@ mod tests {
         assert_eq!(finding.severity, Severity::Minor);
         assert_eq!(
             finding.message,
-            "Claude Code drops a trailing `/**` from `paths:`, so it applies to 2 files the globs \
-             as written leave out, such as `apps/web/docs/b.md`"
+            "`paths:` covers other files with a trailing `/**` dropped than as written, and the \
+             memory page does not say which Claude Code reads: dropped, it applies to 2 files the \
+             globs as written leave out, such as `apps/web/docs/b.md`"
         );
         assert_eq!(
             finding.hint.as_deref(),
             Some(
-                "A glob with its `/**` dropped matches the directory itself, at every depth \
-                 unless another `/` anchors it, and no `!` glob re-includes a file under it: \
-                 write `docs/**/*` for what `docs/**` means as written, or `**/docs/**/*` for \
-                 every depth"
+                "write it so both readings take it alike; with its `/**` dropped a glob matches \
+                 the directory itself, at every depth unless another `/` anchors it, and no `!` \
+                 glob re-includes a file under it: write `docs/**/*` for what `docs/**` means as \
+                 written, or `**/docs/**/*` for every depth"
             )
         );
         for portable in [
@@ -2036,8 +2043,9 @@ mod tests {
         let finding = audit(&["a /x.md"], "\"a /**\"").expect("the matcher trims `a `");
         assert_eq!(
             finding.message,
-            "Claude Code drops a trailing `/**` from `paths:`, so it does not apply to 1 file the \
-             globs as written cover, such as `a /x.md`"
+            "`paths:` covers other files with a trailing `/**` dropped than as written, and the \
+             memory page does not say which Claude Code reads: dropped, it does not apply to 1 \
+             file the globs as written cover, such as `a /x.md`"
         );
     }
 
@@ -2048,7 +2056,7 @@ mod tests {
     }
 
     #[test]
-    fn auditor_folds_case_on_both_sides_as_claude_code_does() {
+    fn auditor_folds_case_on_both_sides() {
         assert!(audit(&["Docs/a.md"], "\"docs/*.md\"").is_none());
         assert!(audit(&["src/a.ts", "SRC/b.ts"], "\"src/**\"").is_none());
         let finding = audit(&["docs/a.md", "apps/Docs/b.md"], "\"docs/**\"")

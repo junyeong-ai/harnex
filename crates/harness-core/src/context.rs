@@ -9,6 +9,11 @@
 //! printed under it. One file therefore names the same instructions whichever
 //! directory asks, except under a `harness.toml` that is not a repository's
 //! top, whose directory answers for its files only to a call made beneath it.
+//!
+//! A rule is named when either [`path_globs::Reading`] of its `paths:` covers
+//! a target. The memory page does not say whether a trailing `/**` reaches
+//! the matcher or whether case is folded, and a rule named that does not load
+//! costs a reader less than one left out that does.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -370,9 +375,11 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
                 ));
             }
             let declared = path_globs::DeclaredPaths::read(value)
-                .map_err(|defects| invalid(&path, format!("invalid paths glob {}", defects[0])))?
-                .scope(path_globs::Reading::CLAUDE_CODE);
-            matches |= scope.iter().any(|target| declared.matches(target));
+                .map_err(|defects| invalid(&path, format!("invalid paths glob {}", defects[0])))?;
+            let readings = path_globs::Reading::ALL.map(|reading| declared.scope(reading));
+            matches |= scope
+                .iter()
+                .any(|target| readings.iter().any(|reading| reading.matches(target)));
         }
         if matches {
             memory(root, path.strip_prefix(root).expect("rooted rule"), output)?;
@@ -898,6 +905,37 @@ mod tests {
                 "{file}"
             );
         }
+    }
+
+    #[test]
+    fn resolve_names_a_rule_either_reading_of_its_paths_covers() {
+        let temp = fixture();
+        put(
+            temp.path(),
+            ".claude/rules/source.md",
+            "---\npaths: ['src/**']\n---\n",
+        );
+        put(
+            temp.path(),
+            ".claude/rules/notes.md",
+            "---\npaths: ['notes/*.md', '!notes/README.md']\n---\n",
+        );
+        for (file, rule) in [
+            // Only with the trailing `/**` dropped: a `src` directory at any
+            // depth.
+            ("apps/src/a.ts", ".claude/rules/source.md"),
+            // Only as written, case kept: the `!` glob leaves this one in.
+            ("notes/readme.md", ".claude/rules/notes.md"),
+        ] {
+            let out = resolve(&at(temp.path()), &[file.into()]).unwrap();
+            assert!(out.required_instructions.contains(&rule.into()), "{file}");
+        }
+        let out = resolve(&at(temp.path()), &["notes/README.md".into()]).unwrap();
+        assert!(
+            !out.required_instructions
+                .contains(&".claude/rules/notes.md".into()),
+            "{out:?}"
+        );
     }
 
     #[test]

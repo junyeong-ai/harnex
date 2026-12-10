@@ -476,8 +476,8 @@ impl<'a> ProjectChecker<'a> {
         Ok(())
     }
 
-    /// Every rule and skill `paths:` covers the same project files once
-    /// Claude Code drops a trailing `/**` as written. Shape findings stay with
+    /// Every rule and skill `paths:` covers the same project files with a
+    /// trailing `/**` dropped as written. Shape findings stay with
     /// the validators; this arm asks only the question that needs the
     /// project's files, which `git::owned_files` answers once a value drops a
     /// `/**`. When git cannot, the arm is declared unmeasured in `skipped`, as
