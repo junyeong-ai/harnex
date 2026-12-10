@@ -25,9 +25,10 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
-/// Files that restate which channel these commands write on.
+/// Files that restate which channel these commands write on. A body
+/// restatement names both keys, so it is not listed again as a channel one.
 const BODY_RESTATEMENTS: [&str; 1] = [".claude/rules/envelope.md"];
-const CHANNEL_RESTATEMENTS: [&str; 2] = [".claude/rules/envelope.md", ".claude/rules/guard.md"];
+const CHANNEL_RESTATEMENTS: [&str; 1] = [".claude/rules/guard.md"];
 
 /// The source that owns the choice, the sites that write it, and the cases
 /// that run one and read the key back off its stdout. The hook arms are among

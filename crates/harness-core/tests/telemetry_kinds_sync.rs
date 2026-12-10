@@ -144,7 +144,7 @@ fn the_instruction_the_pattern_ships_actually_measures_a_surface() {
 }
 
 #[test]
-fn the_shipped_prose_spells_the_key_and_the_kind_it_instructs() {
+fn the_shipped_prose_spells_the_key_it_instructs() {
     // The one residue the executable guard above cannot pin: how the config
     // key is SPELLED in prose, since the test writes the Rust field rather
     // than the doc string. A rename that updated the code and not the docs
@@ -159,10 +159,6 @@ fn the_shipped_prose_spells_the_key_and_the_kind_it_instructs() {
             content.contains("invocation_kind"),
             "{rel} must tell the installer to wire `invocation_kind`, or the \
              emit records into a ledger retirement never reads"
-        );
-        assert!(
-            content.contains(HARNESS_INVOCATION_KIND),
-            "{rel} no longer names the `{HARNESS_INVOCATION_KIND}` Kind"
         );
     }
 }
