@@ -54,7 +54,7 @@ pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
         // the query works before a project configures [lifecycle].
         let root = config_dir(&config_path, &working_dir);
         let today = jiff::Timestamp::now()
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date();
         let reports = harness_core::routines::states(&root, today)?;
         write_envelope_success(out, ListResponse::new(reports))?;

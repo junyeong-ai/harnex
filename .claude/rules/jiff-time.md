@@ -16,7 +16,7 @@ Use `jiff` for all time operations. Never `chrono`, `time`, or raw
 
 - Current UTC instant: `jiff::Timestamp::now()`
 - Parse `YYYY-MM-DD`: `jiff::civil::Date::strptime("%Y-%m-%d", s)`
-- Today (UTC): `Timestamp::now().to_zoned(TimeZone::UTC).date()`
+- Today (UTC): `Timestamp::now().to_zoned_datetime(TimeZone::UTC).date()`
 - Duration arithmetic on Timestamps:
   `let elapsed: SignedDuration = a.duration_since(b);` then `.as_secs()`
 - Calendar arithmetic on Dates:

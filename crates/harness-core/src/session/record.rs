@@ -203,6 +203,7 @@ pub struct Citation {
     pub session: String,
     pub file: PathBuf,
     pub uuid: String,
+    #[schemars(with = "crate::export::TimestampSchema")]
     pub timestamp: Timestamp,
 }
 
@@ -601,7 +602,9 @@ pub struct Coverage {
     /// The span the numbers describe, which is not the span the caller asked
     /// for: a window opened before the corpus starts, or closed after the last
     /// session, still reports what it actually saw.
+    #[schemars(with = "Option<crate::export::TimestampSchema>")]
     pub observed_from: Option<Timestamp>,
+    #[schemars(with = "Option<crate::export::TimestampSchema>")]
     pub observed_to: Option<Timestamp>,
 }
 

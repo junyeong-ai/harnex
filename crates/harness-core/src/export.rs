@@ -11,6 +11,8 @@
 //!   hand-rolled function whose vocabulary is asserted by a test.
 //! - Never make network calls or load remote schemas.
 
+use std::borrow::Cow;
+
 use serde::Serialize;
 use serde_json::Value;
 
@@ -72,6 +74,26 @@ pub fn schema_for(target: SchemaTarget) -> Value {
 
 fn to_value<T: Serialize>(s: T) -> Value {
     serde_json::to_value(s).expect("schema serialisation is infallible")
+}
+
+/// The schema a `jiff::Timestamp` field takes, named by
+/// `#[schemars(with = "crate::export::TimestampSchema")]`: jiff writes a
+/// timestamp as an RFC 3339 string, the `date-time` format. schemars
+/// implements `JsonSchema` for jiff 0.2 alone.
+pub(crate) struct TimestampSchema;
+
+impl schemars::JsonSchema for TimestampSchema {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "Timestamp".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "format": "date-time" })
+    }
 }
 
 /// Hand-rolled schema for the closed `ErrorCode` enum. The test
@@ -171,6 +193,19 @@ mod tests {
         assert!(enums.contains(&Value::String("CHECK_GIT_FAILURE".into())));
         // No accidental empties.
         assert!(!enums.is_empty());
+    }
+
+    #[test]
+    fn timestamp_schema_describes_the_string_jiff_writes() {
+        let written = serde_json::to_value(jiff::Timestamp::UNIX_EPOCH).unwrap();
+        assert_eq!(written, "1970-01-01T00:00:00Z");
+        let schema = <TimestampSchema as schemars::JsonSchema>::json_schema(
+            &mut schemars::SchemaGenerator::default(),
+        );
+        assert_eq!(
+            schema.as_value(),
+            &serde_json::json!({ "type": "string", "format": "date-time" })
+        );
     }
 
     #[test]

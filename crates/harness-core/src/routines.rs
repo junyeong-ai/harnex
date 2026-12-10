@@ -46,7 +46,7 @@ wire_enum! {
 
 /// A routine's parsed frontmatter. Closed schema: this grammar is wholly
 /// this toolkit's, so an unknown key is a typo, never an extension.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize)]
 pub struct RoutineDecl {
     /// Next due date. Parsed at the boundary so an invalid date is
     /// unrepresentable rather than silently unschedulable.

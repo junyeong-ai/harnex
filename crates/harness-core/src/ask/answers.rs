@@ -27,6 +27,7 @@ pub struct Answer {
     /// The person's own words, where the answer takes them.
     pub note: Option<String>,
     /// When the answer was chosen.
+    #[schemars(with = "crate::export::TimestampSchema")]
     pub at: Timestamp,
 }
 

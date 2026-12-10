@@ -13,9 +13,11 @@ governs:
 # export — JSON Schema emission
 
 `schema_for(SchemaTarget)` emits draft-2020-12 JSON Schema for the
-toolkit's user-facing types. Powered by `schemars` with the `jiff02` +
-`semver1` feature flags so `jiff::Timestamp` and
-`semver::Version` round-trip with correct schemas.
+toolkit's user-facing types. Powered by `schemars`; its `semver1` feature
+gives `semver::Version` a schema. A `jiff::Timestamp` field names
+`#[schemars(with = "crate::export::TimestampSchema")]`
+(`Option<crate::export::TimestampSchema>` for an optional one) — the derive
+does not compile without it.
 
 When adding a new schema target:
 1. Add a `JsonSchema` derive to the public type (or define a shape struct

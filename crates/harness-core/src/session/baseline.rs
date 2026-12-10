@@ -369,6 +369,7 @@ pub struct Baseline {
     /// Operator-chosen name, unique in the ledger. It is how a later
     /// comparison names this window, so the ledger refuses to reuse one.
     pub label: String,
+    #[schemars(with = "crate::export::TimestampSchema")]
     pub recorded_at: Timestamp,
     /// The project this window was measured under, if it was scoped to one.
     /// Two windows of different scope describe different populations, so
@@ -514,8 +515,11 @@ impl BaselineLedger {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct BaselineWindow {
     pub label: String,
+    #[schemars(with = "crate::export::TimestampSchema")]
     pub recorded_at: Timestamp,
+    #[schemars(with = "Option<crate::export::TimestampSchema>")]
     pub observed_from: Option<Timestamp>,
+    #[schemars(with = "Option<crate::export::TimestampSchema>")]
     pub observed_to: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<PathBuf>,

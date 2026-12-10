@@ -249,7 +249,9 @@ mod tests {
     #[test]
     #[ignore = "release gate: fails by the date alone, so only a release runs it"]
     fn every_stamp_is_inside_the_window_today() {
-        let today = jiff::Timestamp::now().to_zoned(TimeZone::UTC).date();
+        let today = jiff::Timestamp::now()
+            .to_zoned_datetime(TimeZone::UTC)
+            .date();
         let stale: Vec<String> = past_window(today)
             .iter()
             .map(|s| format!("'{}' ({}, read {})", s.name, s.doc, s.measured))

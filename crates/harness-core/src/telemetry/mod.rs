@@ -44,6 +44,7 @@ wire_enum! {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Event {
     pub kind: String,
+    #[schemars(with = "crate::export::TimestampSchema")]
     pub timestamp: Timestamp,
     pub payload: serde_json::Value,
 }
@@ -90,7 +91,9 @@ pub const DEFAULT_REPORT_WINDOWS: &[u32] = &[1, 7, 30, 90];
 pub struct KindSummary {
     pub kind: String,
     pub total: usize,
+    #[schemars(with = "Option<crate::export::TimestampSchema>")]
     pub first_seen: Option<Timestamp>,
+    #[schemars(with = "Option<crate::export::TimestampSchema>")]
     pub last_seen: Option<Timestamp>,
     /// Map from trailing window (days) → event count within the window.
     pub last_n_days: BTreeMap<u32, usize>,
