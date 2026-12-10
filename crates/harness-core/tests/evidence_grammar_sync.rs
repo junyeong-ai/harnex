@@ -7,10 +7,11 @@
 //! nothing was ever resolved.
 //!
 //! Both directions, because each catches a different mistake — an example the
-//! parser no longer reads, and an anchor the parser gained that no document
-//! teaches. The denominator is `AnchorKind::ALL`, which the macro generates:
-//! an anchor added to `Anchor` forces an arm in `Anchor::kind`, which forces a
-//! variant here, and no step in that chain is a list anyone keeps by hand.
+//! parser no longer reads, and an anchor the parser gained that a document
+//! does not teach. The denominator is `AnchorKind::ALL`, which the macro
+//! generates: an anchor added to `Anchor` forces an arm in `Anchor::kind`,
+//! which forces a variant here, and no step in that chain is a list anyone
+//! keeps by hand.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,8 @@ mod common;
 
 use harness_core::evidence::{self, AnchorKind, parse_claims};
 
-/// Every anchor an author can write, and the documents that teach it.
+/// The documents that teach the claim grammar, each the whole of
+/// `AnchorKind::ALL`.
 ///
 /// Three sites spell the grammar, each whole, and each is read before writing a
 /// claim: `harness.toml` beside the section that turns the check on,
@@ -27,34 +29,10 @@ use harness_core::evidence::{self, AnchorKind, parse_claims};
 /// README as the oracle's public surface. Nothing else respells it: `SKILL.md`
 /// names the concept and points at the template, and the parser's own module
 /// points at the enumerations beside it.
-const GRAMMAR: &[(&str, &[AnchorKind])] = &[
-    (
-        "README.md",
-        &[
-            AnchorKind::Whole,
-            AnchorKind::Line,
-            AnchorKind::Section,
-            AnchorKind::Symbol,
-        ],
-    ),
-    (
-        "plugins/harnex/templates/common/harness.toml",
-        &[
-            AnchorKind::Whole,
-            AnchorKind::Line,
-            AnchorKind::Section,
-            AnchorKind::Symbol,
-        ],
-    ),
-    (
-        "plugins/harnex/templates/common/rule-template.md",
-        &[
-            AnchorKind::Whole,
-            AnchorKind::Line,
-            AnchorKind::Section,
-            AnchorKind::Symbol,
-        ],
-    ),
+const GRAMMAR: &[&str] = &[
+    "README.md",
+    "plugins/harnex/templates/common/harness.toml",
+    "plugins/harnex/templates/common/rule-template.md",
 ];
 
 fn repo_file(relative: &str) -> String {
@@ -83,7 +61,7 @@ fn anchors_taught(text: &str) -> Vec<(String, AnchorKind)> {
 
 #[test]
 fn every_documented_form_is_one_the_parser_reads() {
-    for (document, _) in GRAMMAR {
+    for document in GRAMMAR {
         let text = repo_file(document);
         let mut shown = 0;
         for line in text.lines().filter(|l| l.contains("[file:")) {
@@ -102,35 +80,22 @@ fn every_documented_form_is_one_the_parser_reads() {
 }
 
 #[test]
-fn every_document_teaches_the_anchors_it_is_declared_to() {
-    for (document, declared) in GRAMMAR {
+fn every_document_teaches_every_anchor_the_parser_reads() {
+    // An anchor the parser reads and a document does not teach is a
+    // capability an author reading that document cannot discover — and one
+    // whose absence from a rule looks exactly like a rule that needed no
+    // citation.
+    let known: BTreeSet<AnchorKind> = AnchorKind::ALL.iter().copied().collect();
+    for document in GRAMMAR {
         let taught: BTreeSet<AnchorKind> = anchors_taught(&repo_file(document))
             .iter()
             .map(|(_, kind)| *kind)
             .collect();
-        let declared: BTreeSet<AnchorKind> = declared.iter().copied().collect();
         assert_eq!(
-            taught, declared,
-            "{document} teaches {taught:?} and is declared to teach {declared:?}"
+            taught, known,
+            "{document} teaches {taught:?} and the parser reads {known:?}"
         );
     }
-}
-
-#[test]
-fn every_anchor_the_parser_reads_is_taught_somewhere() {
-    // The denominator. An anchor the parser reads and no document teaches is
-    // a capability an author cannot discover — and one whose absence from a
-    // rule looks exactly like a rule that needed no citation.
-    let taught: BTreeSet<AnchorKind> = GRAMMAR
-        .iter()
-        .flat_map(|(document, _)| anchors_taught(&repo_file(document)))
-        .map(|(_, kind)| kind)
-        .collect();
-    let known: BTreeSet<AnchorKind> = AnchorKind::ALL.iter().copied().collect();
-    assert_eq!(
-        taught, known,
-        "the parser reads {known:?} and the shipped documentation teaches {taught:?}"
-    );
 }
 
 #[test]
@@ -149,14 +114,11 @@ fn readmes_examples_resolve_through_the_gate_they_describe() {
         .lines()
         .filter(|line| line.contains("[file:"))
         .collect();
-    let declared = GRAMMAR
-        .iter()
-        .find_map(|(document, kinds)| (*document == "README.md").then_some(kinds.len()))
-        .expect("README is a grammar document");
+    let anchors = AnchorKind::ALL.len();
     assert_eq!(
         shown.len(),
-        declared,
-        "README is declared to teach {declared} anchors and shows {} examples — one each is \
+        anchors,
+        "the parser reads {anchors} anchors and README shows {} examples — one each is \
          what makes every taught form a demonstrated one",
         shown.len()
     );
@@ -221,7 +183,7 @@ fn every_tracked_file_carrying_the_marker_is_accounted_for() {
             // Resolved by `pattern_claims_resolve`, in the layout it installs to.
             || (path.starts_with("plugins/harnex/templates/patterns/") && path.ends_with(".md"))
             // Parsed by this guard.
-            || GRAMMAR.iter().any(|(document, _)| *document == path)
+            || GRAMMAR.contains(&path)
             // Source and tests: the marker is code.
             || (path.starts_with("crates/") && path.ends_with(".rs"))
     };
