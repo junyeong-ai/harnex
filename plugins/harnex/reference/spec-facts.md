@@ -444,10 +444,8 @@ contradict both a page and the binary's own schema.
   the nearest one's. The skills page keeps a nested skill of another's name
   available and says of a skill and a command of one name only which runs, so
   harnex lists every skill and command at every level, a skill waiting on
-  `paths:` included. Memory is read from the top down, and reading a
-  rule marks it read even where its `paths:` then holds it back, so the top's
-  scoped rule stayed out though the package's CLAUDE.md imported it. The home
-  directory's `.claude/` is the user's and is not counted.
+  `paths:` included. The home directory's `.claude/` is the user's and is
+  not counted.
 - **Target ≤ 200 lines** per file; longer reduces adherence. A file over 4 MiB
   is skipped whole rather than truncated.
 - **A file that loads on demand is cut** (2.1.309+): a path-scoped rule, a
@@ -504,8 +502,11 @@ contradict both a page and the binary's own schema.
   These failures are silent: nothing loads the rule for that pattern, and
   nothing says so.
 - **`@path` import:** relative to the importing file's own directory (a
-  link's target, when the file is reached through one), four hops deep, loads at
-  launch, each file once; a rule's imports load too. An import is `@` opening a
+  link's target, when the file is reached through one), four hops deep, and
+  loads alongside the CLAUDE.md that imports it. The page says nothing of a
+  rule's imports, of an imported file's own `paths:`, or of a file reached
+  along two routes: harnex counts every file an import reaches, whatever its
+  `paths:` says, and each file once. An import is `@` opening a
   text run or following whitespace, outside code, code spans and comments
   (`(@x)` and `a@x` import nothing), so backticks mention a path without
   importing it; a path wrapped in quotes imports nothing. From 2.1.339 a
@@ -552,8 +553,9 @@ contradict both a page and the binary's own schema.
     plugin `cc-plugin-agents-md`); the measured set leaves the
     developer's file out. Another Project instructions value is chosen under
     `pluginConfigs`, which only user and managed settings carry.
-  - Their imports, whatever those say in `paths:`, and the rules that scope
-    nothing. Each file a rule's imports reach loads on its own `paths:` alone.
+  - The rules that scope nothing, and every file an import reaches from a
+    memory file or a rule, whatever it says in `paths:`; a file reached along
+    two routes counts once.
   - Each file without frontmatter and trimmed; one holding `<!--` has its line
     breaks read as `\n`.
   - The body of the output style `outputStyle` names: frontmatter `name`, or

@@ -13,8 +13,7 @@
 //! - A session reads its own directory and each one above it up to the
 //!   repository's top, with its own directory's settings alone ([`levels`]).
 //!   The home directory's `.claude/` is the user's, and nothing in it is
-//!   counted. Memory is read from the top down, so a file two levels reach
-//!   goes by the higher one. An agent or output style defined at two levels
+//!   counted. An agent or output style defined at two levels
 //!   is the nearest one's, as the sub-agents and output-styles pages say.
 //!   Every skill and command at every level is listed: the skills page keeps
 //!   a nested skill of another's name available and says only which of a
@@ -31,19 +30,24 @@
 //!   memory, skills, output-styles and sub-agents pages say: such a rule loads
 //!   as if it had no `paths:`, a skill is listed by its body, an output style
 //!   is found by its file name, and an agent, which has no `name`, is skipped.
-//! - A rule under `.claude/rules/`, and each file its imports reach, loads when
-//!   its own `paths:` scopes nothing (`validate::path_globs::declares_scope`);
-//!   a file `CLAUDE.md` imports loads whatever its `paths:` says.
+//! - A memory file counts when any route may load it at launch: `CLAUDE.md`,
+//!   a rule under `.claude/rules/` whose `paths:` scopes nothing
+//!   (`validate::path_globs::declares_scope`), and every file an import
+//!   reaches, whatever its `paths:` says. The memory page documents only that
+//!   a `CLAUDE.md` loads what it imports; a rule's imports, and a scoped file
+//!   one imports, count all the same, which for a budget is the safe
+//!   direction. Whether a file reached along two routes loads twice is not
+//!   documented, and harnex counts it once, under the first route that loads
+//!   it.
 //! - A memory file loses each top-level HTML block that opens with a comment,
 //!   and a file holding a comment has its line breaks read as `\n`. An inline
 //!   comment, and one inside a list or a quote, stays.
 //! - `@path` imports a file when it opens a text run or follows whitespace
 //!   outside code and comments, begins with a letter, a digit, `.`, `_`, `-`,
 //!   `~/` or `/`, and names a file. It resolves against the directory the
-//!   importing file's content lives in, a link's target included, reaches
-//!   [`MAX_IMPORT_HOPS`] deep, and loads a file once; every file any route
-//!   reaches within that depth counts, which for a budget is the safe
-//!   direction. The page names no file type an import refuses, so every file
+//!   importing file's content lives in, a link's target included, and
+//!   reaches [`MAX_IMPORT_HOPS`] deep; every file any route reaches within
+//!   that depth counts, which for a budget is the safe direction. The page names no file type an import refuses, so every file
 //!   one names counts, read as any memory file is; a build that leaves a binary
 //!   file out loads less, and for a budget that over-count is the safe
 //!   direction.
@@ -231,6 +235,7 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         listing_cap: settings.listing_cap,
         overrides: &settings.skill_overrides,
         seen: HashMap::new(),
+        counted: HashSet::new(),
         listed: HashSet::new(),
         agents: HashSet::new(),
         members: Vec::new(),
@@ -238,20 +243,17 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         punctuated: Vec::new(),
     };
 
-    // Memory from the top down: a file two levels reach — a rule imported from
-    // another level — goes by the first that reads it, and reading a rule
-    // marks it read even where its `paths:` then holds it back.
     let own = |path: &PathBuf| user_dir.as_ref().is_none_or(|dir| !path.starts_with(dir));
     let names = memory_names(reads_agents_md(&levels, CLAUDE_MEMORY_NAMES, home));
     for level in levels.iter().rev() {
         for path in present(level, names).into_iter().filter(own) {
-            walk.memory_file(&path, MemberKind::Memory, 0, Tree::Memory);
+            walk.memory_file(&path, MemberKind::Memory, 0);
         }
         for path in discover(level, <RuleValidator as SurfaceValidator>::GLOB)?
             .into_iter()
             .filter(own)
         {
-            walk.memory_file(&path, MemberKind::Rule, 0, Tree::Rules);
+            walk.memory_file(&path, MemberKind::Rule, 0);
         }
     }
     if let Some(name) = &settings.output_style {
@@ -637,15 +639,6 @@ fn canonical_root(root: &Path) -> Result<PathBuf> {
     })
 }
 
-/// The walk a memory file was reached in. A rule's own `paths:` decides
-/// whether it loads, and so does that of every file its imports reach; a file
-/// reached from `CLAUDE.md` loads whatever its `paths:` says.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tree {
-    Memory,
-    Rules,
-}
-
 struct Walk<'a> {
     /// The repository's top, canonical, so a member's content is the
     /// repository's exactly when its own canonical path starts with this.
@@ -656,9 +649,12 @@ struct Walk<'a> {
     listing_cap: usize,
     overrides: &'a serde_json::Map<String, serde_json::Value>,
     /// Canonical paths already read, each with the shallowest hop it was
-    /// walked at: a file reached twice loads once, and its imports reach as
-    /// far as its shallowest route lets them.
+    /// walked at: a file's imports reach as far as its shallowest route lets
+    /// them.
     seen: HashMap<PathBuf, usize>,
+    /// Canonical paths of memory files already counted: a file counts once,
+    /// under the first route that loads it.
+    counted: HashSet<PathBuf>,
     /// Canonical paths of skills and commands already listed, and agent names
     /// already registered: a file reached twice is listed once, and an agent
     /// name is the nearest level's.
@@ -718,37 +714,40 @@ impl Walk<'_> {
     }
 
     /// A memory file and what it imports, and whether the runtime reads it:
-    /// neither excluded nor past its size limit. Its imports resolve against
-    /// the directory its content lives in, and are followed whether or not the
-    /// file itself loads. A file reached again at a shallower hop than before
-    /// is not admitted again, and its imports are followed again from there.
-    fn memory_file(&mut self, path: &Path, kind: MemberKind, depth: usize, tree: Tree) -> bool {
+    /// neither excluded nor past its size limit. It counts once, on the first
+    /// route that may load it: a rule only where its `paths:` scopes nothing,
+    /// `CLAUDE.md` and an import always. Its imports resolve against the
+    /// directory its content lives in, and are followed whether or not the
+    /// file itself loads; reached again at a shallower hop than before, they
+    /// are followed again from there.
+    fn memory_file(&mut self, path: &Path, kind: MemberKind, depth: usize) -> bool {
         if self.excludes.matches(path, kind) {
             return false;
         }
         let Some((target, source)) = read(path, MEMORY_FILE_LIMIT) else {
             return false;
         };
-        let first = match self.seen.get(&target) {
-            Some(&walked) if walked <= depth => return true,
-            walked => walked.is_none(),
-        };
-        self.seen.insert(target.clone(), depth);
         let read = read_memory(&source.body);
         let text = runtime_trim(&read.text);
-        if text.is_empty() {
-            return true;
-        }
-        let loads = tree == Tree::Memory || !path_globs::declares_scope(source.fields.get("paths"));
-        if first && loads {
+        let loads =
+            kind != MemberKind::Rule || !path_globs::declares_scope(source.fields.get("paths"));
+        if loads && !text.is_empty() && self.counted.insert(target.clone()) {
             self.admit(kind, path, &target, text);
         }
+        if self
+            .seen
+            .get(&target)
+            .is_some_and(|&walked| walked <= depth)
+        {
+            return true;
+        }
+        self.seen.insert(target.clone(), depth);
         if !target.starts_with(self.top) || depth == MAX_IMPORT_HOPS {
             return true;
         }
         let from = target.parent().unwrap_or(self.top).to_path_buf();
         for written in read.imports {
-            self.import(path, &from, &written, depth + 1, tree);
+            self.import(path, &from, &written, depth + 1);
         }
         true
     }
@@ -757,7 +756,7 @@ impl Walk<'_> {
     /// ([`readings`]). A reading inside the project loads as a memory file;
     /// the import is named once where a reading reaches out, and in
     /// `punctuated` where it has two readings and the runtime reads one.
-    fn import(&mut self, importer: &Path, from: &Path, written: &str, depth: usize, tree: Tree) {
+    fn import(&mut self, importer: &Path, from: &Path, written: &str, depth: usize) {
         let Some(target) = import_target(written) else {
             return;
         };
@@ -773,7 +772,7 @@ impl Walk<'_> {
                 continue;
             };
             if path.starts_with(self.top) {
-                names_a_file |= self.memory_file(&path, MemberKind::Import, depth, tree);
+                names_a_file |= self.memory_file(&path, MemberKind::Import, depth);
             } else if !self.excludes.matches(&path, MemberKind::Import) {
                 outside = true;
             }
@@ -1394,23 +1393,28 @@ mod tests {
         );
     }
 
-    // A session in `packages/app`: the top's rule waiting on `paths:`
-    // stayed out though the package's CLAUDE.md imported it, and the
-    // package's such rule loaded once the top's CLAUDE.md imported it.
+    // A session in `packages/app`: the top's rule waiting on `paths:` loads
+    // through the package's CLAUDE.md that imports it, and so does the
+    // package's such rule the top's CLAUDE.md imports. Each counts once.
     #[test]
-    fn memory_is_read_from_the_top_down_so_the_higher_level_decides_a_shared_file() {
+    fn a_scoped_rule_counts_when_any_route_imports_it() {
         let scoped = "---\npaths: [\"src/**\"]\n---\nscoped\n";
-        let held = project(&[
+        let below = project(&[
             (".claude/rules/scoped.md", scoped),
             ("packages/app/CLAUDE.md", "@../../.claude/rules/scoped.md\n"),
         ]);
-        let set = resolve(&held.path().join("packages/app")).unwrap();
-        assert_eq!(paths(&set), ["CLAUDE.md"]);
-        let loaded = project(&[
+        let set = resolve(&below.path().join("packages/app")).unwrap();
+        assert_eq!(paths(&set), ["../../.claude/rules/scoped.md", "CLAUDE.md"]);
+        assert!(
+            set.members
+                .iter()
+                .any(|m| m.path == "../../.claude/rules/scoped.md" && m.kind == MemberKind::Import)
+        );
+        let above = project(&[
             ("CLAUDE.md", "@packages/app/.claude/rules/scoped.md\n"),
             ("packages/app/.claude/rules/scoped.md", scoped),
         ]);
-        let set = resolve(&loaded.path().join("packages/app")).unwrap();
+        let set = resolve(&above.path().join("packages/app")).unwrap();
         assert_eq!(paths(&set), ["../../CLAUDE.md", ".claude/rules/scoped.md"]);
     }
 
@@ -2168,15 +2172,19 @@ mod tests {
                 "---\npaths: \"src/**\"\n---\n@../../docs/unscoped.md\n",
             ),
             ("docs/unscoped.md", "loads though its importer waits\n"),
-            ("docs/ts-only.md", "---\npaths: \"**/*.ts\"\n---\nwaits\n"),
+            (
+                "docs/ts-only.md",
+                "---\npaths: \"**/*.ts\"\n---\nimported\n",
+            ),
             ("CLAUDE.md", "@docs/memory-import.md\n"),
             (
                 "docs/memory-import.md",
                 "---\npaths: \"src/**\"\n---\nloads from CLAUDE.md\n",
             ),
         ]);
-        // What the runtime sent: in a rule's tree every file answers to its own
-        // `paths:`, and a file `CLAUDE.md` imports loads whatever it says.
+        // A rule loads where its `paths:` scopes nothing, and every file an
+        // import reaches loads whatever its own `paths:` says, the imports of
+        // a rule that waits included.
         assert_eq!(
             paths(&set),
             [
@@ -2186,6 +2194,7 @@ mod tests {
                 "CLAUDE.md",
                 "docs/memory-import.md",
                 "docs/r.md",
+                "docs/ts-only.md",
                 "docs/unscoped.md"
             ]
         );
