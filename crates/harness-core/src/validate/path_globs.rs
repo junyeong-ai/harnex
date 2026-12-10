@@ -916,7 +916,7 @@ fn without_trailing_spaces(text: &str) -> Result<(&str, bool), DefectKind> {
         if c == '\\' {
             chars.next();
             end = chars.offset();
-        } else if !is_js_space(c) {
+        } else if !frontmatter::is_js_space(c) {
             end = index + c.len_utf8();
         }
     }
@@ -959,7 +959,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, DefectKind> {
 fn escape_held_alike(escaped: char) -> bool {
     !(escaped.is_ascii_alphanumeric()
         || matches!(escaped, '\\' | '/' | '?')
-        || escaped != ' ' && is_js_space(escaped))
+        || escaped != ' ' && frontmatter::is_js_space(escaped))
 }
 
 fn push_units(out: &mut Vec<Token>, c: char) {
@@ -1263,7 +1263,7 @@ fn paired_braces(text: &str) -> Vec<(usize, usize)> {
 /// Whether trimming `text` as JavaScript does leaves a `\` that escaped the
 /// whitespace trimmed after it.
 fn trims_escape(text: &str) -> bool {
-    let trimmed = text.trim_end_matches(is_js_space);
+    let trimmed = text.trim_end_matches(frontmatter::is_js_space);
     trimmed.len() < text.len() && ends_in_escape(trimmed)
 }
 
@@ -1431,22 +1431,7 @@ fn first_group(glob: &str) -> Option<(&str, &str, &str)> {
 }
 
 fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
-
-/// Whether JavaScript's `trim` and `\s` read `c` as whitespace.
-fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
+    text.trim_matches(frontmatter::is_js_space)
 }
 
 #[cfg(test)]
