@@ -110,7 +110,7 @@
 //! - Never counts tokens. That needs the model's tokenizer, which is not
 //!   available offline, and characters are exact.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
@@ -127,6 +127,12 @@ use crate::wire_enum::wire_enum;
 /// How many imports deep a chain loads, counted from the memory file or rule
 /// that starts it.
 pub const MAX_IMPORT_HOPS: usize = 4;
+
+/// The longest path Linux opens, in bytes, the largest such limit among the
+/// platforms harnex ships for (macOS's is 1,024). A token longer than this
+/// names no file and no path a session could load, so it is not read, and a
+/// run of `@` with no whitespace costs at most this much per `@`.
+const PATH_MAX_BYTES: usize = 4096;
 
 /// Characters a listing entry's text is cut to, the last an ellipsis — unless
 /// the committed settings set `skillListingMaxDescChars`. The skills page
@@ -182,7 +188,7 @@ pub struct Member {
 }
 
 /// A member that loads and is not counted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
 pub struct Unmeasured {
     pub kind: MemberKind,
     /// The import as written, the style's name, or the file's project path.
@@ -191,9 +197,9 @@ pub struct Unmeasured {
 }
 
 /// An import whose path ends in `.` or `,` and names a file under either
-/// reading, with or without that character. Claude Code builds differ on
+/// reading, with or without that character. The memory page does not say
 /// which one loads, so each reading that names a file is counted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
 pub struct PunctuatedImport {
     /// Project-relative path of the file that writes the import.
     pub file: String,
@@ -245,8 +251,8 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         listed: HashSet::new(),
         agents: HashSet::new(),
         members: Vec::new(),
-        unmeasured: Vec::new(),
-        punctuated: Vec::new(),
+        unmeasured: BTreeSet::new(),
+        punctuated: BTreeSet::new(),
     };
 
     let own = |path: &PathBuf| user_dir.as_ref().is_none_or(|dir| !path.starts_with(dir));
@@ -287,19 +293,17 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
 
     let Walk {
         mut members,
-        mut unmeasured,
-        mut punctuated,
+        unmeasured,
+        punctuated,
         ..
     } = walk;
     members.sort_by(|a, b| b.chars.cmp(&a.chars).then_with(|| a.path.cmp(&b.path)));
-    unmeasured.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
-    punctuated.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.written.cmp(&b.written)));
     Ok(AlwaysLoaded {
         total_chars: members.iter().map(|m| m.chars).sum(),
         members,
-        unmeasured,
+        unmeasured: unmeasured.into_iter().collect(),
         unread_excludes: settings.excludes.unread.clone(),
-        punctuated_imports: punctuated,
+        punctuated_imports: punctuated.into_iter().collect(),
     })
 }
 
@@ -675,8 +679,10 @@ struct Walk<'a> {
     listed: HashSet<PathBuf>,
     agents: HashSet<String>,
     members: Vec<Member>,
-    unmeasured: Vec<Unmeasured>,
-    punctuated: Vec<PunctuatedImport>,
+    /// Ordered as the result lists them, which also makes each insert a
+    /// lookup rather than a scan of everything named so far.
+    unmeasured: BTreeSet<Unmeasured>,
+    punctuated: BTreeSet<PunctuatedImport>,
 }
 
 impl Walk<'_> {
@@ -705,10 +711,7 @@ impl Walk<'_> {
     }
 
     fn unmeasured(&mut self, kind: MemberKind, name: String, reason: UnmeasuredReason) {
-        let entry = Unmeasured { kind, name, reason };
-        if !self.unmeasured.contains(&entry) {
-            self.unmeasured.push(entry);
-        }
+        self.unmeasured.insert(Unmeasured { kind, name, reason });
     }
 
     /// Count `text` for the file reached at `path` whose content is at
@@ -760,52 +763,53 @@ impl Walk<'_> {
             return true;
         }
         let from = target.parent().unwrap_or(self.top).to_path_buf();
-        for written in read.imports {
-            self.import(path, &from, &written, depth + 1);
+        for written in &read.imports {
+            self.import(path, &from, written, depth + 1);
         }
         true
     }
 
-    /// One import `importer` writes, under every reading of its path
-    /// ([`readings`]). A reading inside the project loads as a memory file;
-    /// the import is named once where a reading reaches out, and in
-    /// `punctuated` where it has two readings and the runtime reads one.
-    fn import(&mut self, importer: &Path, from: &Path, written: &str, depth: usize) {
-        let Some(target) = import_target(written) else {
-            return;
-        };
-        let readings = readings(&target);
-        let mut outside = false;
-        let mut names_a_file = false;
-        for reading in &readings {
-            if reading.starts_with("~/") {
-                outside = true;
-                continue;
-            }
-            let Some(path) = normalize(&from.join(reading)) else {
+    /// One import `importer` writes, under every reading of it: the token
+    /// after each `@` in the run, each read with and without a trailing `.` or
+    /// `,` ([`readings`]). A reading inside the project loads as a memory
+    /// file. The import is named once, by its first token with a reading that
+    /// reaches out, and in `punctuated` for each token with two readings that
+    /// names a file.
+    fn import(&mut self, importer: &Path, from: &Path, written: &Written, depth: usize) {
+        let mut outside = None;
+        for token in written.tokens() {
+            let Some(target) = import_target(token) else {
                 continue;
             };
-            if path.starts_with(self.top) {
-                names_a_file |= self.memory_file(&path, MemberKind::Import, depth);
-            } else if !self.excludes.matches(&path, MemberKind::Import) {
-                outside = true;
+            let readings = readings(&target);
+            let mut names_a_file = false;
+            for reading in &readings {
+                if reading.starts_with("~/") {
+                    outside.get_or_insert(token);
+                    continue;
+                }
+                let Some(path) = normalize(&from.join(reading)) else {
+                    continue;
+                };
+                if path.starts_with(self.top) {
+                    names_a_file |= self.memory_file(&path, MemberKind::Import, depth);
+                } else if outside.is_none() && !self.excludes.matches(&path, MemberKind::Import) {
+                    outside = Some(token);
+                }
+            }
+            if names_a_file && readings.len() > 1 {
+                self.punctuated.insert(PunctuatedImport {
+                    file: self.relative(importer),
+                    written: token.to_string(),
+                });
             }
         }
-        if outside {
+        if let Some(token) = outside {
             self.unmeasured(
                 MemberKind::Import,
-                written.to_string(),
+                token.to_string(),
                 UnmeasuredReason::OutsideProject,
             );
-        }
-        if names_a_file && readings.len() > 1 {
-            let import = PunctuatedImport {
-                file: self.relative(importer),
-                written: written.to_string(),
-            };
-            if !self.punctuated.contains(&import) {
-                self.punctuated.push(import);
-            }
         }
     }
 
@@ -997,7 +1001,22 @@ fn description(value: Option<&Value>) -> Option<String> {
 /// as written.
 struct MemoryText {
     text: String,
-    imports: Vec<String>,
+    imports: Vec<Written>,
+}
+
+/// A run of text without whitespace that holds an `@`, from the first `@`
+/// whose token is read, and where each such `@` sits in it. Every token is a
+/// suffix of the run, so the run is kept once rather than once per `@`.
+struct Written {
+    text: String,
+    ats: Vec<usize>,
+}
+
+impl Written {
+    /// The token after each `@`, the first `@`'s first.
+    fn tokens(&self) -> impl Iterator<Item = &str> {
+        self.ats.iter().map(|&at| &self.text[at + 1..])
+    }
 }
 
 /// `body` as the runtime injects it, and the imports it names. With
@@ -1064,22 +1083,46 @@ fn without_comments(raw: &str) -> Option<String> {
 }
 
 /// The token after every `@` in `run`, whatever precedes the `@`. A token runs
-/// to the next whitespace, and a backslash continues it only before a space.
-fn scan_imports(run: &str, out: &mut Vec<String>) {
-    for (at, _) in run.match_indices('@') {
-        let start = at + 1;
-        let mut end = start;
-        while let Some(d) = run[end..].chars().next() {
-            if d == '\\' && run[end + 1..].starts_with(' ') {
-                end += 2;
-            } else if d == '\\' || d.is_whitespace() {
-                break;
-            } else {
-                end += d.len_utf8();
+/// to the next whitespace, and a backslash continues it only before a space,
+/// so every `@` between two such stops ends its token at the same place: each
+/// stretch is scanned once and kept as one [`Written`]. An `@` whose token
+/// would pass [`PATH_MAX_BYTES`] is not read.
+fn scan_imports(run: &str, out: &mut Vec<Written>) {
+    let mut start = 0;
+    let mut ats = Vec::new();
+    let mut index = 0;
+    while let Some(c) = run[index..].chars().next() {
+        if c == '\\' && run[index + 1..].starts_with(' ') {
+            index += 2;
+        } else if c == '\\' || c.is_whitespace() {
+            keep_written(&run[start..index], &mut ats, out);
+            index += c.len_utf8();
+            start = index;
+        } else {
+            if c == '@' {
+                ats.push(index - start);
             }
+            index += c.len_utf8();
         }
-        out.push(run[start..end].to_string());
     }
+    keep_written(&run[start..], &mut ats, out);
+}
+
+/// `stretch` as a [`Written`] from its first `@` whose token is short enough
+/// to read, taking the positions in `ats`, or nothing where no token is.
+fn keep_written(stretch: &str, ats: &mut Vec<usize>, out: &mut Vec<Written>) {
+    let mut read = ats
+        .drain(..)
+        .filter(|&at| stretch.len() - (at + 1) <= PATH_MAX_BYTES)
+        .peekable();
+    let Some(&first) = read.peek() else {
+        return;
+    };
+    let ats = read.map(|at| at - first).collect();
+    out.push(Written {
+        text: stretch[first..].to_string(),
+        ats,
+    });
 }
 
 /// The path an import names, `\ ` read as a space and a `#` with what follows
@@ -1096,7 +1139,7 @@ fn import_target(written: &str) -> Option<String> {
 }
 
 /// The paths an import may name: as written, and for one ending in `.` or
-/// `,`, without that character as well — Claude Code builds differ on which
+/// `,`, without that character as well — the memory page does not say which
 /// one loads.
 fn readings(path: &str) -> Vec<&str> {
     match path.strip_suffix(['.', ',']) {
@@ -1910,6 +1953,20 @@ mod tests {
             chars_of(&set, ".claude/CLAUDE.md"),
             "ok \u{fffd}".chars().count()
         );
+    }
+
+    #[test]
+    fn a_run_of_at_signs_is_kept_once_with_only_the_tokens_a_path_can_hold() {
+        let mut out = Vec::new();
+        scan_imports(&"@".repeat(3 * PATH_MAX_BYTES), &mut out);
+        let [written] = out.as_slice() else {
+            panic!("one run, one Written: {}", out.len());
+        };
+        assert_eq!(written.text.len(), PATH_MAX_BYTES + 1);
+        let lengths: Vec<usize> = written.tokens().map(str::len).collect();
+        assert_eq!(lengths.first(), Some(&PATH_MAX_BYTES));
+        assert_eq!(lengths.last(), Some(&0));
+        assert_eq!(lengths.len(), PATH_MAX_BYTES + 1);
     }
 
     #[test]
