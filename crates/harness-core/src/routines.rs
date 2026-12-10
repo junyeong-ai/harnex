@@ -110,8 +110,12 @@ impl RoutineDecl {
         let raw: RawRoutine = yaml_serde::from_str(&fm.yaml_text)
             .map_err(|e| ShapeError::Malformed(e.to_string()))?;
         let when = raw.when.ok_or(ShapeError::MissingWhen)?;
+        // `%m` and `%d` also take a single digit; the grammar is the date as it
+        // prints, so anything else is refused rather than read into one.
         let when = jiff::civil::Date::strptime("%Y-%m-%d", &when)
-            .map_err(|_| ShapeError::BadDate(when))?;
+            .ok()
+            .filter(|date| date.to_string() == when)
+            .ok_or(ShapeError::BadDate(when))?;
         for (field, value) in [
             ("cadence", &raw.cadence),
             ("owner", &raw.owner),
@@ -238,6 +242,27 @@ mod tests {
         format!(
             "---\ncadence: quarterly\nowner: harness\nprompt: run the pass\n{extra}---\nstate\n"
         )
+    }
+
+    #[test]
+    fn when_is_a_date_as_it_prints_and_nothing_looser() {
+        let path = Path::new("r.md");
+        let decl = RoutineDecl::from_file(&routine("when: 2027-03-06\n"), path).unwrap();
+        assert_eq!(decl.when, date("2027-03-06"));
+        for when in [
+            "2027-3-6",
+            "2027-03-6",
+            "2027-02-30",
+            "27-03-06",
+            "tomorrow",
+        ] {
+            let error = RoutineDecl::from_file(&routine(&format!("when: {when}\n")), path);
+            assert_eq!(
+                error.unwrap_err(),
+                ShapeError::BadDate(when.into()),
+                "{when}"
+            );
+        }
     }
 
     #[test]

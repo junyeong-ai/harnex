@@ -349,6 +349,8 @@ mod tests {
                 surface.name,
                 surface.measured
             );
+            let read = Date::strptime("%Y-%m-%d", surface.measured).unwrap();
+            assert_eq!(read.to_string(), surface.measured, "{}", surface.name);
         }
     }
 
