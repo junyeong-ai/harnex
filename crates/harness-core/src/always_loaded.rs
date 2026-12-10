@@ -28,8 +28,10 @@
 //! - A file loads only as a regular file, decoded as UTF-8 with invalid bytes
 //!   replaced, and a `CLAUDE.md`, or an `AGENTS.md` read in its place, only
 //!   within [`CLAUDE_MD_LIMIT`], the 4 MiB the memory page names for one. It
-//!   names no limit for a rule, an import, a skill, command, agent or output
-//!   style, so each counts whatever its size.
+//!   names no such skip for a rule, an import, a skill, command, agent or
+//!   output style, so each counts whatever its size. The cut the page names
+//!   for a file that loads on demand is another limit, which
+//!   `rule-cut-when-loaded` reports for a rule.
 //! - Frontmatter is split as [`frontmatter::split`] reads it; without it the
 //!   whole file is body. YAML that does not parse yields no keys, as the
 //!   memory, skills, output-styles and sub-agents pages say: such a rule loads
@@ -1999,9 +2001,9 @@ mod tests {
         assert_eq!(paths(&set), [".claude/AGENTS.md", "docs/AGENTS.md"]);
     }
 
-    // The memory page skips a CLAUDE.md over 4 MiB and names no limit for an
-    // import, a skill or a command; an AGENTS.md read as instructions has its
-    // own test above.
+    // The memory page skips a CLAUDE.md over 4 MiB and names no such skip for
+    // an import, a skill or a command; an AGENTS.md read as instructions has
+    // its own test above.
     #[test]
     fn the_size_limit_skips_a_claude_md_and_spares_imports_skills_and_commands() {
         let oversized = "x".repeat(CLAUDE_MD_LIMIT as usize + 1);
