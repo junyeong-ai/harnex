@@ -1995,12 +1995,13 @@ mod tests {
         assert_eq!(paths(&set), [".claude/AGENTS.md", "docs/AGENTS.md"]);
     }
 
-    // The memory page skips a CLAUDE.md over 4 MiB and names no limit for any
-    // other file but an AGENTS.md read in its place.
+    // The memory page skips a CLAUDE.md over 4 MiB and names no limit for an
+    // import, a skill or a command; an AGENTS.md read as instructions has its
+    // own test above.
     #[test]
-    fn only_a_claude_md_has_a_size_limit_and_bad_bytes_are_replaced() {
+    fn the_size_limit_skips_a_claude_md_and_spares_imports_skills_and_commands() {
         let oversized = "x".repeat(CLAUDE_MD_LIMIT as usize + 1);
-        let large = format!("---\ndescription: z\n---\n{}", "y".repeat(1_048_577));
+        let large = format!("---\ndescription: z\n---\n{oversized}");
         let dir = project(&[
             ("CLAUDE.md", "@big.md @docs/CLAUDE.md\n"),
             ("big.md", &oversized),
