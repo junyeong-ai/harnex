@@ -506,10 +506,12 @@ contradict both a page and the binary's own schema.
   loads alongside the CLAUDE.md that imports it. The page says nothing of a
   rule's imports, of an imported file's own `paths:`, or of a file reached
   along two routes: harnex counts every file an import reaches, whatever its
-  `paths:` says, and each file once. An import is `@` opening a
-  text run or following whitespace, outside code, code spans and comments
-  (`(@x)` and `a@x` import nothing), so backticks mention a path without
-  importing it; a path wrapped in quotes imports nothing. From 2.1.339 a
+  `paths:` says, and each file once. Import parsing skips code spans and
+  fenced code blocks, so backticks mention a path without importing it, and a
+  path wrapped in quotes imports nothing. The page says nothing of the
+  character before the `@` or of comments and indented code, so harnex counts
+  the token after any other `@` — `a@x`, one in a comment or indented code —
+  wherever it names a file. From 2.1.339 a
   Markdown import followed by `,` or `.` loads, where earlier builds imported
   nothing. `harnex validate always-loaded` counts every reading of such a path
   that names a file — for a budget the over-count is the safe direction — and

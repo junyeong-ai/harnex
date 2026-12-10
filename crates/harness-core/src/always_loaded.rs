@@ -42,15 +42,21 @@
 //! - A memory file loses each top-level HTML block that opens with a comment,
 //!   and a file holding a comment has its line breaks read as `\n`. An inline
 //!   comment, and one inside a list or a quote, stays.
-//! - `@path` imports a file when it opens a text run or follows whitespace
-//!   outside code and comments, begins with a letter, a digit, `.`, `_`, `-`,
-//!   `~/` or `/`, and names a file. It resolves against the directory the
-//!   importing file's content lives in, a link's target included, and
-//!   reaches [`MAX_IMPORT_HOPS`] deep; every file any route reaches within
-//!   that depth counts, which for a budget is the safe direction. The page names no file type an import refuses, so every file
-//!   one names counts, read as any memory file is; a build that leaves a binary
-//!   file out loads less, and for a budget that over-count is the safe
-//!   direction.
+//! - `@path` imports a file wherever the token after an `@` names one, outside
+//!   the code spans and fenced code blocks the memory page says import
+//!   parsing skips; a path wrapped in quotes, which it says imports nothing,
+//!   keeps its quotes and names no file. The page says nothing of the
+//!   character before the `@`, of the path's first character, or of HTML
+//!   comments and indented code, so an `@` after any character, a path opening
+//!   with any character, and a token in a comment or indented code all count:
+//!   for a budget that is the safe direction, and backticks keep a mention
+//!   out. It resolves against
+//!   the directory the importing file's content lives in, a link's target
+//!   included, and reaches [`MAX_IMPORT_HOPS`] deep; every file any route
+//!   reaches within that depth counts. The page names no file type an import
+//!   refuses, so every file one names counts, read as any memory file is; a
+//!   build that leaves a binary file out loads less, and for a budget that
+//!   over-count is the safe direction.
 //! - A path ending in `.` or `,` is read both without that character and as
 //!   written, and every reading that names a file counts, because Claude Code
 //!   builds differ on which one loads. For a budget the over-count is the safe
@@ -99,7 +105,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
 use yaml_serde::{Mapping, Value};
 
@@ -1001,12 +1007,12 @@ fn read_memory(body: &str) -> MemoryText {
     let mut text = String::with_capacity(body.len());
     let mut copied = 0usize;
     let mut containers = 0usize;
-    let mut in_code = false;
+    let mut in_fence = false;
     let mut run = String::new();
     let mut imports = Vec::new();
     for (event, range) in Parser::new_ext(body, Options::empty()).into_offset_iter() {
         if let Event::Text(chunk) = &event
-            && !in_code
+            && !in_fence
         {
             run.push_str(chunk);
             continue;
@@ -1014,8 +1020,9 @@ fn read_memory(body: &str) -> MemoryText {
         scan_imports(&run, &mut imports);
         run.clear();
         match event {
-            Event::Start(Tag::CodeBlock(_)) => in_code = true,
-            Event::End(TagEnd::CodeBlock) => in_code = false,
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => in_fence = true,
+            Event::End(TagEnd::CodeBlock) => in_fence = false,
+            Event::Html(html) | Event::InlineHtml(html) => scan_imports(&html, &mut imports),
             Event::Start(Tag::BlockQuote(_) | Tag::List(_)) => containers += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_)) => containers -= 1,
             Event::Start(Tag::HtmlBlock) => {
@@ -1028,9 +1035,6 @@ fn read_memory(body: &str) -> MemoryText {
                         .count();
                 if let Some(rest) = without_comments(&body[range.start..end]) {
                     let kept = !runtime_trim(&rest).is_empty();
-                    if kept {
-                        scan_imports(&rest, &mut imports);
-                    }
                     if containers == 0 {
                         text.push_str(&body[copied..range.start]);
                         if kept {
@@ -1070,45 +1074,36 @@ fn without_comments(raw: &str) -> Option<String> {
     Some(out)
 }
 
-/// Every `@token` that opens `run` or follows whitespace in it. A backslash
-/// continues a token only before a space.
+/// The token after every `@` in `run`, whatever precedes the `@`. A token runs
+/// to the next whitespace, and a backslash continues it only before a space.
 fn scan_imports(run: &str, out: &mut Vec<String>) {
-    let mut previous: Option<char> = None;
-    let mut at = 0;
-    while let Some(c) = run[at..].chars().next() {
-        if c == '@' && previous.is_none_or(char::is_whitespace) {
-            let start = at + 1;
-            let mut end = start;
-            while let Some(d) = run[end..].chars().next() {
-                if d == '\\' && run[end + 1..].starts_with(' ') {
-                    end += 2;
-                } else if d == '\\' || d.is_whitespace() {
-                    break;
-                } else {
-                    end += d.len_utf8();
-                }
+    for (at, _) in run.match_indices('@') {
+        let start = at + 1;
+        let mut end = start;
+        while let Some(d) = run[end..].chars().next() {
+            if d == '\\' && run[end + 1..].starts_with(' ') {
+                end += 2;
+            } else if d == '\\' || d.is_whitespace() {
+                break;
+            } else {
+                end += d.len_utf8();
             }
-            out.push(run[start..end].to_string());
-            previous = run[..end].chars().next_back();
-            at = end;
-            continue;
         }
-        previous = Some(c);
-        at += c.len_utf8();
+        out.push(run[start..end].to_string());
     }
 }
 
-/// The path an import names, or `None` for a token the runtime does not read
-/// as one.
+/// The path an import names, `\ ` read as a space and a `#` with what follows
+/// it dropped, or `None` for a token that names none: an empty one, or the
+/// filesystem root. A path wrapped in quotes, which the memory page says
+/// imports nothing, keeps its quotes here and so names no file.
 fn import_target(written: &str) -> Option<String> {
-    let path = written.split('#').next().unwrap_or_default();
-    let path = path.replace("\\ ", " ");
-    let first = path.chars().next()?;
-    let accepted = first.is_ascii_alphanumeric()
-        || matches!(first, '.' | '_' | '-')
-        || path.starts_with("~/")
-        || (first == '/' && path != "/");
-    accepted.then_some(path)
+    let path = written
+        .split('#')
+        .next()
+        .unwrap_or_default()
+        .replace("\\ ", " ");
+    (!path.is_empty() && path != "/").then_some(path)
 }
 
 /// The paths an import may name: as written, and for one ending in `.` or
@@ -1950,8 +1945,11 @@ mod tests {
         );
     }
 
+    // The memory page says import parsing skips code spans and fenced code
+    // blocks, and that a quoted path imports nothing; every other `@` token
+    // that names a file counts.
     #[test]
-    fn an_import_is_a_token_the_runtime_reads_as_one() {
+    fn an_import_is_any_token_after_an_at_outside_code_spans_and_fences() {
         let set = loaded(&[
             (
                 "CLAUDE.md",
@@ -1959,7 +1957,9 @@ mod tests {
                  See @docs/dot.md. later\n\n`@docs/span.md`\n\n```\n@docs/fence.md\n```\n\n    \
                  @docs/indented.md\n\nmail a@docs/mail.md\n\n(@docs/paren.md)\n\n\
                  <!-- @docs/comment.md -->\n\nsee @docs/sp\\ ace.md here\n\n@docs/missing.md\n\n\
-                 @docs\n\nline one\n@docs/wrapped.md\n\n<div> @docs/html.md --></div>\n",
+                 @docs\n\nline one\n@docs/wrapped.md\n\n<div> @docs/html.md --></div>\n\n\
+                 @+plus.md and @@docs/at.md\n\n@\"docs/quoted.md\" and @'docs/quoted.md'\n\n\
+                 @docs/anchor.md#intro\n",
             ),
             ("docs/start.md", "x"),
             ("docs/space.md", "x"),
@@ -1974,13 +1974,24 @@ mod tests {
             ("docs/sp ace.md", "x"),
             ("docs/wrapped.md", "x"),
             ("docs/html.md", "x"),
+            ("+plus.md", "x"),
+            ("docs/at.md", "x"),
+            ("docs/quoted.md", "x"),
+            ("docs/anchor.md", "x"),
         ]);
         assert_eq!(
             paths(&set),
             [
+                "+plus.md",
                 "CLAUDE.md",
+                "docs/anchor.md",
+                "docs/at.md",
+                "docs/comment.md",
                 "docs/dot.md",
                 "docs/heading.md",
+                "docs/html.md",
+                "docs/indented.md",
+                "docs/mail.md",
                 "docs/sp ace.md",
                 "docs/space.md",
                 "docs/start.md",
