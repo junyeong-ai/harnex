@@ -38,10 +38,12 @@ fn parse_identifier_csv(block: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Tokenize hyphenated identifiers (`allowed-tools, disallowed-tools` →
-/// {"allowed-tools", "disallowed-tools"}). Splits only on comma/whitespace
-/// but preserves internal hyphens and underscores.
-fn parse_hyphenated_csv(block: &str) -> BTreeSet<String> {
+/// Tokenize identifiers that keep their inner punctuation — hyphens,
+/// underscores, the colon of a `Tool:field` pair — trimming only a sentence's
+/// period (`allowed-tools, Bash:command.` → {"allowed-tools", "Bash:command"}).
+/// A pair is the fact where one is listed: a field read against the wrong tool
+/// is the drift that block exists to catch.
+fn parse_dotted_csv(block: &str) -> BTreeSet<String> {
     block
         .split(|c: char| c == ',' || c.is_whitespace())
         .map(|t| t.trim_matches(|c: char| c == '.' || c.is_whitespace()))
@@ -64,34 +66,19 @@ fn parse_backticked_csv(block: &str) -> BTreeSet<String> {
 
 #[test]
 fn spec_facts_hook_events_match_known_events() {
-    let regions = sentinel::extract_regions(&spec_facts_content());
-    let block = regions
-        .get("spec-facts-hook-events")
-        .expect("missing managed region 'spec-facts-hook-events' in spec-facts.md");
-    let parsed = parse_identifier_csv(block);
-    let canonical: BTreeSet<String> = KNOWN_HOOK_EVENTS.iter().map(|s| s.to_string()).collect();
-    assert_eq!(
-        parsed, canonical,
-        "spec-facts.md hook-events block drifted from KNOWN_HOOK_EVENTS — \
-         update the sentinel block to match Rust SSoT"
+    assert_region_matches(
+        "spec-facts-hook-events",
+        KNOWN_HOOK_EVENTS,
+        parse_identifier_csv,
     );
 }
 
 #[test]
 fn spec_facts_session_start_sources_match_known_sources() {
-    let regions = sentinel::extract_regions(&spec_facts_content());
-    let block = regions
-        .get("spec-facts-session-start-sources")
-        .expect("missing managed region 'spec-facts-session-start-sources' in spec-facts.md");
-    let parsed = parse_identifier_csv(block);
-    let canonical: BTreeSet<String> = KNOWN_SESSION_START_SOURCES
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    assert_eq!(
-        parsed, canonical,
-        "spec-facts.md session-start-sources block drifted from \
-         KNOWN_SESSION_START_SOURCES — update the sentinel block to match Rust SSoT"
+    assert_region_matches(
+        "spec-facts-session-start-sources",
+        KNOWN_SESSION_START_SOURCES,
+        parse_identifier_csv,
     );
 }
 
@@ -124,17 +111,7 @@ fn the_scaffolded_session_start_hook_matches_every_source() {
 
 #[test]
 fn spec_facts_skill_keys_match_known_keys() {
-    let regions = sentinel::extract_regions(&spec_facts_content());
-    let block = regions
-        .get("spec-facts-skill-keys")
-        .expect("missing managed region 'spec-facts-skill-keys' in spec-facts.md");
-    let parsed = parse_hyphenated_csv(block);
-    let canonical: BTreeSet<String> = KNOWN_SKILL_KEYS.iter().map(|s| s.to_string()).collect();
-    assert_eq!(
-        parsed, canonical,
-        "spec-facts.md skill-keys block drifted from KNOWN_SKILL_KEYS — \
-         update the sentinel block to match Rust SSoT"
-    );
+    assert_region_matches("spec-facts-skill-keys", KNOWN_SKILL_KEYS, parse_dotted_csv);
 }
 
 /// The stamp is a commitment to a vocabulary, not a decoration beside it.
@@ -155,19 +132,6 @@ fn spec_stamps_match_live_vocabularies() {
             surface.live_digest()
         );
     }
-}
-
-/// Tokenize a `Tool:field` block, preserving the colon that pairs them
-/// (`Bash:command, Read:file_path` → {"Bash:command", "Read:file_path"}).
-/// The pairing is the fact — a field read against the wrong tool is the
-/// drift this block exists to catch.
-fn parse_pair_csv(block: &str) -> BTreeSet<String> {
-    block
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .map(|t| t.trim_matches(|c: char| c == '.' || c.is_whitespace()))
-        .filter(|t| !t.is_empty())
-        .map(str::to_string)
-        .collect()
 }
 
 #[test]
@@ -193,7 +157,7 @@ fn spec_facts_primary_content_fields_match_the_rule_grammar() {
     assert_region_matches(
         "spec-facts-primary-content-fields",
         rule::PRIMARY_CONTENT_FIELDS,
-        parse_pair_csv,
+        parse_dotted_csv,
     );
 }
 
