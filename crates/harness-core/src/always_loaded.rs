@@ -816,7 +816,7 @@ impl Walk<'_> {
             let Some(target) = import_target(token) else {
                 continue;
             };
-            let (readings, wrapped) = readings(&target);
+            let (readings, _) = readings(&target);
             let mut names_a_file = false;
             for reading in &readings {
                 if reading.starts_with("~/") {
@@ -837,10 +837,6 @@ impl Walk<'_> {
                     file: self.relative(importer),
                     written: token.to_string(),
                 });
-            }
-            // A quoted path a `#` leaves closes where the run does too.
-            if wrapped {
-                break;
             }
         }
         if let Some(token) = outside {
@@ -2059,7 +2055,7 @@ mod tests {
                  @docs\n\nline one\n@docs/wrapped.md\n\n<div> @docs/html.md --></div>\n\n\
                  @+plus.md and @@docs/at.md\n\n@\"docs/quoted.md\" and @'docs/quoted.md'\n\n\
                  @'named.md' and @\"named.md\". and @'q@inner.md'\n\n\
-                 @\"draft#@frag.md#section\"\n\n\
+                 @\"draft#@frag.md#section\" and @\"a.md\"#x@docs/after.md\n\n\
                  @docs/anchor.md#intro\n",
             ),
             ("'named.md'", "x"),
@@ -2067,6 +2063,7 @@ mod tests {
             ("inner.md'", "x"),
             ("frag.md", "x"),
             ("\"draft", "x"),
+            ("docs/after.md", "x"),
             ("docs/start.md", "x"),
             ("docs/space.md", "x"),
             ("docs/heading.md", "x"),
@@ -2090,6 +2087,7 @@ mod tests {
             [
                 "+plus.md",
                 "CLAUDE.md",
+                "docs/after.md",
                 "docs/anchor.md",
                 "docs/at.md",
                 "docs/comment.md",
