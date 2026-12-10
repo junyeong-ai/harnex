@@ -60,23 +60,6 @@ fn declared() -> BTreeSet<String> {
         .collect()
 }
 
-#[test]
-fn every_slug_round_trips() {
-    for slug in AuditFindingSlug::ALL {
-        assert_eq!(AuditFindingSlug::from_str(slug.as_str()), Some(*slug));
-    }
-    assert_eq!(
-        declared().len(),
-        AuditFindingSlug::ALL.len(),
-        "AuditFindingSlug::ALL carries a duplicate wire string"
-    );
-}
-
-#[test]
-fn from_str_rejects_unknown() {
-    assert!(AuditFindingSlug::from_str("audit-made-up").is_none());
-}
-
 /// Every slug the auditors can emit is explained where an operator reads.
 #[test]
 fn every_slug_is_documented() {

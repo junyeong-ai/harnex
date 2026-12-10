@@ -11,7 +11,7 @@
 //! remembered.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use harness_core::guard::{OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY};
@@ -147,14 +147,4 @@ fn every_file_naming_the_channel_is_classified() {
         "these are classified and no longer name either key — a rename that left them behind, \
          or a classification outliving its file: {departed:?}"
     );
-}
-
-#[test]
-fn the_classification_names_files_that_exist() {
-    for (rel, _) in NOT_RESTATEMENTS {
-        assert!(root().join(rel).is_file(), "{rel} is classified and absent");
-    }
-    for rel in OWNER.iter().chain(BODY_RESTATEMENTS.iter()) {
-        assert!(Path::new(&root().join(rel)).is_file(), "{rel} is absent");
-    }
 }

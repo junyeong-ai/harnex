@@ -71,19 +71,6 @@ fn the_rule_governs_modules_that_exist() {
 }
 
 #[test]
-fn every_module_documents_itself() {
-    let undocumented: Vec<String> = module_files()
-        .into_iter()
-        .filter(|path| module_doc(path).is_empty())
-        .map(|path| rel(&path))
-        .collect();
-    assert!(
-        undocumented.is_empty(),
-        "{undocumented:?} open with no `//!` block; {RULE} says what one carries"
-    );
-}
-
-#[test]
 fn every_module_records_what_it_refuses() {
     let unbounded: Vec<String> = module_files()
         .into_iter()

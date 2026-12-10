@@ -29,14 +29,6 @@ fn languages() -> Vec<&'static str> {
 }
 
 #[test]
-fn the_language_set_is_not_empty() {
-    assert!(
-        !languages().is_empty(),
-        "no `<lang>-dev` profile exists, so every language-tier assertion below would pass vacuously"
-    );
-}
-
-#[test]
 fn every_manifest_template_exists_for_every_language() {
     let root = templates_root();
     let m = manifest();

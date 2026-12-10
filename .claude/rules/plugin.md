@@ -29,8 +29,8 @@ to `plugins/harnex/`, and a bare `common/` or `<lang>/` to its `templates/`.
   generate` under a `harness.toml` declaring `[policy.permissions] profiles =
   ["<profile>"]` (this repository's declares none), one profile at a time, and
   copy the array across; the `policy_template_sync` test fails on
-  drift and holds the foundation and language allow sets disjoint
-  (constitution IX). Never hand-edit a template's rules. The two floors are
+  drift (constitution IX), and `profiles.rs` holds the foundation and
+  language allow sets disjoint. Never hand-edit a template's rules. The two floors are
   foundation-tier: a stack with no language profile still receives both.
 - **`reference/spec-facts.md` is perishable.** Re-verify it against the live
   Claude Code docs as its header says — a frozen spec fact is the failure mode.

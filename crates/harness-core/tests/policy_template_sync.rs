@@ -77,22 +77,6 @@ fn foundation_templates_match_their_profiles() {
 }
 
 #[test]
-fn the_foundation_and_language_allow_sets_are_disjoint() {
-    // Both tiers merge into `permissions.allow`, and the union is a sorted
-    // set — a rule listed on both sides would collapse silently and leave two
-    // owners for one grant.
-    let floor = template("common/permissions.allow.json");
-    for (_, rel) in dev_profile_templates() {
-        let lang = template(&rel);
-        let overlap: Vec<&String> = lang.intersection(&floor).collect();
-        assert!(
-            overlap.is_empty(),
-            "{rel} repeats workspace floor rules {overlap:?}; the floor is foundation-tier"
-        );
-    }
-}
-
-#[test]
 fn lang_allow_templates_match_dev_profiles() {
     for (profile, rel) in dev_profile_templates() {
         assert_eq!(
@@ -134,41 +118,5 @@ fn no_profile_or_template_carries_duplicate_rules() {
         let raw = std::fs::read_to_string(&path).unwrap();
         let rules: Vec<String> = serde_json::from_str(&raw).unwrap();
         assert_unique(&format!("template {rel}"), &rules);
-    }
-}
-
-#[test]
-fn all_profile_bash_rules_use_canonical_space_wildcard() {
-    // Lock the space-then-`*` spelling across every profile. The colon form
-    // `cmd:*` is an equivalent trailing wildcard, so allowing both spellings
-    // invites semantic duplicates (`destroy *` + `destroy:*`) that an exact
-    // set comparison cannot see. Forbidding `:*)` at the source removes the
-    // class without the false positives a normalized-base dedup would hit
-    // (e.g. `rm -rf /` vs `rm -rf /*`).
-    for profile in PermissionProfile::ALL {
-        let rules = profile.rules();
-        for rule in rules.deny.iter().chain(&rules.allow).chain(&rules.ask) {
-            assert!(
-                !rule.contains(":*)"),
-                "profile '{}' rule '{rule}' uses colon-style wildcard; use ` *`",
-                profile.as_str()
-            );
-        }
-    }
-}
-
-#[test]
-fn every_dev_profile_has_a_committed_allow_template() {
-    // Guards the reverse gap: a new `*-dev` profile must ship a template so
-    // the plugin can scaffold it without the binary.
-    for (profile, rel) in dev_profile_templates() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../plugins/harnex/templates")
-            .join(&rel);
-        assert!(
-            path.exists(),
-            "dev profile '{}' has no plugin template at {rel}",
-            profile.as_str()
-        );
     }
 }

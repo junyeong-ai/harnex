@@ -43,8 +43,9 @@ plugin's committed permission templates are a projection of it:
 `templates/common/permissions.deny.json` mirrors `baseline.deny`,
 `templates/common/permissions.allow.json` mirrors `workspace.allow`, and each
 `templates/<lang>/permissions.allow.json` mirrors `<lang>-dev.allow`. The
-`policy_template_sync` integration test fails on any drift, and holds the
-foundation and language allow sets disjoint. After editing a profile,
+`policy_template_sync` integration test fails on any drift, so the template
+sets are disjoint because the profiles are: a test in `profiles.rs` fails on any
+`<lang>-dev` allow rule that `workspace` also grants. After editing a profile,
 regenerate the matching template (`harnex policy permissions generate` with
 that profile selected) and copy the array across — never hand-edit one side.
 A new `<lang>-dev` profile MUST ship its template.
