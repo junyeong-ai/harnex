@@ -130,9 +130,12 @@ use crate::wire_enum::wire_enum;
 pub const MAX_IMPORT_HOPS: usize = 4;
 
 /// The longest path Linux opens, in bytes, the largest such limit among the
-/// platforms harnex ships for (macOS's is 1,024). A token longer than this
-/// names no file and no path a session could load, so it is not read, and a
-/// run of `@` with no whitespace costs at most this much per `@`.
+/// platforms harnex ships for (macOS's is 1,024). A token longer than this is
+/// not read, so a run of `@` with no whitespace costs at most this much per
+/// `@`. Such a token still names a file where `.`, `..` or empty segments
+/// collapse it below the limit; telling which would cost each `@` the length
+/// of the text after it, so that miss is the price of the bound, paid only by
+/// an import written thousands of bytes long.
 const PATH_MAX_BYTES: usize = 4096;
 
 /// Characters a listing entry's text is cut to, the last an ellipsis — unless

@@ -66,8 +66,8 @@ which the skill reads on demand.
 
 The settings it writes need Claude Code v2.1.332 or later: the hook-bypass
 check also runs on `PreSkillShellCommand`, and an earlier version opens every
-interactive session with an `Unknown hook event` warning. Update Claude Code
-first, or leave that entry out of `.claude/settings.json` where a team cannot.
+interactive session with an `Unknown hook event` warning, so update Claude
+Code before scaffolding or regenerating; regenerate writes the entry back.
 
 ## The oracle binary
 
@@ -394,9 +394,9 @@ patterns covered out of the box:
   — memory files and their imports, rules whose `paths:` scope nothing, the
   selected output style, each skill, command and agent listing entry — read
   as the Claude Code documentation describes them, counting what may load
-  where it is silent (`[validate.always_loaded] max_chars`); an import its
-  releases read differently counts under every reading and is named with a
-  spelling they all read alike
+  where it is silent (`[validate.always_loaded] max_chars`); an import
+  ending in `.` or `,`, which the documentation does not place, counts under
+  both readings and is named with a spelling both take alike
 - A path-scoped rule longer, counted whole as `wc -m` counts it, than a
   200K-token session delivers whole
 - Hook wiring integrity (`harnex audit --plugin-root`) — every
