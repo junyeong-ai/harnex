@@ -302,6 +302,16 @@ impl Error {
     }
 }
 
+/// `error` followed by each cause under it, as `error: cause: …`. A library
+/// error whose `Display` leaves its cause to `source()` would otherwise drop
+/// the reason, such as the OS error, from the message.
+pub(crate) fn with_causes(error: &dyn std::error::Error) -> String {
+    std::iter::successors(Some(error), |e| e.source())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ")
+}
+
 #[cfg(test)]
 mod hint_tests {
     #[test]

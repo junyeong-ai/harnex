@@ -32,7 +32,7 @@ aho-corasick = "1"
 semver = "1"
 tempfile = "3"
 yaml_serde = "0.10"
-walkdir = "2"
+walkdir = "3"
 # The request line and headers of the one HTTP exchange `ask serve` holds.
 # A hand-rolled parser is where request handling most often goes wrong.
 httparse = "1"

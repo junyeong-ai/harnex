@@ -22,7 +22,7 @@ use serde::Serialize;
 
 use crate::always_loaded;
 use crate::config::{self, Config};
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, with_causes};
 use crate::validate::{frontmatter, path_globs, rules};
 
 #[derive(Debug, Serialize)]
@@ -342,8 +342,12 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
             return Err(invalid(&directory, "rules directory must be a directory"));
         }
         for entry in walkdir::WalkDir::new(&directory).follow_links(true) {
-            let entry =
-                entry.map_err(|e| invalid(&directory, format!("rule discovery failed: {e}")))?;
+            let entry = entry.map_err(|e| {
+                invalid(
+                    &directory,
+                    format!("rule discovery failed: {}", with_causes(&e)),
+                )
+            })?;
             contained(root, entry.path())?;
             if entry.file_type().is_file() && entry.file_name().as_encoded_bytes().ends_with(b".md")
             {
@@ -1100,7 +1104,9 @@ mod tests {
             let target = temp.path().join(link);
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
             symlink("missing", &target).unwrap();
-            assert!(resolve(&at(temp.path()), &[]).is_err(), "{link}");
+            let error = resolve(&at(temp.path()), &[]).unwrap_err().to_string();
+            let cause = std::io::Error::from_raw_os_error(2).to_string();
+            assert!(error.contains(&cause), "{link}: {error}");
         }
     }
 

@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, with_causes};
 
 const TRANSCRIPT_EXTENSION: &str = "jsonl";
 
@@ -116,7 +116,7 @@ fn discover_with_home(roots: &[String], home: Option<&OsStr>) -> Result<Vec<Path
         for entry in walkdir::WalkDir::new(&root).follow_links(false) {
             let entry = entry.map_err(|e| Error::SessionRootUnreadable {
                 path: e.path().unwrap_or(&root).to_path_buf(),
-                message: e.to_string(),
+                message: with_causes(&e),
             })?;
             if !entry.file_type().is_file() {
                 continue;
