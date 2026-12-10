@@ -429,7 +429,8 @@ contradict both a page and the binary's own schema.
 - **CLAUDE.md** loads broad→specific, concatenated (not overriding): managed →
   user → project (`./CLAUDE.md` and `./.claude/CLAUDE.md`) → local
   (`CLAUDE.local.md`). Within the project tree it walks ancestors from cwd
-  upward and orders them root→cwd (so the deepest, closest file is read last);
+  upward, skipping the filesystem root, and orders them root→cwd (so the
+  deepest, closest file is read last);
   within each directory `CLAUDE.local.md` is appended after `CLAUDE.md`.
   Subdir CLAUDE.md (below cwd) loads lazily when Claude reads files there,
   and so does its `AGENTS.md` where the session reads `AGENTS.md` and that
@@ -548,14 +549,14 @@ contradict both a page and the binary's own schema.
   and counts every other comment: one in a rule, an import or an output
   style, an inline one, and one inside a list or a quote. The page names no
   other file or form whose comments go.
-- **What loads every session from a repository** (from the request the CLI
-  sends; `harnex validate always-loaded` measures this set):
+- **What loads every session from a repository** (`harnex validate
+  always-loaded` counts this set):
   - `CLAUDE.md` and `.claude/CLAUDE.md` both. `AGENTS.md` and
     `.claude/AGENTS.md` load in their place, at every level, only when no
-    level from the session's directory up holds a `CLAUDE.md`,
-    `.claude/CLAUDE.md` or a developer's `CLAUDE.local.md` (the built-in
-    plugin `cc-plugin-agents-md`); the measured set leaves the
-    developer's file out. Another Project instructions value is chosen under
+    level from the session's directory up, the filesystem root excepted,
+    holds a `CLAUDE.md`, `.claude/CLAUDE.md` or a developer's
+    `CLAUDE.local.md` (the built-in plugin `cc-plugin-agents-md`); the
+    counted set leaves the developer's file out. Another Project instructions value is chosen under
     `pluginConfigs`, which only user and managed settings carry.
   - The rules that scope nothing, and every file an import reaches from a
     memory file or a rule, whatever it says in `paths:`; a file reached along

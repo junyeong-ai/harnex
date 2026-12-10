@@ -388,9 +388,10 @@ patterns covered out of the box:
 - A character budget over the files the repository puts into every session
   — memory files and their imports, rules whose `paths:` scope nothing, the
   selected output style, each skill, command and agent listing entry — read
-  the way Claude Code loads them (`[validate.always_loaded] max_chars`); an
-  import its releases read differently counts under every reading and is
-  named with a spelling they all read alike
+  as the Claude Code documentation describes them, counting what may load
+  where it is silent (`[validate.always_loaded] max_chars`); an import its
+  releases read differently counts under every reading and is named with a
+  spelling they all read alike
 - A path-scoped rule longer, counted whole as `wc -m` counts it, than a
   200K-token session delivers whole
 - Hook wiring integrity (`harnex audit --plugin-root`) — every

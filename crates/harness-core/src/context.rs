@@ -322,7 +322,7 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
         .collect();
     // This machine's answer: its own `CLAUDE.local.md` keeps `AGENTS.md` out
     // of its sessions as a committed `CLAUDE.md` would, and so does a CLAUDE
-    // file above the repository.
+    // file above the repository, the filesystem root's excepted.
     let home = always_loaded::home();
     let reads_agents_md = always_loaded::machine_reads_agents_md(root, home.as_deref());
     for name in always_loaded::SESSION_CLAUDE_NAMES {

@@ -3,12 +3,15 @@
 //! Part of every session's context is assembled from files a repository
 //! commits: its memory files and what they import, the rules that carry no
 //! scope, the output style its settings select, and one listing entry per
-//! skill, command and agent. [`resolve`] reads that set the way the runtime
-//! does and counts what each member contributes, so a budget can be held over
-//! the whole set rather than over one rule file at a time ([`over_budget`]).
+//! skill, command and agent. [`resolve`] reads that set as the Claude Code
+//! documentation describes it and counts what each member contributes, so a
+//! budget can be held over the whole set rather than over one rule file at a
+//! time ([`over_budget`]).
 //!
-//! The reading is the runtime's, measured from the request it sends and the
-//! loader it ships:
+//! The reading mirrors what the pages state. Where a page is silent it takes
+//! the reading that counts what may load, since an under-count is the false
+//! pass the budget exists to catch, and keeps that reading simple, so the
+//! project's own budget means the same count across Claude Code builds:
 //!
 //! - A session reads its own directory and each one above it up to the
 //!   repository's top, with its own directory's settings alone ([`levels`]).
@@ -316,9 +319,9 @@ pub(crate) fn checkout_top(dir: &Path) -> Option<&Path> {
 /// lies in ([`checkout_top`]), nearest first: where a session started in
 /// `project` reads its harness from. Outside any repository the runtime still
 /// climbs, but nothing it finds there is the repository's, so `project` stands
-/// alone. A linked worktree whose top has no `.claude/` skills, commands,
-/// agents or output styles is given the main checkout's by the runtime (read
-/// from the loader); that is another checkout's tree, and is not counted.
+/// alone. A linked worktree whose top has no `.claude/skills` loads the main
+/// checkout's, and the worktrees page says the same of `.claude/agents` and
+/// `.claude/commands`; that is another checkout's tree, and is not counted.
 pub(crate) fn levels(project: &Path) -> Vec<&Path> {
     let Some(top) = checkout_top(project) else {
         return vec![project];
@@ -363,11 +366,20 @@ pub(crate) fn reads_agents_md(levels: &[&Path], deciding: &[&str], home: Option<
 }
 
 /// [`reads_agents_md`] for a session this machine starts at `project`: over
-/// [`SESSION_CLAUDE_NAMES`] in every directory from `project` up, since the
-/// runtime's memory walk does not stop where the repository does.
+/// [`SESSION_CLAUDE_NAMES`] in each directory [`session_levels`] names, since
+/// the memory walk does not stop where the repository does.
 pub(crate) fn machine_reads_agents_md(project: &Path, home: Option<&Path>) -> bool {
-    let levels: Vec<&Path> = project.ancestors().collect();
-    reads_agents_md(&levels, SESSION_CLAUDE_NAMES, home)
+    reads_agents_md(&session_levels(project), SESSION_CLAUDE_NAMES, home)
+}
+
+/// `project` and every directory above it but the filesystem root, which the
+/// memory page says Claude Code skips when it checks parent directories,
+/// nearest first.
+fn session_levels(project: &Path) -> Vec<&Path> {
+    project
+        .ancestors()
+        .filter(|dir| *dir == project || dir.parent().is_some())
+        .collect()
 }
 
 fn memory_names(reads_agents_md: bool) -> &'static [&'static str] {
@@ -1285,9 +1297,9 @@ mod tests {
         }
     }
 
-    // What Claude Code sent from a session started in a package: every
-    // level up to the repository's top, nothing from a sibling, and above the
-    // top memory files and rules, which are not the repository's to count.
+    // A session started in a package: every level up to the repository's
+    // top, nothing from a sibling, and nothing above the top, whose memory
+    // files and rules are not the repository's to count.
     #[test]
     fn a_session_reads_its_directory_and_each_one_above_it_up_to_the_top() {
         let dir = tree(&[
@@ -1375,6 +1387,16 @@ mod tests {
                 ".claude/skills/deploy/SKILL.md"
             ]
         );
+    }
+
+    #[test]
+    fn a_session_checks_every_directory_above_it_but_the_filesystem_root() {
+        let root = Path::new("/");
+        assert_eq!(
+            session_levels(Path::new("/a/b")),
+            [Path::new("/a/b"), Path::new("/a")]
+        );
+        assert_eq!(session_levels(root), [root]);
     }
 
     #[test]
@@ -1476,9 +1498,9 @@ mod tests {
         assert_eq!(paths(&set), ["CLAUDE.md"]);
     }
 
-    // Claude Code read a package session's settings from the package alone: the
-    // top's selected nothing and excluded nothing there, while the package's
-    // reached every level.
+    // Project settings are not inherited from parent directories
+    // (large-codebases): the top's select and exclude nothing in a package's
+    // session, while the package's reach every level.
     #[test]
     fn only_the_project_s_own_settings_apply_and_they_apply_at_every_level() {
         let dir = project(&[
