@@ -108,8 +108,9 @@ Agent validator (per <https://code.claude.com/docs/en/sub-agents>):
   `KNOWN_EFFORT_LEVELS`, `isolation` ∈ `KNOWN_ISOLATION_MODES`, `memory` ∈
   `KNOWN_MEMORY_SCOPES`, `color` ∈ `KNOWN_COLORS` (Major).
 - `maxTurns` is a positive integer; `background` is `true` or `false`,
-  unquoted or quoted. Unlike a skill's flags, the agent loader reads no
-  other spelling: it logs a warning and runs the agent in the foreground.
+  unquoted or quoted (`validate::is_true_or_false`): the page documents
+  `true` and no other spelling, so any other is held a finding rather than
+  read as a skill's flag.
 - `tools` / `disallowedTools` are a string or a list of strings; `skills` is a
   list of strings. Whether each named project skill can be preloaded is
   `audit_preload`'s, which `check` runs as its own arm because it reads the
@@ -130,12 +131,14 @@ Agent validator (per <https://code.claude.com/docs/en/sub-agents>):
   `KNOWN_AGENT_KEYS` as Major.
 
 Output-style validator (per <https://code.claude.com/docs/en/output-styles>):
-- `keep-coding-instructions` and `force-for-plugin` are flags as
-  `frontmatter::flag` reads them — the runtime's spellings (Major). Any other
-  value leaves the flag at its `false` default with no error anywhere; for
-  `keep-coding-instructions` on the full system prompt, that drops Claude
-  Code's built-in engineering instructions for the session. The shorter
-  prompt carries no such section, so the field does nothing there.
+- `keep-coding-instructions` and `force-for-plugin` are `true` or `false`,
+  unquoted or quoted, as an agent's `background` is (Major): the page
+  documents `true` and a `false` default and no other spelling, and the hint
+  names the one every build reads. A value read as unset leaves the flag at
+  `false` with no error anywhere; for `keep-coding-instructions` on the full
+  system prompt, that drops Claude Code's built-in engineering instructions
+  for the session. The shorter prompt carries no such section, so the field
+  does nothing there.
 - Neither frontmatter nor `name` is required — a style without them loads
   under its file name with every field at its default.
 - No body budget; the body is prompt text.

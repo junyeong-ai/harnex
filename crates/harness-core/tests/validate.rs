@@ -1612,9 +1612,9 @@ fn agent_validator_flags_closed_set_violations() {
 }
 
 #[test]
-fn agent_validator_reads_background_as_the_agent_loader_does() {
-    // The loader takes `true` and `false`, unquoted or quoted, and nothing
-    // else: a skill's `yes` or `1` leaves an agent in the foreground.
+fn agent_validator_holds_background_to_true_or_false() {
+    // The page documents `true` and no other spelling; a skill's `yes` or `1`
+    // is its own page's.
     let policy = agents_policy(false);
     let v = AgentValidator::new(&policy);
     for (spelled, flagged) in [
@@ -1736,23 +1736,46 @@ fn output_style_validator_accepts_a_correct_style() {
 }
 
 #[test]
-fn output_style_validator_accepts_every_spelling_the_runtime_reads_as_a_flag() {
+fn output_style_validator_holds_each_flag_to_true_or_false() {
+    // The page documents `true` and a `false` default and no other spelling;
+    // a skill's `yes`, `on` and `1` are its own page's.
     let policy = OutputStylesPolicy {
         reject_unknown_keys: true,
     };
     let v = OutputStyleValidator::new(&policy);
-    for spelled in ["true", "\"true\"", "yes", "On", "1", "false", "off", "0"] {
+    for (spelled, flagged) in [
+        ("true", false),
+        ("\"true\"", false),
+        ("false", false),
+        ("'false'", false),
+        ("yes", true),
+        ("On", true),
+        ("1", true),
+        ("off", true),
+        ("0", true),
+        ("\"True\"", true),
+    ] {
         let md = format!(
             "---\nkeep-coding-instructions: {spelled}\nforce-for-plugin: {spelled}\n---\nBody\n"
         );
         let findings = v.validate_text(&md, Path::new(".claude/output-styles/coach.md"));
-        assert!(findings.is_empty(), "`{spelled}`: {findings:?}");
+        let slugs: Vec<&str> = findings.iter().map(|f| f.slug.as_str()).collect();
+        let expected: &[&str] = if flagged {
+            &[
+                "output-style-keep-coding-instructions-invalid",
+                "output-style-force-for-plugin-invalid",
+            ]
+        } else {
+            &[]
+        };
+        assert_eq!(slugs, expected, "`{spelled}`: {findings:?}");
     }
 }
 
 #[test]
-fn output_style_validator_flags_a_value_the_runtime_reads_as_unset() {
-    // The runtime leaves such a flag at its `false` default and says nothing.
+fn output_style_validator_flags_a_value_that_is_no_flag_at_all() {
+    // A value read as unset leaves the flag at its `false` default, and
+    // nothing says so.
     let policy = OutputStylesPolicy {
         reject_unknown_keys: false,
     };

@@ -1,15 +1,17 @@
 //! Validator for `.claude/output-styles/*.md`.
 //!
 //! An output style rewrites the system prompt for every turn of a session
-//! (<https://code.claude.com/docs/en/output-styles>). The runtime reads its two
-//! flags as [`frontmatter::flag`] does, and a value it reads as neither true
-//! nor false leaves the flag at its `false` default with no error anywhere.
-//! For `keep-coding-instructions` on the full system prompt, that drops Claude
-//! Code's built-in engineering instructions for the whole session.
+//! (<https://code.claude.com/docs/en/output-styles>). The page documents each
+//! of its two flags as "Set to `true` to …" with a `false` default, and lists
+//! no other spelling, so a flag is held to `true` or `false`
+//! ([`super::is_true_or_false`]): a skill's wider spellings are its own page's,
+//! and a value a build reads as unset leaves the flag at `false` with no error
+//! anywhere. For `keep-coding-instructions` on the full system prompt, that
+//! drops Claude Code's built-in engineering instructions for the whole session.
 //!
 //! Checks:
 //! - Frontmatter, where present, parses as YAML.
-//! - `keep-coding-instructions` and `force-for-plugin` read as a flag.
+//! - `keep-coding-instructions` and `force-for-plugin` are `true` or `false`.
 //! - Opt-in via `OutputStylesPolicy.reject_unknown_keys`: a key outside
 //!   `KNOWN_OUTPUT_STYLE_KEYS`.
 //!
@@ -27,7 +29,7 @@ use serde::Deserialize;
 
 use crate::config::OutputStylesPolicy;
 use crate::envelope::{Finding, Location, Severity};
-use crate::validate::frontmatter::{self, FLAG_SPELLINGS};
+use crate::validate::frontmatter;
 
 /// Complete output-style frontmatter key surface (wire names).
 pub const KNOWN_OUTPUT_STYLE_KEYS: &[&str] = &[
@@ -141,17 +143,19 @@ impl<'a> OutputStyleValidator<'a> {
             ),
         ] {
             if let Some(v) = value
-                && frontmatter::flag(v).is_none()
+                && !super::is_true_or_false(v)
             {
                 findings.push(Finding {
                     slug: format!("output-style-{field}-invalid"),
                     severity: Severity::Major,
                     location: Location::line(path.to_path_buf(), line),
                     message: format!(
-                        "{field} must be a flag ({FLAG_SPELLINGS}); the runtime reads any other \
-                         value as unset, so {consequence}"
+                        "{field} must be true or false, the spelling the output-styles page \
+                         documents; a value read as unset leaves it false, so {consequence}"
                     ),
-                    hint: Some(format!("set `{field}: true` or `{field}: false`")),
+                    hint: Some(format!(
+                        "set `{field}: true` or `{field}: false`, the spelling every build reads"
+                    )),
                 });
             }
         }

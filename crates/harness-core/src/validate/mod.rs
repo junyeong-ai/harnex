@@ -88,6 +88,16 @@ pub fn read_text(path: &Path) -> std::result::Result<String, Finding> {
     }
 }
 
+/// Whether a flag is spelled `true` or `false`, unquoted or quoted.
+///
+/// The sub-agents and output-styles pages document each of their flags as
+/// "Set to `true` to …" and list no other spelling, so this is the spelling
+/// every build reads; a skill's flags take the wider set its own page lists
+/// ([`frontmatter::flag`]).
+pub(crate) fn is_true_or_false(value: &yaml_serde::Value) -> bool {
+    value.is_bool() || matches!(value.as_str(), Some("true" | "false"))
+}
+
 pub trait SurfaceValidator<'p>: Sized {
     /// The `[validate.<section>]` policy that enables this validator.
     type Policy: 'p;
