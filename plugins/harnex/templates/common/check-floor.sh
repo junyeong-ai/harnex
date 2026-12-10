@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# PreToolUse arm for `harnex guard floor` — the hook-bypass tripwire, and the
-# enforcement-surface freeze where the project wires this for Edit|Write too.
+# PreToolUse and PreSkillShellCommand arm for `harnex guard floor` — the
+# hook-bypass tripwire, over a Bash tool call and over a command a skill injects
+# as it loads, which PreToolUse never sees; and the enforcement-surface freeze
+# where the project wires this for Edit|Write too.
 #
 # A shell arm rather than the binary wired directly, for two reasons a hook
 # `command` cannot answer itself: it is exec form with no shell around it, so
-# an absent oracle would fail this hook on every tool call; and a PreToolUse
-# exit of 2 blocks the agent, which is also what an argument parser exits on,
+# an absent oracle would fail this hook on every tool call; and an exit of 2
+# blocks the agent's action, which is also what an argument parser exits on,
 # so an oracle too old to carry this subcommand would block every command it
 # was asked about. The probes below leave the tool call alone in both cases,
 # and separate out the third: an oracle on PATH that does not run at all.
 #
-# The binary speaks the PreToolUse contract itself, notice channel included.
+# The binary speaks the hook contract itself, notice channel included; the
+# skill event takes PreToolUse's.
 # `exec` hands it this process, so its exit code and stdin are the arm's, and
 # neither probe may read stdin or the oracle would receive an empty one.
 set -uo pipefail

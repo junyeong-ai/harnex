@@ -1,5 +1,7 @@
 //! PreToolUse floor-integrity auditor — the enforcement-surface freeze and
-//! the hook-bypass tripwire.
+//! the hook-bypass tripwire. PreSkillShellCommand, which a skill's injected
+//! command meets in place of PreToolUse, carries the same `tool_name` and
+//! `tool_input.command`, so the tripwire reads it unchanged.
 //!
 //! Two detections make the enforcement floor resist casual self-tampering:
 //! a proposed Bash command that would skip the git hook stack

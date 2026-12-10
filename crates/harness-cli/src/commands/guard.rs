@@ -10,9 +10,10 @@ use super::{config_dir, load_config};
 
 #[derive(Subcommand)]
 pub enum GuardCommand {
-    /// PreToolUse floor-integrity check. Wire for Bash to refuse a
-    /// hook-skipping git command, which needs no declaration, and for
-    /// Edit|Write|MultiEdit to freeze what [guard.floor] declares. Blocks
+    /// PreToolUse floor-integrity check. Wire for Bash on PreToolUse and on
+    /// PreSkillShellCommand to refuse a hook-skipping git command, which needs
+    /// no declaration, and for Edit|Write|MultiEdit to freeze what
+    /// [guard.floor] declares. Blocks
     /// (exit 2, reason on stderr) only a detected violation. Anything that
     /// prevents evaluation allows with a visible skip notice on the
     /// systemMessage channel.

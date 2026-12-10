@@ -89,7 +89,8 @@ blank-page problem in disguise.
 - `enforcement-floor` — the freeze that keeps the Edit tools off the files
   defining the project's gates, and its rule. The tripwire beside it is
   already wired by every scaffold (`hooks/check-floor.sh`, matcher
-  `Bash`), so add one entry and never a second `Bash` one. Read
+  `Bash` on PreToolUse and on PreSkillShellCommand), so add one entry and
+  never a second `Bash` one. Read
   `[guard.floor] protected_paths` off the project's own gates: the git hooks
   directory, the secret-scan config, the configs its linters and formatters
   read, and the sources of any verifier a hook dispatches (the enforcer sweep

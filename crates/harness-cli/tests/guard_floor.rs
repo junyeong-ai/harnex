@@ -1,4 +1,5 @@
-//! What `harnex guard floor` puts on the PreToolUse event's channels.
+//! What `harnex guard floor` puts on the channels of the events it is wired
+//! to: PreToolUse, and PreSkillShellCommand for a command a skill injects.
 //!
 //! The exit code is the contract: 2 blocks the agent's action with the reason
 //! on stderr, and everything else allows — a skip saying why on
@@ -31,16 +32,20 @@ fn floor_in(dir: &Path, config: &str, tool: &str, tool_input: serde_json::Value)
 }
 
 fn floor_at(dir: &Path, tool: &str, tool_input: serde_json::Value) -> Output {
-    std::fs::create_dir_all(dir.join(".git")).expect("a repository root");
-    let payload = serde_json::json!({
+    let event = serde_json::json!({
         "session_id": "contract",
         "transcript_path": "/dev/null",
         "cwd": dir.display().to_string(),
         "hook_event_name": "PreToolUse",
         "tool_name": tool,
         "tool_input": tool_input,
-    })
-    .to_string();
+    });
+    floor_on(dir, &event)
+}
+
+fn floor_on(dir: &Path, event: &serde_json::Value) -> Output {
+    std::fs::create_dir_all(dir.join(".git")).expect("a repository root");
+    let payload = event.to_string();
     let mut child = Command::new(env!("CARGO_BIN_EXE_harnex"))
         .args(["guard", "floor"])
         .current_dir(dir)
@@ -87,6 +92,32 @@ fn a_hook_skipping_command_is_refused_with_no_floor_declared() {
         text(&output.stdout).is_empty(),
         "a block speaks on stderr, not the operator's channel"
     );
+}
+
+#[test]
+fn a_hook_skipping_command_a_skill_injects_is_refused() {
+    // The input /en/hooks documents for the event, its own fields included.
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("harness.toml"), harness_toml("")).expect("write harness.toml");
+    let event = serde_json::json!({
+        "session_id": "contract",
+        "transcript_path": "/dev/null",
+        "cwd": dir.path().display().to_string(),
+        "permission_mode": "default",
+        "hook_event_name": "PreSkillShellCommand",
+        "tool_name": "Bash",
+        "tool_input": bash("git commit --no-verify -m x"),
+        "tool_use_id": "contract",
+        "command_name": "ship",
+        "command_source": "projectSettings",
+    });
+    let output = floor_on(dir.path(), &event);
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "exit 2 keeps the command from running"
+    );
+    assert!(text(&output.stderr).contains("--no-verify"));
 }
 
 #[test]

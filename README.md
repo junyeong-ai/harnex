@@ -211,7 +211,7 @@ harnex lifecycle routines                             # schedule states: schedul
 harnex lifecycle classify --kind K --path P --silence silent|active|unmeasured
 harnex lifecycle retire [--window N]
 
-harnex guard floor                                    # PreToolUse floor-integrity:
+harnex guard floor                                    # PreToolUse / PreSkillShellCommand:
                                                       # blocks hook-skipping git commands
                                                       # and protected-path writes
 harnex guard telemetry-emit                           # PostToolUse: record a harness-element
@@ -403,7 +403,8 @@ patterns covered out of the box:
   artifact whose bytes drifted from its template, a fill marker the generating
   step left behind, a `.claude/settings.json` missing a deny rule its profiles
   declare or allowing what one denies
-- The enforcement floor (`guard floor`, PreToolUse) — a git command that skips
+- The enforcement floor (`guard floor`, PreToolUse and PreSkillShellCommand)
+  — a git command, run as a tool call or injected by a skill, that skips
   the hook stack: `--no-verify` and the prefixes git resolves to it, a
   `core.hooksPath` reroute through `-c` / `--config-env` / the `GIT_CONFIG_*`
   environment, a shell modifier in front of the git word, and any of those

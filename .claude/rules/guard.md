@@ -29,7 +29,9 @@ scaffold-manifest test ask the same question of the same grammar.
 
 FloorAuditor (`guard::floor`) handles PreToolUse for Bash and
 Edit|Write|MultiEdit: the hook-bypass tripwire plus the enforcement-surface
-freeze. Configuration is the freeze's precondition alone — the tripwire judges
+freeze. The tripwire is wired on PreSkillShellCommand too, with the same
+`Bash` matcher: PreToolUse does not fire for a command a skill injects as it
+loads, and that event hands the same `tool_name` and `tool_input.command`. Configuration is the freeze's precondition alone — the tripwire judges
 a command line and reads none, so `FloorAuditor::undeclared(reason)` stands it
 up where `harness.toml` declares no `[guard.floor]` and equally where there is
 no `harness.toml` to read: that file is frozen against the Edit tools but not

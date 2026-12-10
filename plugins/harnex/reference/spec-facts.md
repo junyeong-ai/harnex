@@ -87,6 +87,19 @@ at work, which can show either one wrong.
   `additionalContext`, which on Stop also continues the conversation. Exit 2
   cannot block on PostToolUse and PostToolUseFailure, which show its stderr to
   Claude after the tool ran, and the per-event table names the rest.
+- **PreSkillShellCommand runs before a command a skill injects as it loads**
+  (`` !`cmd` ``, in a skill or a command such as `/security-review`), which
+  PreToolUse does not fire for. Its matcher compares the tool that runs the
+  command (`Bash`, `PowerShell`), its input carries `tool_name` and
+  `tool_input.command` as PreToolUse's does, and its JSON output is
+  PreToolUse's. Exit 2, `permissionDecision: "deny"` or `decision: "block"`
+  keeps the command from running and the skill loads without its output; the
+  hook blocks a command and never approves or changes one. In auto mode a
+  command that needs approval runs afterward as a tool call, which fires
+  PreToolUse instead, so a check belongs on both events, as the scaffold's
+  floor arm is. It requires v2.1.332: an earlier version runs injected
+  commands without it and opens each interactive session with an `Unknown
+  hook event "PreSkillShellCommand" was ignored` warning dialog.
 - **`timeout` is in SECONDS.** Defaults: 600 (command/http/mcp_tool), 30
   (prompt), 60 (agent); UserPromptSubmit, PreModelSwitch and PostModelSwitch
   lower the command, http and mcp_tool default to 30 — and a PreModelSwitch

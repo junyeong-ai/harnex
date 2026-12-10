@@ -11,8 +11,9 @@ governs:
 
 # Enforcement floor — the gates cannot be edited past
 
-Every scaffold wires the tripwire: `hooks/check-floor.sh` on `Bash` refuses a
-git command that would skip the hook stack (`--no-verify`, `commit -n`, a
+Every scaffold wires the tripwire: `hooks/check-floor.sh` on `Bash`, as a tool
+call and as a command a skill injects, refuses a git command that would skip
+the hook stack (`--no-verify`, `commit -n`, a
 `core.hooksPath` reroute). It reads the command line, so a git invocation
 through another program's arguments — `mise exec -- git …`, `sh -c` — is the
 permission surface's. This pattern adds the freeze: the `Edit|Write|MultiEdit`
