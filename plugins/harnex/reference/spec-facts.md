@@ -148,7 +148,7 @@ at work, which can show either one wrong.
   what exit 2 does on its event (deny, on PermissionRequest) instead of
   letting the action through, and does nothing on Stop, SubagentStop,
   TaskCompleted, TeammateIdle or an `async` or `asyncRewake` hook.
-- **stdin** carries session_id, prompt_id (2.1.196+), transcript_path,
+- **stdin** carries session_id, prompt_id, transcript_path,
   scratchpad_dir (2.1.257+), cwd, permission_mode, hook_event_name, effort
   (PreToolUse adds tool_name, tool_input, tool_use_id). Inside subagents: also
   agent_id, agent_type.
@@ -221,7 +221,8 @@ at work, which can show either one wrong.
   a bare `x` resolves against the project root and `/x` is absolute (the
   permission-rule meaning of `/` does not apply); a trailing `/` or `/**` is
   stripped and a directory entry covers what is below it. Before 2.1.224 a
-  trailing `/` was passed through and the entry guarded nothing; on Linux and
+  trailing `/` was passed through, and paths under a `denyRead` or `denyWrite`
+  entry written with one stayed readable and writable; on Linux and
   WSL2 an entry with `*`, `?` or `[` is skipped. The sandbox also refuses,
   whatever `denyWrite` says, what configures a session in the working
   directory and each one above it, as the page's "Protected paths" names it
@@ -392,14 +393,14 @@ at work, which can show either one wrong.
   code points, stricter than the page; it preserves emoji and script-specific
   joiners, whose shaping is the runtime's to judge.
   Effort (`low|medium|high|xhigh|max`),
-  context (`fork`), background (bool, only with `context: fork`, ≥ v2.1.218),
+  context (`fork`), background (bool, only with `context: fork`),
   metadata (a mapping — any other value is silently dropped). `license` and
   `compatibility` come from the Agent Skills standard: accepted, never acted on.
   A flag field takes `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0` in any
-  letter case (≥ v2.1.218); any other value leaves the flag unset. harnex
+  letter case; any other value leaves the flag unset. harnex
   reads a number by the way YAML writes it, so `1.0` sets nothing.
 - **Location:** `.claude/skills/<name>/SKILL.md` (project/personal),
-  `<plugin-root>/skills/<name>/SKILL.md` (plugin), or — since v2.1.142 — a bare
+  `<plugin-root>/skills/<name>/SKILL.md` (plugin), or a bare
   `SKILL.md` at the plugin root with no `skills/` dir and no `skills` manifest
   field, which loads as a single-skill plugin (invocation name from frontmatter
   `name`, else directory basename). Plugin skills are namespaced `plugin:skill`.

@@ -43,8 +43,8 @@ pub const SANDBOX_PROTECTED: &[&str] = &[
 pub const SPEC_SETS: &[(&str, &[&str])] = &[("sandbox-protected", SANDBOX_PROTECTED)];
 
 /// The `denyWrite` entry that holds one floor entry. The trailing `/` is
-/// dropped because a sandbox before Claude Code 2.1.224 passed it through, and
-/// an entry spelled with one guarded nothing there.
+/// dropped because Claude Code before 2.1.224 passed it through to the
+/// sandbox, which left paths under an entry spelled with one writable.
 pub fn deny_write_entry(floor_entry: &str) -> String {
     format!("./{}", floor_entry.trim_end_matches('/'))
 }
