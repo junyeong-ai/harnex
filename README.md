@@ -64,6 +64,11 @@ holding two stacks receives the language tier once per stack. It never
 free-generates a hook or permission rule. Knowledge lives in `reference/`,
 which the skill reads on demand.
 
+The settings it writes need Claude Code v2.1.332 or later: the hook-bypass
+check also runs on `PreSkillShellCommand`, and an earlier version opens every
+interactive session with an `Unknown hook event` warning. Update Claude Code
+first, or leave that entry out of `.claude/settings.json` where a team cannot.
+
 ## The oracle binary
 
 ```bash

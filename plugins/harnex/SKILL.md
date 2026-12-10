@@ -51,6 +51,9 @@ operator decides on.
    - Permission wildcards: `Bash(cmd *)` with space-then-`*`.
    - Evaluation order: `deny > ask > allow`, first-match-wins.
    - Never emit a key `.claude/settings.json` does not take effect from.
+   - A hook event spec-facts gives a minimum Claude Code version is reported
+     with that version whenever it is written: an earlier version warns at
+     the start of every session.
    When in doubt, re-read the live doc — freezing the spec is the failure.
 5. **Every language present, and a floor without one.** Detect from
    lockfile+manifest and match *every* row whose signal is there — the answer
