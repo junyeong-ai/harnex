@@ -19,6 +19,10 @@ use std::path::{Path, PathBuf};
 mod common;
 
 use harness_core::evidence::{self, AnchorKind, parse_claims};
+use harness_core::validate::{
+    AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SkillValidator,
+    SurfaceValidator,
+};
 
 /// The documents that teach the claim grammar, each the whole of
 /// `AnchorKind::ALL`.
@@ -163,19 +167,21 @@ fn every_tracked_file_carrying_the_marker_is_accounted_for() {
         "the marker was found almost nowhere: {carrying:?}"
     );
 
-    const SHAPE_VALIDATED: [&str; 5] = [
-        ".claude/rules/",
-        ".claude/skills/",
-        ".claude/agents/",
-        ".claude/output-styles/",
-        ".claude/routines/",
-    ];
+    // The globs `check`'s evidence arm discovers with, read as discovery reads
+    // them: a file beside a skill's `SKILL.md` is not one of them.
+    let shape_validated = |path: &str| {
+        <RuleValidator as SurfaceValidator>::covers(path)
+            || <SkillValidator as SurfaceValidator>::covers(path)
+            || <AgentValidator as SurfaceValidator>::covers(path)
+            || <OutputStyleValidator as SurfaceValidator>::covers(path)
+            || <RoutineValidator as SurfaceValidator>::covers(path)
+    };
     let accounted = |path: &str| {
         // Resolved by `harnex check` over this repository, which CI runs: every
         // memory file the repository owns, at any depth, and each surface the
         // gate validates for shape.
         Path::new(path).file_name().is_some_and(|name| name == "CLAUDE.md")
-            || (SHAPE_VALIDATED.iter().any(|dir| path.starts_with(dir)) && path.ends_with(".md"))
+            || shape_validated(path)
             // Resolved by `plugin_claims_resolve`, against the plugin root.
             || (path.starts_with("plugins/harnex/")
                 && path.ends_with(".md")
