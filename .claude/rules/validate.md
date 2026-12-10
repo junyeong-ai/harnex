@@ -57,10 +57,10 @@ cost every turn:
 - Path-scoped rules: `max_scoped_lines` cap as Minor, unset by default. The
   always-loaded budget never applies to them — a rule's own text costs
   context only on its paths, so a cohesive long rule is not a defect.
-- Path-scoped rules longer than `ON_DEMAND_CUT` once loaded raise a Minor
-  `rule-cut-when-loaded`, counted on the text the runtime injects
-  (`always_loaded::injected_text`, UTF-16 units). Advisory, because the
-  runtime tells Claude to read the rest and a larger context window cuts later.
+- Path-scoped rules longer than `ON_DEMAND_CUT` raise a Minor
+  `rule-cut-when-loaded`, counted over the whole file as the memory page's
+  `wc -m` counts it. Advisory, because the runtime tells Claude to read the
+  rest and a larger context window cuts later.
 - Unparseable frontmatter returns the Blocker alone and asserts no budget:
   the runtime loads such a rule as if it had no `paths:`, which is not the
   scope the author wrote.

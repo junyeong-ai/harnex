@@ -391,8 +391,8 @@ patterns covered out of the box:
   the way Claude Code loads them (`[validate.always_loaded] max_chars`); an
   import its releases read differently counts under every reading and is
   named with a spelling they all read alike
-- A path-scoped rule longer, as Claude Code counts the text it loads, than
-  a 200K-token session delivers whole
+- A path-scoped rule longer, counted whole as `wc -m` counts it, than a
+  200K-token session delivers whole
 - Hook wiring integrity (`harnex audit --plugin-root`) — every
   `${CLAUDE_PROJECT_DIR}` path a hook names that is a scaffold destination
   resolves and the script it spawns directly is executable, so a generated

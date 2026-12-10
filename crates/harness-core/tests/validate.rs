@@ -103,7 +103,7 @@ fn rule_validator_flags_overlong_path_scoped_rule_when_opted_in() {
 }
 
 #[test]
-fn a_rule_loaded_on_demand_past_the_runtime_cut_is_reported_in_its_units() {
+fn a_rule_loaded_on_demand_is_counted_whole_as_wc_counts_it() {
     let policy = RulesPolicy {
         require_governs: false,
         max_lines: 200,
@@ -119,18 +119,17 @@ fn a_rule_loaded_on_demand_past_the_runtime_cut_is_reported_in_its_units() {
             .collect()
     };
     let scoped = "---\npaths: [\"x\"]\n---\n";
-    assert!(cut(scoped, "a".repeat(40_000), "rule.md").is_empty());
-    // A character beyond the BMP is two units, as the runtime counts it.
-    let emoji = format!("{}\u{1F600}", "a".repeat(39_999));
-    assert_eq!(cut(scoped, emoji, "rule.md"), [Severity::Minor]);
-    // A comment block the runtime strips is not delivered.
-    let commented = format!("<!-- {} -->\n\n{}", "c".repeat(10_000), "a".repeat(39_000));
-    assert!(cut(scoped, commented, "rule.md").is_empty());
-    // JavaScript's trim removes U+FEFF and keeps U+0085.
-    let bom = format!("{}\u{feff}", "a".repeat(40_000));
-    assert!(cut(scoped, bom, "rule.md").is_empty());
-    let next_line = format!("{}\u{85}", "a".repeat(40_000));
-    assert_eq!(cut(scoped, next_line, "rule.md"), [Severity::Minor]);
+    // A body that makes the whole file `whole` characters, its frontmatter and
+    // closing line break included.
+    let body = |whole: usize| "a".repeat(whole - scoped.chars().count() - 1);
+    assert!(cut(scoped, body(40_000), "rule.md").is_empty());
+    assert_eq!(cut(scoped, body(40_001), "rule.md"), [Severity::Minor]);
+    // A character beyond the BMP is one, as `wc -m` counts it.
+    let emoji = format!("{}\u{1F600}", body(39_999));
+    assert!(cut(scoped, emoji, "rule.md").is_empty());
+    // A comment is part of the file.
+    let commented = format!("<!-- {} -->{}", "c".repeat(10_000), body(30_000));
+    assert_eq!(cut(scoped, commented, "rule.md"), [Severity::Minor]);
     // A rule loaded at launch is not cut.
     assert!(cut("", "a".repeat(40_001), "always.md").is_empty());
 }
