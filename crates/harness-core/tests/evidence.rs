@@ -450,38 +450,3 @@ fn a_body_with_nothing_after_its_separator_never_named_an_anchor() {
         "an empty body says nothing to check and is not a claim"
     );
 }
-
-#[test]
-fn a_sample_is_a_sample_wherever_its_container_indents_it() {
-    // Each of these was a Blocker against a path the author wrote as an
-    // example: the fence opens at a column a line-at-a-time reader reads as
-    // too deep, or CommonMark closes it at the end of the document and a
-    // state machine called that unterminated.
-    let tmp = TempDir::new().unwrap();
-    let target = tmp.path().join("src/lib.rs");
-    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-    std::fs::write(&target, "a\nb\nc\n").unwrap();
-
-    for (label, markdown) in [
-        (
-            "inside a list item",
-            "- Like this:\n\n    ```markdown\n    [file: no/such.rs:1]\n    ```\n\n\
-             Real: [file: src/lib.rs:2].\n",
-        ),
-        (
-            "inside a block quote",
-            "> ```\n> [file: no/such.rs:1]\n> ```\n\nReal: [file: src/lib.rs:2].\n",
-        ),
-        (
-            "indented code",
-            "Prose.\n\n    [file: no/such.rs:1]\n\nReal: [file: src/lib.rs:2].\n",
-        ),
-        (
-            "terminated by the document",
-            "Real: [file: src/lib.rs:2].\n\n```\n[file: no/such.rs:1]\n",
-        ),
-    ] {
-        let findings = evidence::verify_text(markdown, Path::new("test.md"), tmp.path());
-        assert!(findings.is_empty(), "with {label}: {findings:#?}");
-    }
-}

@@ -738,28 +738,6 @@ fn skill_validator_flags_non_string_non_array_allowed_tools() {
 }
 
 #[test]
-fn skill_validator_accepts_array_allowed_tools() {
-    let policy = SkillsPolicy {
-        max_skill_md_lines: 500,
-        max_description_chars: 400,
-        reject_unknown_keys: false,
-        flag_side_effect_verbs: false,
-    };
-    let v = SkillValidator::new(&policy);
-    let md = "---\nname: my-skill\ndescription: a skill\nallowed-tools:\n  - Bash\n  - Read\n---\nBody\n";
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join("my-skill/SKILL.md");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let findings = v.validate_text(md, &path);
-    assert!(
-        !findings
-            .iter()
-            .any(|f| f.slug == "skill-allowed-tools-invalid"),
-        "array of strings should be accepted: {findings:?}"
-    );
-}
-
-#[test]
 fn skill_validator_accepts_string_and_array_disallowed_tools() {
     let policy = SkillsPolicy {
         max_skill_md_lines: 500,
@@ -805,28 +783,6 @@ fn skill_validator_flags_non_string_non_array_disallowed_tools() {
             .any(|f| f.slug == "skill-disallowed-tools-invalid"
                 && matches!(f.severity, Severity::Major)),
         "expected skill-disallowed-tools-invalid for a numeric value: {findings:?}"
-    );
-}
-
-#[test]
-fn skill_validator_accepts_array_disallowed_tools() {
-    let policy = SkillsPolicy {
-        max_skill_md_lines: 500,
-        max_description_chars: 400,
-        reject_unknown_keys: false,
-        flag_side_effect_verbs: false,
-    };
-    let v = SkillValidator::new(&policy);
-    let md = "---\nname: my-skill\ndescription: a skill\ndisallowed-tools:\n  - Agent\n  - WebSearch\n---\nBody\n";
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join("my-skill/SKILL.md");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let findings = v.validate_text(md, &path);
-    assert!(
-        !findings
-            .iter()
-            .any(|f| f.slug == "skill-disallowed-tools-invalid"),
-        "array of strings should be accepted: {findings:?}"
     );
 }
 

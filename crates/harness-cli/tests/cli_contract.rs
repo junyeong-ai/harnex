@@ -14,14 +14,22 @@ fn harness() -> Command {
 #[test]
 fn invalid_argument_emits_error_envelope_and_exit_2() {
     // A malformed invocation must NOT fall back to clap's bare stderr — it
-    // emits one JSON error envelope on stdout and exits 2.
-    let out = harness().arg("--definitely-not-a-flag").output().unwrap();
-    assert_eq!(out.status.code(), Some(2), "invalid args must exit 2");
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    let json: serde_json::Value = serde_json::from_str(stdout.trim())
-        .unwrap_or_else(|e| panic!("stdout must be one JSON envelope, got {stdout:?}: {e}"));
-    assert_eq!(json["ok"], serde_json::Value::Bool(false));
-    assert!(json["error"]["code"].is_string());
+    // emits one JSON error envelope on stdout and exits 2. An unknown flag and
+    // an unknown subcommand are different clap error kinds, so each is run.
+    for arg in ["--definitely-not-a-flag", "nonexistent-subcommand"] {
+        let out = harness().arg(arg).output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{arg}: invalid args must exit 2"
+        );
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
+            panic!("{arg}: stdout must be one JSON envelope, got {stdout:?}: {e}")
+        });
+        assert_eq!(json["ok"], serde_json::Value::Bool(false), "{arg}");
+        assert!(json["error"]["code"].is_string(), "{arg}");
+    }
 }
 
 /// A `guard` invocation is a hook, and the runtime reads its exit 2 as a
@@ -49,15 +57,6 @@ fn a_guard_invocation_that_does_not_parse_skips_instead_of_blocking() {
         );
         assert_eq!(json[SUPPRESS_OUTPUT_KEY], true, "{args:?}");
     }
-}
-
-#[test]
-fn unknown_subcommand_emits_error_envelope_and_exit_2() {
-    let out = harness().arg("nonexistent-subcommand").output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    let json: serde_json::Value = serde_json::from_str(stdout.trim()).expect("one JSON envelope");
-    assert_eq!(json["ok"], serde_json::Value::Bool(false));
 }
 
 #[test]

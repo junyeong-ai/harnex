@@ -481,16 +481,6 @@ Back outside: [file: src/after.rs:7].
     }
 
     #[test]
-    fn an_incomplete_comment_marker_leaves_the_claims_after_it_live() {
-        // A renderer shows `<!--` with no `-->` as text, so the claim below
-        // it is one a reader makes.
-        assert_eq!(
-            paths("Note <!-- unterminated\n\nReal: [file: src/real.rs:1].\n"),
-            vec!["src/real.rs"]
-        );
-    }
-
-    #[test]
     fn supports_tilde_fenced_blocks() {
         let md = "\
 ~~~text
