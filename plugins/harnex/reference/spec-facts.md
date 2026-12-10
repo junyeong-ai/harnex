@@ -383,7 +383,8 @@ contradict both a page and the binary's own schema.
   metadata (a mapping — any other value is silently dropped). `license` and
   `compatibility` come from the Agent Skills standard: accepted, never acted on.
   A flag field takes `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0` in any
-  letter case (≥ v2.1.218); any other value leaves the flag unset.
+  letter case (≥ v2.1.218); any other value leaves the flag unset. harnex
+  reads a number by the way YAML writes it, so `1.0` sets nothing.
 - **Location:** `.claude/skills/<name>/SKILL.md` (project/personal),
   `<plugin-root>/skills/<name>/SKILL.md` (plugin), or — since v2.1.142 — a bare
   `SKILL.md` at the plugin root with no `skills/` dir and no `skills` manifest

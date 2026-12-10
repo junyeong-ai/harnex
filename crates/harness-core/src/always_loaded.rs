@@ -3574,7 +3574,7 @@ mod tests {
         for unset in ["f: false", "f: \"no\"", "f: 0", "f: Off"] {
             assert_eq!(read(unset), Some(false), "{unset}");
         }
-        for neither in ["f: [true]", "f: maybe", "f: 2", "g: true"] {
+        for neither in ["f: [true]", "f: maybe", "f: 2", "f: 1.0", "g: true"] {
             assert_eq!(read(neither), None, "{neither}");
         }
     }

@@ -99,83 +99,14 @@ pub fn parse_owned(content: &str, source: &Path) -> Result<Option<Frontmatter>> 
     })
 }
 
-/// `String(n)` for a JavaScript number (ECMA-262 `Number::toString`). The
-/// runtime's YAML reader yields every number as one, so `1.0` reads as `"1"`
-/// and an integer past 2^53 as the double nearest it.
-fn js_number(n: f64) -> String {
-    if n.is_nan() {
-        return "NaN".into();
-    }
-    if n == 0.0 {
-        return "0".into();
-    }
-    if n.is_infinite() {
-        return if n > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    if n < 0.0 {
-        return format!("-{}", js_number(-n));
-    }
-    // `{:e}` spells the shortest digits that round-trip, as the standard
-    // requires, with the exponent of the first: `d[.ddd]e<exp>`.
-    let scientific = format!("{n:e}");
-    let (mantissa, exponent) = scientific
-        .split_once('e')
-        .expect("`{:e}` writes an exponent");
-    let mut digits = mantissa.replace('.', "");
-    if let Some(even) = even_of_a_tie(n, &digits, exponent) {
-        digits = even;
-    }
-    let k = digits.len() as i64;
-    let point = exponent.parse::<i64>().expect("`{:e}` writes an integer") + 1;
-    if k <= point && point <= 21 {
-        format!("{digits}{}", "0".repeat((point - k) as usize))
-    } else if 0 < point && point <= 21 {
-        let (whole, fraction) = digits.split_at(point as usize);
-        format!("{whole}.{fraction}")
-    } else if -6 < point && point <= 0 {
-        format!("0.{}{digits}", "0".repeat((-point) as usize))
-    } else {
-        let (first, rest) = digits.split_at(1);
-        let sign = if point > 0 { '+' } else { '-' };
-        let mantissa = match rest {
-            "" => first.to_string(),
-            _ => format!("{first}.{rest}"),
-        };
-        format!("{mantissa}e{sign}{}", (point - 1).abs())
-    }
-}
-
-/// The even spelling where two shortest ones lie equally close to `n`: the
-/// standard takes it, and Rust's formatter takes the upper. They part only at
-/// an exact tie — `n`'s exact expansion is the lower spelling followed by a
-/// single 5 — and only where the lower spelling also reads back as `n`.
-fn even_of_a_tie(n: f64, digits: &str, exponent: &str) -> Option<String> {
-    let (head, last) = digits.split_at(digits.len() - 1);
-    let last = last.parse::<u8>().ok()?;
-    if last % 2 == 0 {
-        return None;
-    }
-    let lower = format!("{head}{}", last - 1);
-    // 767 fractional digits hold the exact expansion of every finite double.
-    let exact = format!("{n:.767e}");
-    let (exact_mantissa, exact_exponent) = exact.split_once('e')?;
-    let tail = exact_mantissa
-        .replace('.', "")
-        .strip_prefix(lower.as_str())?
-        .to_string();
-    let tie =
-        exact_exponent == exponent && tail.starts_with('5') && tail[1..].bytes().all(|b| b == b'0');
-    let (first, rest) = lower.split_at(1);
-    let reads_back = format!("{first}.{rest}0e{exponent}").parse::<f64>().ok() == Some(n);
-    (tie && reads_back).then_some(lower)
-}
-
 /// `String(value)` as the runtime spells a frontmatter value, `None` for null.
+/// A number is spelled as YAML writes it (`1.0` stays `1.0`): no page says how
+/// the runtime spells one.
 pub fn js_string(value: &Value) -> Option<String> {
     match value {
         Value::Null => None,
         Value::Bool(b) => Some(b.to_string()),
-        Value::Number(n) => n.as_f64().map(js_number),
+        Value::Number(n) => Some(n.to_string()),
         Value::String(s) => Some(s.clone()),
         Value::Sequence(items) => Some(
             items
@@ -192,10 +123,10 @@ pub fn js_string(value: &Value) -> Option<String> {
 /// The spellings [`flag`] reads, as a finding names them.
 pub const FLAG_SPELLINGS: &str = "true/false, yes/no, on/off or 1/0";
 
-/// A flag as the runtime reads it: `true`, `1`, `yes` and `on` set it, and
-/// `false`, `0`, `no` and `off` clear it, spelled as a boolean, a number or
-/// text in any case. `None` is a value it reads as neither, which leaves the
-/// flag unset.
+/// A flag as the skills page documents it: `true`, `1`, `yes` and `on` set
+/// it, and `false`, `0`, `no` and `off` clear it, in any letter case. A
+/// number is read by its spelling ([`js_string`]), so `1.0` is neither. `None`
+/// is a value read as neither, which leaves the flag unset.
 pub fn flag(value: &Value) -> Option<bool> {
     match value {
         Value::Bool(set) => Some(*set),
@@ -297,33 +228,25 @@ mod tests {
     }
 
     #[test]
-    fn spells_a_number_as_javascript_does() {
-        for (n, spelled) in [
-            (1.0, "1"),
-            (-0.0, "0"),
-            (0.5, "0.5"),
-            (-1.5, "-1.5"),
-            (123.0, "123"),
-            (1e21, "1e+21"),
-            (1.5e21, "1.5e+21"),
-            (1e20, "100000000000000000000"),
-            (0.000001, "0.000001"),
-            (1e-7, "1e-7"),
-            (1.25e-7, "1.25e-7"),
-            (9007199254740993.0, "9007199254740992"),
-            (1.000_007_629_394_531_2, "1.0000076293945312"),
-            (f64::INFINITY, "Infinity"),
-            (f64::NAN, "NaN"),
+    fn a_number_flag_is_set_only_by_a_documented_spelling() {
+        for (text, expected) in [
+            ("1", Some(true)),
+            ("0", Some(false)),
+            ("1.0", None),
+            ("0.0", None),
+            ("1e0", None),
+            ("2", None),
         ] {
-            assert_eq!(js_number(n), spelled, "{n:?}");
+            let value: Value = yaml_serde::from_str(text).unwrap();
+            assert_eq!(flag(&value), expected, "{text}");
         }
     }
 
     #[test]
-    fn reads_a_number_flag_by_its_value() {
-        for (text, expected) in [("1.0", Some(true)), ("0.0", Some(false)), ("2", None)] {
+    fn a_number_is_spelled_as_yaml_writes_it() {
+        for (text, spelled) in [("42", "42"), ("-7", "-7"), ("1.0", "1.0"), ("0.5", "0.5")] {
             let value: Value = yaml_serde::from_str(text).unwrap();
-            assert_eq!(flag(&value), expected, "{text}");
+            assert_eq!(js_string(&value).as_deref(), Some(spelled), "{text}");
         }
     }
 

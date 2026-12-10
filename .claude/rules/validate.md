@@ -85,9 +85,10 @@ Skill validator (per <https://code.claude.com/docs/en/skills>):
   `skillListingMaxDescChars` moves and this default does not follow.
 - File ≤ `max_skill_md_lines`; line limits do not measure compaction tokens.
 - `disable-model-invocation`, `user-invocable` and `background` are flags as
-  `frontmatter::flag` reads them — the runtime's spellings, `yes`/`on`/`1`
-  included (Major). The always-loaded listing reads the same owner, so the two
-  cannot disagree about whether a skill is hidden.
+  `frontmatter::flag` reads them — the spellings the skills page documents,
+  `yes`/`on`/`1` included, and a number by the way YAML writes it, so `1.0`
+  is none of them (Major). The always-loaded listing reads the same owner, so
+  the two cannot disagree about whether a skill is hidden.
 - `context` must be `"fork"` if present (Major).
 - `allowed-tools` is a string OR an array of strings — spec accepts both;
   flag only a non-string/non-array value (Major).
