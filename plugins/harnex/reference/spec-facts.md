@@ -98,8 +98,8 @@ at work, which can show either one wrong.
   command that needs approval runs afterward as a tool call, which fires
   PreToolUse instead, so a check belongs on both events, as the scaffold's
   floor arm is. It requires v2.1.332: an earlier version runs injected
-  commands without it and opens each interactive session with an `Unknown
-  hook event "PreSkillShellCommand" was ignored` warning dialog.
+  commands without it and opens each interactive terminal session with an
+  `Unknown hook event "PreSkillShellCommand" was ignored` warning dialog.
 - **`timeout` is in SECONDS.** Defaults: 600 (command/http/mcp_tool), 30
   (prompt), 60 (agent); UserPromptSubmit, PreModelSwitch and PostModelSwitch
   lower the command, http and mcp_tool default to 30 — and a PreModelSwitch

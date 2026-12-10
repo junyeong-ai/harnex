@@ -130,12 +130,14 @@ use crate::wire_enum::wire_enum;
 pub const MAX_IMPORT_HOPS: usize = 4;
 
 /// The longest path Linux opens, in bytes, the largest such limit among the
-/// platforms harnex ships for (macOS's is 1,024). A token longer than this is
-/// not read, so a run of `@` with no whitespace costs at most this much per
-/// `@`. Such a token still names a file where `.`, `..` or empty segments
-/// collapse it below the limit; telling which would cost each `@` the length
-/// of the text after it, so that miss is the price of the bound, paid only by
-/// an import written thousands of bytes long.
+/// platforms harnex ships for (macOS's is 1,024). A token is measured as
+/// written, before a `#` cuts it, `\ ` becomes a space, or `.`, `..` and
+/// empty segments collapse it, and one longer than this is not read, so a run
+/// of `@` with no whitespace costs at most this much per `@`. A token that
+/// names a file only once one of those shortens it is missed: telling which
+/// would cost each `@` the length of the text after it, so the miss is the
+/// price of the bound, paid only by an import written thousands of bytes
+/// long.
 const PATH_MAX_BYTES: usize = 4096;
 
 /// Characters a listing entry's text is cut to, the last an ellipsis — unless
@@ -2768,7 +2770,7 @@ mod tests {
     }
 
     #[test]
-    fn a_punctuated_import_is_an_advisory_naming_a_spelling_every_build_reads_alike() {
+    fn a_punctuated_import_is_an_advisory_naming_a_spelling_both_readings_take_alike() {
         let dir = project(&[("CLAUDE.md", "See @docs/x.md.\n"), ("docs/x.md", "x")]);
         let set = resolve(dir.path()).unwrap();
         let findings = punctuation_findings(&set, dir.path());

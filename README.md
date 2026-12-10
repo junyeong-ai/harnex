@@ -65,9 +65,10 @@ free-generates a hook or permission rule. Knowledge lives in `reference/`,
 which the skill reads on demand.
 
 The settings it writes need Claude Code v2.1.332 or later: the hook-bypass
-check also runs on `PreSkillShellCommand`, and an earlier version opens every
-interactive session with an `Unknown hook event` warning, so update Claude
-Code before scaffolding or regenerating; regenerate writes the entry back.
+check also runs on `PreSkillShellCommand`, and an earlier version opens each
+interactive terminal session with an `Unknown hook event` warning, so update
+Claude Code before scaffolding or regenerating; regenerate writes the entry
+back.
 
 ## The oracle binary
 
