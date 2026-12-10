@@ -1127,8 +1127,7 @@ fn keep_written(stretch: &str, ats: &mut Vec<usize>, out: &mut Vec<Written>) {
 
 /// The path an import names, `\ ` read as a space and a `#` with what follows
 /// it dropped, or `None` for a token that names none: an empty one, or the
-/// filesystem root. A path wrapped in quotes, which the memory page says
-/// imports nothing, keeps its quotes here and so names no file.
+/// filesystem root.
 fn import_target(written: &str) -> Option<String> {
     let path = written
         .split('#')
@@ -1140,12 +1139,22 @@ fn import_target(written: &str) -> Option<String> {
 
 /// The paths an import may name: as written, and for one ending in `.` or
 /// `,`, without that character as well — the memory page does not say which
-/// one loads.
+/// one loads. A path wrapped in quotes is none of them: the page says it
+/// "isn't imported at all", whatever file carries that name.
 fn readings(path: &str) -> Vec<&str> {
-    match path.strip_suffix(['.', ',']) {
+    let all = match path.strip_suffix(['.', ',']) {
         Some(bare) if !bare.is_empty() => vec![bare, path],
         _ => vec![path],
-    }
+    };
+    all.into_iter().filter(|reading| !quoted(reading)).collect()
+}
+
+/// Whether `path` opens and closes with the same quote mark.
+fn quoted(path: &str) -> bool {
+    path.len() >= 2
+        && ['"', '\'']
+            .into_iter()
+            .any(|mark| path.starts_with(mark) && path.ends_with(mark))
 }
 
 /// `path` with `.` and `..` resolved lexically, or `None` above the root.
@@ -1980,8 +1989,10 @@ mod tests {
                  <!-- @docs/comment.md -->\n\nsee @docs/sp\\ ace.md here\n\n@docs/missing.md\n\n\
                  @docs\n\nline one\n@docs/wrapped.md\n\n<div> @docs/html.md --></div>\n\n\
                  @+plus.md and @@docs/at.md\n\n@\"docs/quoted.md\" and @'docs/quoted.md'\n\n\
-                 @docs/anchor.md#intro\n",
+                 @'named.md' and @\"named.md\".\n\n@docs/anchor.md#intro\n",
             ),
+            ("'named.md'", "x"),
+            ("\"named.md\"", "x"),
             ("docs/start.md", "x"),
             ("docs/space.md", "x"),
             ("docs/heading.md", "x"),
