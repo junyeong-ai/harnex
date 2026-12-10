@@ -541,11 +541,13 @@ contradict both a page and the binary's own schema.
   only as a regular file within a size limit — memory files 4 MiB, `SKILL.md`
   1,000,000 bytes, commands, agents and output styles 1 MiB — decoded as UTF-8
   with invalid bytes replaced.
-- **A top-level HTML block that opens with a comment is stripped before
-  injection** (free for notes), with the blank lines after it; text after the
-  closing `-->` on that line stays. An inline comment, and a comment inside a
-  list or a quote, is injected as written, and so is every comment in an
-  output style.
+- **Block-level HTML comments in CLAUDE.md files are stripped before
+  injection** (free for notes); comments inside code blocks are preserved.
+  harnex strips the comments of a top-level HTML block that opens with one in
+  a `CLAUDE.md` or `AGENTS.md`, keeping the text and blank lines around them,
+  and counts every other comment: one in a rule, an import or an output
+  style, an inline one, and one inside a list or a quote. The page names no
+  other file or form whose comments go.
 - **What loads every session from a repository** (from the request the CLI
   sends; `harnex validate always-loaded` measures this set):
   - `CLAUDE.md` and `.claude/CLAUDE.md` both. `AGENTS.md` and
@@ -558,8 +560,7 @@ contradict both a page and the binary's own schema.
   - The rules that scope nothing, and every file an import reaches from a
     memory file or a rule, whatever it says in `paths:`; a file reached along
     two routes counts once.
-  - Each file without frontmatter and trimmed; one holding `<!--` has its line
-    breaks read as `\n`.
+  - Each file without frontmatter and trimmed.
   - The body of the output style `outputStyle` names: frontmatter `name`, or
     the file name of a style declaring none.
   - One listing entry per skill and command: `description`, else the first

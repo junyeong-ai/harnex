@@ -39,9 +39,12 @@
 //!   direction. Whether a file reached along two routes loads twice is not
 //!   documented, and harnex counts it once, under the first route that loads
 //!   it.
-//! - A memory file loses each top-level HTML block that opens with a comment,
-//!   and a file holding a comment has its line breaks read as `\n`. An inline
-//!   comment, and one inside a list or a quote, stays.
+//! - A `CLAUDE.md` or `AGENTS.md` loses the comments of each top-level HTML
+//!   block that opens with one, as the memory page says of block-level
+//!   comments in CLAUDE.md files, and keeps the text around them, blank lines
+//!   included. An inline comment, one inside a list or a quote, and every
+//!   comment in a rule or an import stay: the page names no other file or form
+//!   whose comments go, and for a budget counting them is the safe direction.
 //! - `@path` imports a file wherever the token after an `@` names one, outside
 //!   the code spans and fenced code blocks the memory page says import
 //!   parsing skips; a path wrapped in quotes, which it says imports nothing,
@@ -733,7 +736,7 @@ impl Walk<'_> {
         let Some((target, source)) = read(path, MEMORY_FILE_LIMIT) else {
             return false;
         };
-        let read = read_memory(&source.body);
+        let read = read_memory(&source.body, kind == MemberKind::Memory);
         let text = runtime_trim(&read.text);
         let loads =
             kind != MemberKind::Rule || !path_globs::declares_scope(source.fields.get("paths"));
@@ -989,16 +992,10 @@ struct MemoryText {
     imports: Vec<String>,
 }
 
-fn read_memory(body: &str) -> MemoryText {
-    // The runtime rebuilds a file that holds a comment from its lexer's
-    // tokens, and that lexer reads every line break as `\n`.
-    let normalized;
-    let body = if body.contains("<!--") {
-        normalized = body.replace("\r\n", "\n").replace('\r', "\n");
-        normalized.as_str()
-    } else {
-        body
-    };
+/// `body` as the runtime injects it, and the imports it names. With
+/// `strip_comments`, each top-level HTML block that opens with a comment
+/// loses its comments ([`without_comments`]).
+fn read_memory(body: &str, strip_comments: bool) -> MemoryText {
     let mut text = String::with_capacity(body.len());
     let mut copied = 0usize;
     let mut containers = 0usize;
@@ -1020,23 +1017,11 @@ fn read_memory(body: &str) -> MemoryText {
             Event::Html(html) | Event::InlineHtml(html) => scan_imports(&html, &mut imports),
             Event::Start(Tag::BlockQuote(_) | Tag::List(_)) => containers += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_)) => containers -= 1,
-            Event::Start(Tag::HtmlBlock) => {
-                // The runtime's block token runs through the line breaks that
-                // follow it, so a comment removed whole takes its blank lines.
-                let end = range.end
-                    + body[range.end..]
-                        .bytes()
-                        .take_while(|&b| b == b'\n')
-                        .count();
-                if let Some(rest) = without_comments(&body[range.start..end]) {
-                    let kept = !runtime_trim(&rest).is_empty();
-                    if containers == 0 {
-                        text.push_str(&body[copied..range.start]);
-                        if kept {
-                            text.push_str(&rest);
-                        }
-                        copied = end;
-                    }
+            Event::Start(Tag::HtmlBlock) if strip_comments && containers == 0 => {
+                if let Some(rest) = without_comments(&body[range.clone()]) {
+                    text.push_str(&body[copied..range.start]);
+                    text.push_str(&rest);
+                    copied = range.end;
                 }
             }
             _ => {}
@@ -1046,6 +1031,7 @@ fn read_memory(body: &str) -> MemoryText {
     text.push_str(&body[copied..]);
     MemoryText { text, imports }
 }
+
 /// `raw` with every `<!-- … -->` removed, when it opens with a comment and
 /// closes one; `None` for HTML the runtime keeps and does not read.
 fn without_comments(raw: &str) -> Option<String> {
@@ -1818,26 +1804,34 @@ mod tests {
         assert_eq!(set.unread_excludes, [bracket, extglob, backslashed]);
     }
 
+    // The memory page strips block-level comments in CLAUDE.md files; the
+    // line breaks around one stay, and a rule's and an import's comments stay.
     #[test]
-    fn the_counted_text_is_the_text_the_runtime_injects() {
-        // A removed comment block takes the line breaks after it, and the
-        // whole text is trimmed — what the runtime sent for this file.
-        let set = loaded(&[("CLAUDE.md", "\nfirst\n\n<!-- note -->\n\nsecond\n\n")]);
-        assert_eq!(chars_of(&set, "CLAUDE.md"), "first\n\nsecond".len());
-        // A file holding a comment reaches the model with `\n` line breaks;
-        // one without keeps its `\r\n` — the runtime sent 29 and 32 here.
-        let crlf = loaded(&[
+    fn a_claude_md_loses_its_comments_and_nothing_else() {
+        let set = loaded(&[
             (
                 "CLAUDE.md",
-                "MARK_CRLF_A\r\n\r\n<!-- c -->\r\n\r\nMARK_CRLF_B\r\nline\r\n",
+                "\nfirst\n\n<!-- note -->\n\nsecond\n\n@docs/imported.md\n",
             ),
-            (
-                ".claude/CLAUDE.md",
-                "MARK_CRLF2_A\r\nline\r\nMARK_CRLF2_B\r\n",
-            ),
+            (".claude/CLAUDE.md", "A\r\n\r\n<!-- c -->\r\n\r\nB\r\n"),
+            (".claude/rules/r.md", "<!-- note -->\nrule\n"),
+            ("docs/imported.md", "<!-- note -->\n"),
         ]);
-        assert_eq!(chars_of(&crlf, "CLAUDE.md"), 29);
-        assert_eq!(chars_of(&crlf, ".claude/CLAUDE.md"), 32);
+        assert_eq!(
+            chars_of(&set, "CLAUDE.md"),
+            "first\n\n\n\nsecond\n\n@docs/imported.md".len()
+        );
+        assert_eq!(
+            chars_of(&set, ".claude/CLAUDE.md"),
+            "A\r\n\r\n\r\n\r\nB".len()
+        );
+        assert_eq!(
+            chars_of(&set, ".claude/rules/r.md"),
+            "<!-- note -->\nrule".len()
+        );
+        assert_eq!(chars_of(&set, "docs/imported.md"), "<!-- note -->".len());
+        let agents = loaded(&[("AGENTS.md", "a\n\n<!-- note -->\n")]);
+        assert_eq!(chars_of(&agents, "AGENTS.md"), "a".len());
     }
 
     #[test]
@@ -1848,10 +1842,9 @@ mod tests {
 
     #[test]
     fn frontmatter_and_top_level_comment_blocks_leave_the_text() {
-        let text = read_memory(
-            "a\n\n<!-- gone -->\n\n<!--\nalso gone\n-->\n\n<!-- gone --> kept\n\nb <!-- inline stays -->\n\n- item\n\n  <!-- listed stays -->\n\n> <!-- quoted stays -->\n\n<!-- gone after the list -->\n",
-        )
-        .text;
+        let body = "a\n\n<!-- gone -->\n\n<!--\nalso gone\n-->\n\n<!-- gone --> kept\n\nb <!-- inline stays -->\n\n- item\n\n  <!-- listed stays -->\n\n> <!-- quoted stays -->\n\n<!-- gone after the list -->\n";
+        assert_eq!(read_memory(body, false).text, body);
+        let text = read_memory(body, true).text;
         assert!(!text.contains("gone"), "{text:?}");
         assert!(text.contains(" kept"), "{text:?}");
         assert!(text.contains("inline stays"), "{text:?}");
@@ -2120,7 +2113,7 @@ mod tests {
             ("d/4.md", "@5.md\n"),
             ("d/5.md", "five\n"),
             ("d/shared.md", "shared\n"),
-            ("d/empty.md", "\n<!-- nothing -->\n"),
+            ("d/empty.md", "\n\n"),
         ]);
         assert_eq!(
             paths(&set),
