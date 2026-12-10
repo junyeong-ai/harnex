@@ -130,8 +130,8 @@ impl SpecSurface {
             name: "settings-reference",
             doc: "/en/settings-reference",
             vocabulary: settings::SPEC_SETS,
-            measured: "2026-11-15",
-            digest: 0x6f13_f706_9da8_5342,
+            measured: "2026-12-10",
+            digest: 0x2c6c_7570_e8d5_f9b7,
         },
         Self {
             name: "permissions",
