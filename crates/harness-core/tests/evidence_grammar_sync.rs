@@ -201,15 +201,19 @@ fn every_tracked_file_carrying_the_marker_is_accounted_for() {
         "the marker was found almost nowhere: {carrying:?}"
     );
 
+    const SHAPE_VALIDATED: [&str; 5] = [
+        ".claude/rules/",
+        ".claude/skills/",
+        ".claude/agents/",
+        ".claude/output-styles/",
+        ".claude/routines/",
+    ];
     let accounted = |path: &str| {
         // Resolved by `harnex check` over this repository, which CI runs: every
         // memory file the repository owns, at any depth, and each surface the
-        // gate validates for shape — rules, skills, agents, output styles,
-        // routines. This repository tracks rules, skills and routines, and only
-        // its rules carry the marker, so only they are listed: a marker added
-        // to a skill or routine reads as stray until its surface joins them.
+        // gate validates for shape.
         Path::new(path).file_name().is_some_and(|name| name == "CLAUDE.md")
-            || (path.starts_with(".claude/rules/") && path.ends_with(".md"))
+            || (SHAPE_VALIDATED.iter().any(|dir| path.starts_with(dir)) && path.ends_with(".md"))
             // Resolved by `plugin_claims_resolve`, against the plugin root.
             || (path.starts_with("plugins/harnex/")
                 && path.ends_with(".md")
