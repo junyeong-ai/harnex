@@ -1,6 +1,6 @@
 //! YAML frontmatter extraction, and how the runtime reads a value from it.
 //! Frontmatter is the optional block a markdown file opens with. A file Claude
-//! Code loads is read the way it reads it ([`parse`]); a document whose
+//! Code loads is split where [`split`] says ([`parse`]); a document whose
 //! grammar harnex owns is read by YAML's own fences ([`parse_owned`]).
 
 use std::path::Path;
@@ -21,9 +21,12 @@ pub(crate) fn is_js_space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
 }
 
-/// The runtime's frontmatter: `---` and whitespace through a line break open
-/// it, and the next `---` closes it wherever that falls — inside a value too,
-/// which the runtime then reads as cut there — with the whitespace after it.
+/// A block as harnex reads one: `---` and whitespace through a line break open
+/// it, and the next `---` closes it wherever that falls, inside a value too,
+/// with the whitespace after it. The pages put the block between `---` markers
+/// at the top of the file and say nothing of where it closes. No close errs
+/// safe for every check: a mid-line one counts more body and a shorter listed
+/// description than a line fence does.
 static BLOCK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"\A---{JS_SPACE}*\n((?s:.*?))---{JS_SPACE}*\n?"))
         .expect("frontmatter block regex")
@@ -34,9 +37,9 @@ static OPENING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"\A---{JS_SPACE}*\n")).expect("frontmatter opening regex")
 });
 
-/// A file's text split as the runtime splits it, past a leading byte-order
-/// mark: the frontmatter's YAML and the body after it, or no frontmatter and
-/// the whole text as body.
+/// A file's text split at [`BLOCK`], past a leading byte-order mark: the
+/// frontmatter's YAML and the body after it, or no frontmatter and the whole
+/// text as body.
 pub fn split(content: &str) -> (Option<&str>, &str) {
     let text = content.strip_prefix('\u{feff}').unwrap_or(content);
     match BLOCK.captures(text) {
@@ -55,8 +58,8 @@ pub struct Frontmatter {
 }
 
 /// The frontmatter a file opens with, as [`split`] finds it. `Ok(None)` when
-/// the file opens none. `Err` when it opens one and never closes it, which the
-/// runtime reads as a file with no frontmatter at all.
+/// the file opens none. `Err` when it opens one and never closes it, which
+/// [`split`] reads as a file with no frontmatter at all.
 pub fn parse(content: &str, source: &Path) -> Result<Option<Frontmatter>> {
     match split(content) {
         (Some(yaml), _) => Ok(Some(Frontmatter {
@@ -152,7 +155,8 @@ mod tests {
 
     #[test]
     fn js_space_is_what_javascript_trims() {
-        // Every code point `String.prototype.trim` removed under Node 26.13.1.
+        // ECMAScript's `String.prototype.trim` set: WhiteSpace (every `Zs`
+        // code point, tab, VT, FF and U+FEFF) and LineTerminator.
         const TRIMMED: &[u32] = &[
             0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004,
             0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
@@ -190,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_fences_the_runtime_reads() {
+    fn a_fence_takes_trailing_whitespace_a_bom_and_crlf() {
         for content in [
             "--- \nkey: value\n---  \n# Body\n",
             "\u{feff}---\r\nkey: value\r\n---\r\n# Body\r\n",

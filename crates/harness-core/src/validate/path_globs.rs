@@ -20,8 +20,8 @@
 //! a nested group or an unpaired brace, nor which gitignore matcher reads the
 //! globs. So neither reading is taken of a value [`DeclaredPaths::read`]
 //! refuses: an entry whose split, expansion or trim could read otherwise than
-//! its syntax says, a glob `ignore` 7.0.5, `ignore` 7.0.14 and, on ASCII names,
-//! git do not all read alike, a glob that can match nothing it spells, an
+//! its syntax says, a glob the gitignore matchers — releases of `ignore` and,
+//! on ASCII names, git — do not all read alike, a glob that can match nothing it spells, an
 //! escape of a letter, a digit, `\`, `/`, `?` or whitespace other than a
 //! space, and a bracket expression of anything but plain characters and
 //! ascending ranges within one kind. `ignore` hands both to a JavaScript
@@ -849,9 +849,9 @@ impl Pattern {
             .into_iter()
             .map(segment)
             .collect::<Result<Vec<_>, _>>()?;
-        // `ignore` 7.0.5 anchors `dir/` before it trims the spaces after,
-        // which parts the readings wherever anchoring does: on one segment
-        // other than `**`.
+        // A release of `ignore` anchors `dir/` before it trims the spaces
+        // after, which parts the readings wherever anchoring does: on one
+        // segment other than `**`.
         if trimmed
             && directory_only
             && !anchored

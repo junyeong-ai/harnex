@@ -31,7 +31,7 @@ everywhere where an acceptance costs a rule that may never load. Each
 `DefectKind` stands on one of four grounds, and a new one takes the same: an
 entry whose comma split, brace expansion or trim — documented to happen, not
 how — could read otherwise than its syntax says; a disagreement between
-`ignore` 7.0.5, 7.0.14 and git; a spelling that matches nothing it says; or an
+gitignore matchers, releases of `ignore` and git among them; a spelling that matches nothing it says; or an
 escape or bracket expression the module doc names. Draw those two by the
 grammar that reads them, never by tried contexts, because the next context
 breaks a line drawn by cases: escapes by class, since the regex grammar gives

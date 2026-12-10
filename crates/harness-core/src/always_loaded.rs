@@ -886,7 +886,7 @@ impl Walk<'_> {
     }
 }
 
-/// A file's frontmatter keys and body, split as the runtime splits them.
+/// A file's frontmatter keys and body, split by [`frontmatter::split`].
 struct Source {
     fields: Mapping,
     body: String,

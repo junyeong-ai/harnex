@@ -14,10 +14,10 @@ Sources: /en/hooks, /en/settings, /en/settings-reference, /en/permissions,
 
 Re-verifying is reading every bullet of a surface, not re-deriving its
 mirrored sets: the stamp's digest vouches for the sets and its date is the
-only thing that speaks for the prose (`spec::SpecSurface`). Where a bullet
-says what the runtime does rather than what a page lists, ask the corpus —
-`harnex session facts` reads transcripts of the runtime doing it, which can
-contradict both a page and the binary's own schema.
+only thing that speaks for the prose (`spec::SpecSurface`). A bullet states
+what a page lists; where the page is silent, it says so and names the reading
+harnex takes instead. `harnex session facts` reads transcripts of the runtime
+at work, which can show either one wrong.
 
 ## Hooks (/en/hooks)
 
@@ -481,8 +481,9 @@ contradict both a page and the binary's own schema.
   directory or file at every depth, and no `!` glob re-includes a file under
   it: write `src/**/*`, the memory page's own form, for the root `src`, and
   `**/src/**/*` for every depth — both read alike with the drop and without it.
-- **Some globs read differently across gitignore matchers** — `ignore` 7.0.5
-  and 7.0.14 and git — and the page does not say which one Claude Code uses.
+- **Some globs read differently across gitignore matchers** — releases of
+  the `ignore` package, and git — and the page does not say which one Claude
+  Code uses.
   `rule-paths-invalid` and `skill-paths-invalid` name each one with a spelling
   every matcher reads alike. Among them are every escape of a letter or digit,
   since `ignore` reads some as regex syntax (`\d` as any digit); an escaped
@@ -533,15 +534,18 @@ contradict both a page and the binary's own schema.
   segment that begins with `.`. A pattern holding `?`, a bracket or brace
   expression, an extglob, a backslash or a leading `!` excludes nothing in the
   budget, and `harnex validate settings` names it (`settings-exclude-unread`).
-- **Frontmatter as every loader reads it** (from the shipped parser): a
-  block opens with `---` and closes at the next `---` wherever it falls,
-  mid-line included; without one the whole file is body. YAML that does not
-  parse sets no field: a rule loads as if it had no `paths:` (so
+- **Frontmatter is YAML between `---` markers at the top of the file**; an
+  opening `---` that is not the first line leaves the whole file body. YAML
+  that does not parse sets no field: a rule loads as if it had no `paths:` (so
   `paths: **/*.ts`, an alias to YAML, loads it every session), a skill and an
-  output style load with every field unset, and an agent is skipped. A memory
-  file over 4 MiB is skipped; no page names a limit for a skill, command,
-  agent or output style, and harnex counts each whatever its size. A file is
-  decoded as UTF-8 with invalid bytes replaced.
+  output style load with every field unset, and a project agent is skipped. A
+  memory file over 4 MiB is skipped; no page names a limit for a skill,
+  command, agent or output style, and harnex counts each whatever its size.
+  No page says where the closing `---` falls or how a file is decoded. harnex
+  closes the block at the next `---` wherever it falls, mid-line included —
+  no close is safe for every check, since a mid-line one counts more body and
+  a shorter listed description than a line fence — and decodes UTF-8 with
+  invalid bytes replaced.
 - **Block-level HTML comments in CLAUDE.md files are stripped before
   injection** (free for notes); comments inside code blocks are preserved.
   harnex strips the comments of a top-level HTML block that opens with one in
@@ -555,9 +559,12 @@ contradict both a page and the binary's own schema.
     `.claude/AGENTS.md` load in their place, at every level, only when no
     level from the session's directory up, the filesystem root excepted,
     holds a `CLAUDE.md`, `.claude/CLAUDE.md` or a developer's
-    `CLAUDE.local.md` (the built-in plugin `cc-plugin-agents-md`); the
-    counted set leaves the developer's file out. Another Project instructions value is chosen under
-    `pluginConfigs`, which only user and managed settings carry.
+    `CLAUDE.local.md`, as the built-in plugin `cc-plugin-agents-md@builtin`
+    decides it; the counted set leaves the developer's file out. The page
+    says Claude Code skips the filesystem root when it checks parent
+    directories for `CLAUDE.md`, and harnex skips it in this check too.
+    Another Project instructions value is chosen under `pluginConfigs`, which
+    only user and managed settings carry.
   - The rules that scope nothing, and every file an import reaches from a
     memory file or a rule, whatever it says in `paths:`; a file reached along
     two routes counts once.
