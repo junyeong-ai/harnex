@@ -39,7 +39,7 @@
 //! answers for a path holding one ([`is_answerable`]): `context resolve`
 //! refuses such a target, and the auditor compares no such file.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -618,9 +618,11 @@ impl PathsReadingAuditor {
             .iter()
             .map(|(folds_case, candidates)| covers(&none, *folds_case, candidates))
             .collect();
-        let mut applied = BTreeSet::new();
-        let mut withheld = BTreeSet::new();
-        for ((folds_case, candidates), written) in sides.iter().zip(&written) {
+        // Each parting file, with the case readings it parts under: folded,
+        // then kept, in the order of `sides`.
+        let mut applied: BTreeMap<usize, [bool; 2]> = BTreeMap::new();
+        let mut withheld: BTreeMap<usize, [bool; 2]> = BTreeMap::new();
+        for (side, ((folds_case, candidates), written)) in sides.iter().zip(&written).enumerate() {
             let dropped = covers(&all_drops, *folds_case, candidates);
             for (at, &file) in candidates.iter().enumerate() {
                 if dropped[at] != written[at] {
@@ -629,7 +631,8 @@ impl PathsReadingAuditor {
                     } else {
                         &mut withheld
                     }
-                    .insert(file);
+                    .entry(file)
+                    .or_default()[side] = true;
                 }
             }
         }
@@ -661,18 +664,20 @@ impl PathsReadingAuditor {
             }
         }
         let mut parts = Vec::new();
-        if let Some(&first) = applied.first() {
+        if let Some((&first, &under)) = applied.first_key_value() {
             parts.push(format!(
-                "applies to {} the globs as written leave out, such as `{}`",
+                "applies to {} the globs as written leave out, such as `{}`{}",
                 file_count(applied.len()),
-                self.files[first]
+                self.files[first],
+                case_reading(under)
             ));
         }
-        if let Some(&first) = withheld.first() {
+        if let Some((&first, &under)) = withheld.first_key_value() {
             parts.push(format!(
-                "does not apply to {} the globs as written cover, such as `{}`",
+                "does not apply to {} the globs as written cover, such as `{}`{}",
                 file_count(withheld.len()),
-                self.files[first]
+                self.files[first],
+                case_reading(under)
             ));
         }
         Some(Finding {
@@ -691,6 +696,16 @@ impl PathsReadingAuditor {
                 rewrites.join("; ")
             )),
         })
+    }
+}
+
+/// The case reading a file parts under, where it parts under one alone, so a
+/// file can be named on both sides of a finding without contradicting it.
+fn case_reading(under: [bool; 2]) -> &'static str {
+    match under {
+        [true, false] => " with case folded",
+        [false, true] => " with case kept",
+        _ => "",
     }
 }
 
@@ -2097,14 +2112,16 @@ mod tests {
         let finding = audit(&["docs/a.md", "apps/Docs/b.md"], "\"docs/**\"")
             .expect("the dropped `/**` reaches a nested `Docs`");
         assert!(
-            finding.message.ends_with("`apps/Docs/b.md`"),
+            finding
+                .message
+                .ends_with("`apps/Docs/b.md` with case folded"),
             "{}",
             finding.message
         );
         let finding = audit(&["SRC/x.md", "SRC/y.md"], "[\"src/**\", \"!**/x.md\"]")
             .expect("the dropped `/**` disarms the `!` glob on `SRC/x.md`");
         assert!(
-            finding.message.ends_with("`SRC/x.md`"),
+            finding.message.ends_with("`SRC/x.md` with case folded"),
             "{}",
             finding.message
         );
@@ -2112,7 +2129,22 @@ mod tests {
         // the dropped `/**` reaches the file itself.
         let finding = audit(&["a.md"], "[\"a.md/**\", \"!A.md\"]")
             .expect("with case kept, the dropped `/**` reaches `a.md`");
-        assert!(finding.message.ends_with("`a.md`"), "{}", finding.message);
+        assert!(
+            finding.message.ends_with("`a.md` with case kept"),
+            "{}",
+            finding.message
+        );
+        let finding = audit(
+            &["a.md"],
+            "[\"*.md\", \"!A.MD\", \"!a.md/**\", \"A.md/**\"]",
+        )
+        .expect("the drop parts `a.md` one way under each case reading");
+        assert!(
+            finding.message.contains("`a.md` with case folded")
+                && finding.message.contains("`a.md` with case kept"),
+            "{}",
+            finding.message
+        );
     }
 
     #[test]
