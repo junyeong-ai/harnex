@@ -55,9 +55,11 @@
 //!   [`punctuation_findings`] gives the spelling every build reads alike.
 //! - `claudeMdExcludes` removes a memory file whose absolute path it matches —
 //!   a rule's path under `.claude/rules/` or its link target — and a relative
-//!   pattern matches nothing. The patterns are picomatch's; one
-//!   whose glob lies outside the dialect [`ExcludeGlob`] reads is named in
-//!   `unread_excludes` and excludes here only a path equal to it.
+//!   pattern matches nothing. The pages show literal paths, `*` within a
+//!   segment and `**` across segments; harnex reads that dialect
+//!   ([`Excludes`]), excluding less where the pages are silent. A pattern
+//!   outside it is named in `unread_excludes` and excludes nothing, so the
+//!   files it names are counted.
 //! - The output style is the body of the file whose `name`, or else, for a
 //!   file declaring none, whose file name is `outputStyle`, comments included.
 //! - A skill or command lists `description` — else its body's first non-empty
@@ -94,7 +96,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
-use regex::Regex;
 use serde::Serialize;
 use yaml_serde::{Mapping, Value};
 
@@ -196,8 +197,8 @@ pub struct AlwaysLoaded {
     pub total_chars: usize,
     pub members: Vec<Member>,
     pub unmeasured: Vec<Unmeasured>,
-    /// `claudeMdExcludes` patterns harnex does not read as the runtime does:
-    /// a memory file one of them excludes is counted all the same.
+    /// `claudeMdExcludes` patterns outside the dialect harnex reads: each
+    /// excludes nothing here, so a memory file one of them names is counted.
     pub unread_excludes: Vec<String>,
     /// Imports counted under both readings of a path ending in `.` or `,`.
     pub punctuated_imports: Vec<PunctuatedImport>,
@@ -454,17 +455,17 @@ pub fn punctuation_findings(loaded: &AlwaysLoaded, root: &Path) -> Vec<Finding> 
         .collect()
 }
 
-/// `claudeMdExcludes` as the runtime reads it: patterns matched against the
-/// absolute path of a memory file, with the project root as the runtime sees
-/// it — resolved through links — so a relative pattern matches nothing.
+/// `claudeMdExcludes` as the memory page describes it: patterns matched
+/// against the absolute path of a memory file, with the project root as the
+/// runtime sees it — resolved through links — so a relative pattern matches
+/// nothing. Only a pattern in the dialect the pages show applies
+/// ([`in_dialect`], [`glob_matches`]).
 pub(crate) struct Excludes {
     root: PathBuf,
     canonical_root: PathBuf,
-    patterns: Vec<ExcludeGlob>,
-    /// Patterns, as written, whose glob harnex cannot apply whole — outside
-    /// the dialect [`ExcludeGlob`] reads, or reaching through a link to a path
-    /// that is: each excludes here only a path equal to it, whatever its glob
-    /// excludes in a session.
+    patterns: Vec<String>,
+    /// Patterns, as written, outside the dialect: each excludes nothing here,
+    /// whatever it excludes in a session.
     unread: Vec<String>,
 }
 
@@ -476,8 +477,9 @@ impl Excludes {
 
     /// Whether the runtime skips the memory file at `path`, reached under the
     /// root this was read for. A rule is matched at its path under
-    /// `.claude/rules/` and at its link target; any other memory file at the
-    /// path it was reached by.
+    /// `.claude/rules/` and at its link target, as the page says for a rule
+    /// reached through a link; any other memory file at the path it was
+    /// reached by.
     pub(crate) fn matches(&self, path: &Path, kind: MemberKind) -> bool {
         let reached = match path.strip_prefix(&self.root) {
             Ok(relative) => self.canonical_root.join(relative),
@@ -488,475 +490,77 @@ impl Excludes {
             _ => None,
         };
         std::iter::once(reached).chain(target).any(|candidate| {
-            let candidate = candidate.to_string_lossy().replace('\\', "/");
-            self.patterns.iter().any(|glob| glob.matches(&candidate))
+            let candidate = candidate.to_string_lossy();
+            self.patterns
+                .iter()
+                .any(|pattern| glob_matches(pattern, &candidate))
         })
     }
 }
 
-/// One `claudeMdExcludes` pattern as the runtime reads it — picomatch with
-/// `dot` — which skips a file whose absolute path equals the
-/// pattern, whatever the pattern holds, or matches its glob.
-///
-/// The glob becomes the regex picomatch builds for it
-/// (`harnex_reads_its_dialect_as_picomatch_does`), matched as JavaScript
-/// matches it: over UTF-16 code units, so `?` or a class takes half of a
-/// character beyond the BMP. The glob of a pattern that asks picomatch for
-/// what the translation does not carry — negation, an escape, quoting, a
-/// parenthesis or `|`, braces left open or holding a range or one
-/// alternative, a POSIX class or one JavaScript rejects, a `+` repeating what
-/// precedes it — is left unread rather than applied.
-///
-/// The paths matched are absolute and normalized, and a file's never ends in
-/// `/`: over those, picomatch's guards against a `.` or `..` segment and its
-/// optional trailing slash decide nothing, and are not carried. A caller
-/// passing another path would need them. Its `(?=.)` also fails before a
-/// JavaScript line terminator, which is not carried: one where a guarded star
-/// begins is read as any other character would be.
-struct ExcludeGlob {
-    pattern: String,
-    /// `None` for a glob outside the dialect.
-    regex: Option<Regex>,
-}
-
-/// Any code unit JavaScript's `.` matches: all but the line terminators.
-const JS_DOT: &str = r"[^\n\r\x{2028}\x{2029}]";
-
-impl ExcludeGlob {
-    fn read(pattern: &str) -> Self {
-        Self {
-            pattern: pattern.to_string(),
-            regex: Self::compile(pattern),
-        }
-    }
-
-    fn matches(&self, path: &str) -> bool {
-        path == self.pattern
-            || self
-                .regex
-                .as_ref()
-                .is_some_and(|regex| regex.is_match(&utf16_units(path)))
-    }
-
-    /// The regex for `pattern`'s glob; `None` outside the dialect.
-    fn compile(pattern: &str) -> Option<Regex> {
-        let tokens = match GlobToken::shortcut(pattern) {
-            Some(tokens) => tokens,
-            None => {
-                let mut glob = pattern;
-                while let Some(rest) = glob.strip_prefix("./") {
-                    glob = rest;
-                }
-                if glob.starts_with('!') {
-                    return None;
-                }
-                let chars: Vec<char> = glob.chars().collect();
-                GlobToken::parse(&chars, &mut 0, false)?
-            }
-        };
-        let (source, _) = GlobPiece::sequence(&tokens, false, true);
-        Regex::new(&format!("^(?:{source})$")).ok()
-    }
-}
-
-/// `text` as the UTF-16 code units a JavaScript regex reads, one `char` each
-/// ([`unit_char`]).
-fn utf16_units(text: &str) -> String {
-    text.encode_utf16().map(unit_char).collect()
-}
-
-/// A UTF-16 code unit as one `char`: a surrogate is carried as the
-/// private-use character `0xF0000` above it, which no text reaches as a
-/// single code unit.
-fn unit_char(unit: u16) -> char {
-    let unit = u32::from(unit);
-    char::from_u32(unit)
-        .or_else(|| char::from_u32(0xF0000 + unit))
-        .expect("a code unit, or a surrogate moved into plane 15, is a char")
-}
-
-/// Append the regex escape for one code unit, as [`unit_char`] carries it.
-fn write_unit(unit: u16, out: &mut String) {
-    out.push_str(&format!(r"\x{{{:x}}}", u32::from(unit_char(unit))));
-}
-
-/// Append `c` as an escape per UTF-16 code unit.
-fn write_units(c: char, out: &mut String) {
-    for &unit in c.encode_utf16(&mut [0; 2]).iter() {
-        write_unit(unit, out);
-    }
-}
-
-/// A unit of a `claudeMdExcludes` glob, as picomatch reads the pattern.
-#[derive(Debug, PartialEq)]
-enum GlobToken {
-    Literal(char),
-    Slash,
-    /// `guarded` is picomatch's `(?=.)` before the star, which then matches
-    /// nothing at the end of the text.
-    Star {
-        guarded: bool,
-    },
-    /// Exactly two stars that open a segment or a group's alternative, and
-    /// close it or open a group.
-    Globstar,
-    Question,
-    /// A JavaScript class, over UTF-16 code units. `literal`, for one written
-    /// without regex characters, is the text picomatch also matches it as.
-    Class {
-        negated: bool,
-        ranges: Vec<(u16, u16)>,
-        literal: Option<String>,
-    },
-    Group(Vec<Vec<GlobToken>>),
-}
-
-impl GlobToken {
-    /// The tokens of a pattern picomatch compiles without parsing: one
-    /// opening with `*` or `.` whose shape, after a leading `./`, is one of a
-    /// few, each optionally followed by extensions. There `**` crosses
-    /// segments whatever follows it, and the star after a dot is guarded.
-    fn shortcut(pattern: &str) -> Option<Vec<Self>> {
-        if !pattern.starts_with(['*', '.']) {
-            return None;
-        }
-        Self::shape(pattern.strip_prefix("./").unwrap_or(pattern))
-    }
-
-    fn shape(glob: &str) -> Option<Vec<Self>> {
-        let star = |guarded| Self::Star { guarded };
-        Some(match glob {
-            "*" => vec![star(true)],
-            ".*" => vec![Self::Literal('.'), star(true)],
-            "*.*" => vec![star(false), Self::Literal('.'), star(true)],
-            "*/*" => vec![star(false), Self::Slash, star(true)],
-            "**" => vec![Self::Globstar],
-            "**/*" => vec![Self::Globstar, Self::Slash, star(true)],
-            "**/*.*" => vec![
-                Self::Globstar,
-                Self::Slash,
-                star(false),
-                Self::Literal('.'),
-                star(true),
-            ],
-            "**/.*" => vec![Self::Globstar, Self::Slash, Self::Literal('.'), star(true)],
-            _ => {
-                let (base, extension) = glob.rsplit_once('.')?;
-                let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-                if extension.is_empty() || !extension.chars().all(word) {
-                    return None;
-                }
-                let mut tokens = Self::shape(base)?;
-                tokens.extend(format!(".{extension}").chars().map(Self::Literal));
-                tokens
-            }
-        })
-    }
-
-    /// The tokens from `at` to the end, or in a group to the `,` or `}` that
-    /// ends the alternative, as picomatch's parser reads them; `None` where
-    /// it would write what this does not carry.
-    fn parse(chars: &[char], at: &mut usize, in_group: bool) -> Option<Vec<Self>> {
-        let mut out = Vec::new();
-        // picomatch reads plain text with the run of characters after it
-        // that it gives no meaning, so a `"` inside the run is text.
-        let mut in_text = false;
-        // After a class, a `[` read as text or a group, picomatch writes a
-        // `+` bare, repeating it.
-        let mut repeatable = false;
-        while let Some(&c) = chars.get(*at) {
-            let i = *at;
-            let (token, used) = match c {
-                ',' | '}' if in_group => break,
-                '"' if in_text => (Self::Literal(c), 1),
-                '"' | '\\' | '(' | ')' | '|' => return None,
-                '+' if repeatable || (in_group && out.is_empty()) => return None,
-                '{' => {
-                    *at += 1;
-                    out.push(Self::group(chars, at)?);
-                    in_text = false;
-                    repeatable = true;
-                    continue;
-                }
-                '[' if chars[i + 1..].contains(&']') => {
-                    let (class, used) = Self::class(&chars[i + 1..])?;
-                    (class, used + 1)
-                }
-                '*' => {
-                    let run = chars[i..].iter().take_while(|&&c| c == '*').count();
-                    let opens = match out.last() {
-                        None | Some(Self::Slash) => true,
-                        Some(Self::Group(_)) => in_group,
-                        Some(_) => false,
-                    };
-                    let closes = chars.get(i + run).is_none_or(|&c| {
-                        matches!(c, '/' | '{') || (in_group && matches!(c, ',' | '}'))
-                    });
-                    let token = if run == 2 && opens && closes {
-                        Self::Globstar
-                    } else {
-                        let starts_segment = match out.last() {
-                            None => !in_group,
-                            Some(last) => *last == Self::Slash,
-                        };
-                        Self::Star {
-                            guarded: run == 1 && starts_segment,
-                        }
-                    };
-                    (token, run)
-                }
-                '?' => (Self::Question, 1),
-                '/' => (Self::Slash, 1),
-                c => (Self::Literal(c), 1),
-            };
-            in_text = matches!(token, Self::Literal(c) if !"[]},.+@".contains(c));
-            repeatable = matches!(token, Self::Class { .. } | Self::Literal('['));
-            out.push(token);
-            *at += used;
-        }
-        // picomatch drops a whole-segment `/**` after a globstar, where a `/`
-        // or the end of the pattern comes next.
-        let mut i = 0;
-        while i + 2 < out.len() {
-            let next = match out.get(i + 3) {
-                Some(token) => *token == Self::Slash,
-                None => !in_group,
-            };
-            if next && out[i..i + 3] == [Self::Globstar, Self::Slash, Self::Globstar] {
-                out.drain(i + 1..i + 3);
-            } else {
-                i += 1;
-            }
-        }
-        Some(out)
-    }
-
-    /// The group whose alternatives start at `at`, through its `}`.
-    fn group(chars: &[char], at: &mut usize) -> Option<Self> {
-        let mut alternatives = Vec::new();
-        loop {
-            let alternative = Self::parse(chars, at, true)?;
-            // Two dots in a row ask picomatch for a range.
-            if alternative
-                .windows(2)
-                .any(|pair| pair == [Self::Literal('.'), Self::Literal('.')])
-            {
-                return None;
-            }
-            alternatives.push(alternative);
-            let separator = *chars.get(*at)?;
-            *at += 1;
-            if separator == '}' {
-                break;
-            }
-        }
-        (alternatives.len() > 1).then_some(Self::Group(alternatives))
-    }
-
-    /// The class from the character after `[` through its `]`, which a `]`
-    /// first does not end, and the characters that spans.
-    fn class(chars: &[char]) -> Option<(Self, usize)> {
-        let negated = chars.first() == Some(&'^');
-        let first = usize::from(negated);
-        let end = first + 1 + chars.get(first + 1..)?.iter().position(|&c| c == ']')?;
-        let members = &chars[first..end];
-        // A `\` escapes, and a `:` after a `[` may name a POSIX class.
-        let posix = members
+/// Whether `pattern` keeps to the dialect the memory and large-codebases pages
+/// show: literal text, `*` within a path segment and `**` across segments. A
+/// `?`, a bracket or brace expression, an extglob, a backslash or a leading
+/// `!` lies outside it. No page says how Claude Code reads one, so such a
+/// pattern excludes nothing here and the files it names are counted, which
+/// for a budget is the safe direction.
+fn in_dialect(pattern: &str) -> bool {
+    !pattern.starts_with('!')
+        && !pattern.contains(['?', '[', ']', '{', '}', '\\'])
+        && !["*(", "+(", "@(", "!("]
             .iter()
-            .position(|&c| c == '[')
-            .is_some_and(|open| members[open..].contains(&':'));
-        if posix || members.contains(&'\\') {
-            return None;
-        }
-        let units: Vec<u16> = members.iter().collect::<String>().encode_utf16().collect();
-        let mut ranges = Vec::new();
-        let mut i = 0;
-        while let Some(&from) = units.get(i) {
-            let to = match units.get(i + 1..i + 3) {
-                Some(&[dash, to]) if dash == u16::from(b'-') => {
-                    i += 3;
-                    to
-                }
-                _ => {
-                    i += 1;
-                    from
-                }
-            };
-            if to < from {
-                return None;
-            }
-            ranges.push((from, to));
-        }
-        let written: String = chars[..end].iter().collect();
-        let literal = (!written.contains([
-            '-', '*', '+', '?', '.', '^', '$', '{', '}', '(', '|', ')', '[', ']',
-        ]))
-        .then(|| format!("[{written}]"));
-        let class = Self::Class {
-            negated,
-            ranges,
-            literal,
-        };
-        Some((class, end + 1))
-    }
+            .any(|open| pattern.contains(open))
+}
 
-    /// Append the regex for this token, and say whether it can match
-    /// nothing at the end of the text with what follows it, which
-    /// `rest_empty` says of the rest.
-    fn write(&self, rest_empty: bool, out: &mut String) -> bool {
-        match self {
-            Self::Literal(c) => {
-                write_units(*c, out);
-                false
-            }
-            Self::Slash => {
-                out.push('/');
-                false
-            }
-            Self::Star { guarded } => {
-                out.push_str("[^/]*");
-                rest_empty && !guarded
-            }
-            Self::Globstar => {
-                out.push_str(&format!("{JS_DOT}*"));
-                rest_empty
-            }
-            Self::Question => {
-                out.push_str("[^/]");
-                false
-            }
-            Self::Class {
-                negated,
-                ranges,
-                literal,
-            } => {
-                if let Some(literal) = literal {
-                    out.push_str("(?:");
-                    literal.chars().for_each(|c| write_units(c, out));
-                    out.push('|');
-                }
-                out.push_str(if *negated { "[^/" } else { "[" });
-                for &(from, to) in ranges {
-                    // Apart at the surrogates, which `unit_char` moves.
-                    let spans = [
-                        (from, to.min(0xD7FF)),
-                        (from.max(0xD800), to.min(0xDFFF)),
-                        (from.max(0xE000), to),
-                    ];
-                    for (low, high) in spans.into_iter().filter(|(low, high)| low <= high) {
-                        write_unit(low, out);
-                        if low < high {
-                            out.push('-');
-                            write_unit(high, out);
-                        }
-                    }
-                }
-                out.push(']');
-                if literal.is_some() {
-                    out.push(')');
-                }
-                false
-            }
-            Self::Group(alternatives) => {
-                out.push_str("(?:");
-                let mut empty = false;
-                for (n, alternative) in alternatives.iter().enumerate() {
-                    if n > 0 {
-                        out.push('|');
-                    }
-                    let (regex, alternative_empty) =
-                        GlobPiece::sequence(alternative, true, rest_empty);
-                    out.push_str(&regex);
-                    empty |= alternative_empty;
-                }
-                out.push(')');
-                empty
-            }
-        }
+/// Whether the absolute `path` matches `pattern`, written in the dialect. A
+/// `**` segment matches any run of segments, none and dot-named ones included,
+/// as the pages' `**/packages/web/**` skipping the rules under that package's
+/// `.claude/` shows; `*` matches any run of characters within one segment.
+/// Where the pages are silent this excludes less, leaving a file counted: a
+/// `*` takes no empty segment, and none that begins with `.` unless the
+/// pattern's segment does.
+fn glob_matches(pattern: &str, path: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    let path: Vec<&str> = path.split('/').collect();
+    segments_match(&pattern, &path)
+}
+
+fn segments_match(pattern: &[&str], path: &[&str]) -> bool {
+    match pattern.split_first() {
+        None => path.is_empty(),
+        Some((&"**", rest)) => (0..=path.len()).any(|skip| segments_match(rest, &path[skip..])),
+        Some((glob, rest)) => path.split_first().is_some_and(|(name, below)| {
+            segment_matches(glob, name) && segments_match(rest, below)
+        }),
     }
 }
 
-/// A globstar's form, which picomatch decides from where it stands.
-enum GlobPiece<'a> {
-    Token(&'a GlobToken),
-    /// `**/` opening the pattern.
-    Leading,
-    /// `/**` closing the pattern, after anything but a star.
-    Trailing,
-    /// `/**/` after the pattern's first character, or anywhere in a group.
-    Middle,
+fn segment_matches(glob: &str, name: &str) -> bool {
+    if !glob.contains('*') {
+        return glob == name;
+    }
+    if name.is_empty() || (name.starts_with('.') && !glob.starts_with('.')) {
+        return false;
+    }
+    let mut pieces = glob.split('*');
+    let first = pieces.next().unwrap_or_default();
+    let Some(mut rest) = name.strip_prefix(first) else {
+        return false;
+    };
+    let pieces: Vec<&str> = pieces.collect();
+    let (last, middle) = pieces
+        .split_last()
+        .expect("a glob holding `*` has text after it, empty or not");
+    for piece in middle {
+        match rest.find(piece) {
+            Some(at) => rest = &rest[at + piece.len()..],
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
 }
 
-impl GlobPiece<'_> {
-    fn place(tokens: &[GlobToken], in_group: bool) -> Vec<GlobPiece<'_>> {
-        let mut out = Vec::new();
-        let mut i = 0;
-        while i < tokens.len() {
-            let (piece, used) = match (&tokens[i], tokens.get(i + 1), tokens.get(i + 2)) {
-                (GlobToken::Globstar, Some(GlobToken::Slash), _) if i == 0 && !in_group => {
-                    (GlobPiece::Leading, 2)
-                }
-                (GlobToken::Slash, Some(GlobToken::Globstar), None)
-                    if i > 0 && !in_group && !matches!(tokens[i - 1], GlobToken::Star { .. }) =>
-                {
-                    (GlobPiece::Trailing, 2)
-                }
-                (GlobToken::Slash, Some(GlobToken::Globstar), Some(GlobToken::Slash))
-                    if i > 0 || in_group =>
-                {
-                    (GlobPiece::Middle, 3)
-                }
-                (token, ..) => (GlobPiece::Token(token), 1),
-            };
-            out.push(piece);
-            i += used;
-        }
-        out
-    }
-
-    /// The regex for `tokens`, and whether it can match nothing at the end of
-    /// the text with what follows, which `rest_empty` says of the rest. It is
-    /// written from the end so that each piece knows the same of what follows
-    /// it. A `/**/` with anything after it, as a group's always has, matches
-    /// there too, which only such a rest reaches: the `(?=.)` on a guarded
-    /// star is the one guard that fails at the end of a normalized path, and
-    /// it is carried by the star not matching empty.
-    fn sequence(tokens: &[GlobToken], in_group: bool, mut rest_empty: bool) -> (String, bool) {
-        let mut out = String::new();
-        for piece in GlobPiece::place(tokens, in_group).iter().rev() {
-            let mut regex = String::new();
-            rest_empty = match piece {
-                // Closing the pattern, a guarded star stands where `(?=.)`
-                // fails unless it takes a character.
-                GlobPiece::Token(GlobToken::Star { guarded: true })
-                    if !in_group && out.is_empty() =>
-                {
-                    regex.push_str("[^/]+");
-                    false
-                }
-                GlobPiece::Token(token) => token.write(rest_empty, &mut regex),
-                GlobPiece::Leading => {
-                    regex = format!("(?:{JS_DOT}*/)?");
-                    rest_empty
-                }
-                GlobPiece::Trailing => {
-                    regex = format!("(?:/{JS_DOT}*)?");
-                    true
-                }
-                GlobPiece::Middle => {
-                    let end = rest_empty && (in_group || !out.is_empty());
-                    regex = format!("(?:/{JS_DOT}*/|/{})", if end { "|$" } else { "" });
-                    end
-                }
-            };
-            out.insert_str(0, &regex);
-        }
-        (out, rest_empty)
-    }
-}
-
-/// The `claudeMdExcludes` patterns `settings` declares, as the runtime
-/// receives them: backslashes turned to slashes, empty ones dropped.
+/// The `claudeMdExcludes` patterns `settings` declares.
 fn exclude_patterns(settings: &serde_json::Value) -> Vec<String> {
     settings
         .get("claudeMdExcludes")
@@ -964,17 +568,16 @@ fn exclude_patterns(settings: &serde_json::Value) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|v| v.as_str())
-        .map(|pattern| pattern.replace('\\', "/"))
-        .filter(|pattern| !pattern.is_empty())
+        .map(str::to_string)
         .collect()
 }
 
-/// The `claudeMdExcludes` patterns `settings` declares that harnex leaves
-/// unread ([`ExcludeGlob`]).
+/// The `claudeMdExcludes` patterns `settings` declares outside the dialect
+/// harnex reads ([`in_dialect`]).
 pub(crate) fn unread_excludes(settings: &serde_json::Value) -> Vec<String> {
     exclude_patterns(settings)
         .into_iter()
-        .filter(|pattern| ExcludeGlob::compile(pattern).is_none())
+        .filter(|pattern| !in_dialect(pattern))
         .collect()
 }
 
@@ -999,19 +602,12 @@ impl ProjectSettings {
             .and_then(|v| v.get("outputStyle"))
             .and_then(|v| v.as_str())
             .map(str::to_string);
-        let mut patterns = Vec::new();
-        let mut unread = Vec::new();
-        for pattern in value.as_ref().map(exclude_patterns).unwrap_or_default() {
-            let mut whole = true;
-            for variant in with_resolved_prefix(&pattern) {
-                let glob = ExcludeGlob::read(&variant);
-                whole &= glob.regex.is_some();
-                patterns.push(glob);
-            }
-            if !whole {
-                unread.push(pattern);
-            }
-        }
+        let (patterns, unread) = value
+            .as_ref()
+            .map(exclude_patterns)
+            .unwrap_or_default()
+            .into_iter()
+            .partition(|pattern| in_dialect(pattern));
         let listing_cap = value
             .as_ref()
             .and_then(|v| v.get("skillListingMaxDescChars"))
@@ -1036,24 +632,6 @@ impl ProjectSettings {
             },
         })
     }
-}
-
-/// `pattern`, and for an absolute one whose literal directory reaches through
-/// a link, the same pattern over that link's target — the runtime matches
-/// both.
-fn with_resolved_prefix(pattern: &str) -> Vec<String> {
-    let mut variants = vec![pattern.to_string()];
-    if pattern.starts_with('/') {
-        let literal = &pattern[..pattern.find(['*', '?', '{', '[']).unwrap_or(pattern.len())];
-        if let Some(dir) = Path::new(literal).parent()
-            && let Ok(resolved) = std::fs::canonicalize(dir)
-            && resolved != dir
-        {
-            let rest = &pattern[dir.as_os_str().len()..];
-            variants.push(format!("{}{rest}", resolved.display()));
-        }
-    }
-    variants
 }
 
 fn canonical_root(root: &Path) -> Result<PathBuf> {
@@ -2133,60 +1711,35 @@ mod tests {
         assert!(set.unmeasured.is_empty(), "{:?}", set.unmeasured);
     }
 
-    /// Verdicts of picomatch 4.0.7 with `{ dot: true }` — the matcher Claude
-    /// Code compiles `claudeMdExcludes` with — on the patterns after
-    /// its backslash-to-slash turn, over canonical absolute paths.
-    const PICOMATCH_PATHS: &[&str] = &[
+    const EXCLUDE_PATHS: &[&str] = &[
         "/r/CLAUDE.md",
         "/r/a/CLAUDE.md",
         "/r/a/b/CLAUDE.md",
         "/r/.claude/rules/x.md",
         "/r/.claude/rules/sub/y.md",
         "/r/.hidden/CLAUDE.md",
-        "/r/docs/x.md",
-        "/r/한 글/CLAUDE.md",
+        "/r/packages/web/CLAUDE.md",
+        "/r/packages/web/.claude/rules/x.md",
+        "/r/packages/legacy-a/CLAUDE.md",
+        "/r/packages/legacy-a/.claude/rules/x.md",
+        "/r/packages/.legacy/CLAUDE.md",
         "/r/My Drive (Work)/CLAUDE.md",
-        "/r/{a,b}/CLAUDE.md",
-        "/r/[slug]/CLAUDE.md",
-        "/r/a+b@c/CLAUDE.md",
-        "/r/claude.md",
+        "/r/a+b@c!/CLAUDE.md",
         "/x/CLAUDE.md",
-        "/r/x.txt",
-        "/r/ab.md",
-        "/r/a",
-        "/r/docs",
         "/CLAUDE.md",
-        "/r",
-        "/r/[draft.md",
-        "/r/s/CLAUDE.md",
-        "/r/é",
-        "/r/😀",
-        "/r/CLAUDE.local.md",
-        "/r/a\"b",
-        "/r/]",
-        "/r/[",
-        "/r/a,b}",
-        "/r/q/[[a]",
-        "/r/a.",
-        "/r/.h",
-        "/r/x.md.bak",
-        "/r/x.m-d",
     ];
-    const PICOMATCH_VERDICTS: &[(&str, &[&str])] = &[
+    const EXCLUDE_VERDICTS: &[(&str, &[&str])] = &[
         ("/r/CLAUDE.md", &["/r/CLAUDE.md"]),
+        ("**/a/CLAUDE.md", &["/r/a/CLAUDE.md"]),
         (
             "/r/*/CLAUDE.md",
             &[
                 "/r/a/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
                 "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
+                "/r/a+b@c!/CLAUDE.md",
             ],
         ),
+        ("/r/.*/CLAUDE.md", &["/r/.hidden/CLAUDE.md"]),
         (
             "/r/**/CLAUDE.md",
             &[
@@ -2194,542 +1747,90 @@ mod tests {
                 "/r/a/CLAUDE.md",
                 "/r/a/b/CLAUDE.md",
                 "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
+                "/r/packages/web/CLAUDE.md",
+                "/r/packages/legacy-a/CLAUDE.md",
+                "/r/packages/.legacy/CLAUDE.md",
                 "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
+                "/r/a+b@c!/CLAUDE.md",
             ],
         ),
         (
-            "**/CLAUDE.md",
+            "**/packages/web/**",
             &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/x/CLAUDE.md",
-                "/CLAUDE.md",
-                "/r/s/CLAUDE.md",
+                "/r/packages/web/CLAUDE.md",
+                "/r/packages/web/.claude/rules/x.md",
             ],
         ),
         (
-            "**/.claude/rules/**",
+            "**/packages/legacy-*/**",
+            &[
+                "/r/packages/legacy-a/CLAUDE.md",
+                "/r/packages/legacy-a/.claude/rules/x.md",
+            ],
+        ),
+        (
+            "**/packages/*/CLAUDE.md",
+            &[
+                "/r/packages/web/CLAUDE.md",
+                "/r/packages/legacy-a/CLAUDE.md",
+            ],
+        ),
+        (
+            "/r/.claude/rules/**",
             &["/r/.claude/rules/x.md", "/r/.claude/rules/sub/y.md"],
         ),
         ("/r/.claude/rules/*.md", &["/r/.claude/rules/x.md"]),
+        ("/r/*.md", &["/r/CLAUDE.md"]),
+        ("/r/CLAUDE*", &["/r/CLAUDE.md"]),
+        ("/r/C*D*.md", &["/r/CLAUDE.md"]),
+        ("/r/*E.m*d", &["/r/CLAUDE.md"]),
+        ("/r/C*AD*E.md", &[]),
+        ("/r/CLAUDE*.txt", &[]),
         (
-            "/r/**",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.claude/rules/sub/y.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/claude.md",
-                "/r/x.txt",
-                "/r/ab.md",
-                "/r/a",
-                "/r/docs",
-                "/r",
-                "/r/[draft.md",
-                "/r/s/CLAUDE.md",
-                "/r/é",
-                "/r/😀",
-                "/r/CLAUDE.local.md",
-                "/r/a\"b",
-                "/r/]",
-                "/r/[",
-                "/r/a,b}",
-                "/r/q/[[a]",
-                "/r/a.",
-                "/r/.h",
-                "/r/x.md.bak",
-                "/r/x.m-d",
-            ],
+            "/r/My Drive (Work)/CLAUDE.md",
+            &["/r/My Drive (Work)/CLAUDE.md"],
         ),
-        (
-            "/r/*",
-            &[
-                "/r/CLAUDE.md",
-                "/r/claude.md",
-                "/r/x.txt",
-                "/r/ab.md",
-                "/r/a",
-                "/r/docs",
-                "/r/[draft.md",
-                "/r/é",
-                "/r/😀",
-                "/r/CLAUDE.local.md",
-                "/r/a\"b",
-                "/r/]",
-                "/r/[",
-                "/r/a,b}",
-                "/r/a.",
-                "/r/.h",
-                "/r/x.md.bak",
-                "/r/x.m-d",
-            ],
-        ),
-        (
-            "/r/a**/CLAUDE.md",
-            &["/r/a/CLAUDE.md", "/r/a+b@c/CLAUDE.md"],
-        ),
-        ("*CLAUDE.md", &[]),
+        ("*/CLAUDE.md", &[]),
+        ("r/CLAUDE.md", &[]),
         ("CLAUDE.md", &[]),
-        (
-            "/r/{a,docs}/**",
-            &[
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/a",
-                "/r/docs",
-            ],
-        ),
-        (
-            "/r/*.{md,txt}",
-            &[
-                "/r/CLAUDE.md",
-                "/r/claude.md",
-                "/r/x.txt",
-                "/r/ab.md",
-                "/r/[draft.md",
-                "/r/CLAUDE.local.md",
-            ],
-        ),
-        ("/r/{a,b}{.md,b.md}", &["/r/ab.md"]),
-        (
-            "/r/{a,b}/CLAUDE.md",
-            &["/r/a/CLAUDE.md", "/r/{a,b}/CLAUDE.md"],
-        ),
-        ("/r/한 글/CLAUDE.md", &["/r/한 글/CLAUDE.md"]),
-        ("/r/a+b@c/CLAUDE.md", &["/r/a+b@c/CLAUDE.md"]),
-        ("/r/a\\b/CLAUDE.md", &["/r/a/b/CLAUDE.md"]),
-        ("/r/a/**", &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md", "/r/a"]),
-        (
-            "/r/a*/**",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md", "/r/a+b@c/CLAUDE.md"],
-        ),
-        ("**/docs/**", &["/r/docs/x.md", "/r/docs"]),
-        ("/r/?", &["/r/a", "/r/é", "/r/]", "/r/["]),
-        ("/r/??", &["/r/😀", "/r/a.", "/r/.h"]),
-        ("/r?a", &[]),
-        ("/r[^a]a", &[]),
-        ("/r/[^a]", &["/r/é", "/r/]", "/r/["]),
-        (
-            "/r/[slug]/CLAUDE.md",
-            &["/r/[slug]/CLAUDE.md", "/r/s/CLAUDE.md"],
-        ),
-        ("/r/[draft.md", &["/r/[draft.md"]),
-        ("/r/[a-\u{ffff}]?", &["/r/😀", "/r/a."]),
-        (
-            "/r/a/**/***",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md", "/r/a"],
-        ),
-        ("/r/a/**/*", &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md"]),
-        ("/r/a/**/", &[]),
-        (
-            "/r/a/**/{*,x}",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md", "/r/a"],
-        ),
-        (
-            "/r/**{CLAUDE.md,x.md}",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        (
-            "/r/**/**/CLAUDE.md",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        (
-            "/r/a/**/**{*,x}",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md", "/r/a"],
-        ),
-        (
-            "**/***/CLAUDE.md",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/x/CLAUDE.md",
-                "/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        (
-            "/r/{[,s],a}/CLAUDE.md",
-            &["/r/a/CLAUDE.md", "/r/s/CLAUDE.md"],
-        ),
-        ("/r/[slug]/*.md", &["/r/[slug]/CLAUDE.md", "/r/s/CLAUDE.md"]),
-        (
-            "/r/CLAUDE{,.local}.md",
-            &["/r/CLAUDE.md", "/r/CLAUDE.local.md"],
-        ),
-        ("/r/a/**/{,x}", &["/r/a"]),
-        ("/r/a\"*", &["/r/a\"b"]),
-        ("/r/a+*/CLAUDE.md", &["/r/a+b@c/CLAUDE.md"]),
-        ("/r/*,b}", &["/r/a,b}"]),
-        (
-            "/r/{x,{a,docs}}/**",
-            &[
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/a",
-                "/r/docs",
-            ],
-        ),
-        ("/r/{docs/**,a/b/**}", &["/r/a/b/CLAUDE.md", "/r/docs/x.md"]),
-        (
-            "/r/{**,x}/CLAUDE.md",
-            &[
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        (
-            "/r/{x,**}",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.claude/rules/sub/y.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/claude.md",
-                "/r/x.txt",
-                "/r/ab.md",
-                "/r/a",
-                "/r/docs",
-                "/r/[draft.md",
-                "/r/s/CLAUDE.md",
-                "/r/é",
-                "/r/😀",
-                "/r/CLAUDE.local.md",
-                "/r/a\"b",
-                "/r/]",
-                "/r/[",
-                "/r/a,b}",
-                "/r/q/[[a]",
-                "/r/a.",
-                "/r/.h",
-                "/r/x.md.bak",
-                "/r/x.m-d",
-            ],
-        ),
-        (
-            "/r/{x,{a,b}**}",
-            &[
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/ab.md",
-                "/r/a",
-                "/r/a\"b",
-                "/r/a,b}",
-                "/r/a.",
-            ],
-        ),
-        (
-            "/r/{a/**/CLAUDE.md,x}",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md"],
-        ),
-        ("/r/{a/**/,x}", &["/r/a"]),
-        (
-            "/r/{a/**/**/CLAUDE.md,x}",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md"],
-        ),
-        (
-            "/r/{a/**/**,x}",
-            &["/r/a/CLAUDE.md", "/r/a/b/CLAUDE.md", "/r/a"],
-        ),
-        (
-            "./**/CLAUDE.md",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/x/CLAUDE.md",
-                "/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        ("/r/[]a]", &["/r/a", "/r/]"]),
-        ("/r/[[a]", &["/r/a", "/r/["]),
-        ("/r[/]a", &["/r/a"]),
-        ("/r/[😀][😀]", &["/r/😀"]),
-        (
-            "/r/{**/CLAUDE.md,x}",
-            &[
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        (
-            "/r{/**/CLAUDE.md,x}",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/s/CLAUDE.md",
-            ],
-        ),
-        ("/r/*/[[a]", &[]),
-        (
-            "**.md",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.claude/rules/sub/y.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/claude.md",
-                "/x/CLAUDE.md",
-                "/r/ab.md",
-                "/CLAUDE.md",
-                "/r/[draft.md",
-                "/r/s/CLAUDE.md",
-                "/r/CLAUDE.local.md",
-            ],
-        ),
-        (
-            "./**",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.claude/rules/sub/y.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/claude.md",
-                "/x/CLAUDE.md",
-                "/r/x.txt",
-                "/r/ab.md",
-                "/r/a",
-                "/r/docs",
-                "/CLAUDE.md",
-                "/r",
-                "/r/[draft.md",
-                "/r/s/CLAUDE.md",
-                "/r/é",
-                "/r/😀",
-                "/r/CLAUDE.local.md",
-                "/r/a\"b",
-                "/r/]",
-                "/r/[",
-                "/r/a,b}",
-                "/r/q/[[a]",
-                "/r/a.",
-                "/r/.h",
-                "/r/x.md.bak",
-                "/r/x.m-d",
-            ],
-        ),
-        (
-            "./**.md",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.claude/rules/sub/y.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/claude.md",
-                "/x/CLAUDE.md",
-                "/r/ab.md",
-                "/CLAUDE.md",
-                "/r/[draft.md",
-                "/r/s/CLAUDE.md",
-                "/r/CLAUDE.local.md",
-            ],
-        ),
-        (
-            "**/*.*",
-            &[
-                "/r/CLAUDE.md",
-                "/r/a/CLAUDE.md",
-                "/r/a/b/CLAUDE.md",
-                "/r/.claude/rules/x.md",
-                "/r/.claude/rules/sub/y.md",
-                "/r/.hidden/CLAUDE.md",
-                "/r/docs/x.md",
-                "/r/한 글/CLAUDE.md",
-                "/r/My Drive (Work)/CLAUDE.md",
-                "/r/{a,b}/CLAUDE.md",
-                "/r/[slug]/CLAUDE.md",
-                "/r/a+b@c/CLAUDE.md",
-                "/r/claude.md",
-                "/x/CLAUDE.md",
-                "/r/x.txt",
-                "/r/ab.md",
-                "/CLAUDE.md",
-                "/r/[draft.md",
-                "/r/s/CLAUDE.md",
-                "/r/CLAUDE.local.md",
-                "/r/.h",
-                "/r/x.md.bak",
-                "/r/x.m-d",
-            ],
-        ),
-        ("**/.*", &["/r/.h"]),
-        ("**.md.bak", &["/r/x.md.bak"]),
-        ("**.m-d", &[]),
     ];
 
     #[test]
-    fn harnex_reads_its_dialect_as_picomatch_does() {
-        let written: Vec<&str> = PICOMATCH_VERDICTS.iter().map(|(p, _)| *p).collect();
-        let patterns = exclude_patterns(&serde_json::json!({ "claudeMdExcludes": written }));
-        assert_eq!(patterns.len(), PICOMATCH_VERDICTS.len());
-        for ((written, expected), pattern) in PICOMATCH_VERDICTS.iter().zip(&patterns) {
-            let glob = ExcludeGlob::read(pattern);
-            assert!(
-                glob.regex.is_some(),
-                "`{written}` is written in the dialect harnex reads"
-            );
-            let matched: Vec<&str> = PICOMATCH_PATHS
+    fn an_exclude_reads_literal_paths_stars_and_globstars() {
+        for (pattern, expected) in EXCLUDE_VERDICTS {
+            assert!(in_dialect(pattern), "`{pattern}` is in the dialect");
+            let matched: Vec<&str> = EXCLUDE_PATHS
                 .iter()
                 .copied()
-                .filter(|path| glob.matches(path))
+                .filter(|path| glob_matches(pattern, path))
                 .collect();
-            assert_eq!(&matched, expected, "`{written}`");
-        }
-        for unread in [
-            "/r/{a}/CLAUDE.md",
-            "/r/{a/CLAUDE.md",
-            "/r/{a,{b,c}/CLAUDE.md",
-            "/r/c{1..2}/CLAUDE.md",
-            "/r/{a..c,x}/CLAUDE.md",
-            "/r/{+a,b}/CLAUDE.md",
-            "/r/{a,b}+/CLAUDE.md",
-            "/r/[ab]+/CLAUDE.md",
-            "/r/My Drive (Work)/CLAUDE.md",
-            "/r/(a/CLAUDE.md",
-            "/r/a)/CLAUDE.md",
-            "/r/@(a|b)/CLAUDE.md",
-            "/r/a|b/CLAUDE.md",
-            "/r/\"a\"/CLAUDE.md",
-            "/r/a.\"b\"/CLAUDE.md",
-            "/r/a]\"b\"/CLAUDE.md",
-            "/r/a}\"b\"/CLAUDE.md",
-            "/r/a,\"b\"/CLAUDE.md",
-            "/r/a+\"b\"/CLAUDE.md",
-            "/r/a@\"b\"/CLAUDE.md",
-            "/r/[\"b\"/CLAUDE.md",
-            "/r/a\\b/CLAUDE.md",
-            "/r/[a\\b]/CLAUDE.md",
-            "/r/[[:alpha:]]/CLAUDE.md",
-            "/r/[z-a]/CLAUDE.md",
-            "/r/[^z-a]/CLAUDE.md",
-            "!/r/CLAUDE.md",
-            "./!/r/CLAUDE.md",
-        ] {
-            let glob = ExcludeGlob::read(unread);
-            assert!(glob.regex.is_none(), "`{unread}`");
-            assert!(glob.matches(unread), "`{unread}` still names itself");
+            assert_eq!(&matched, expected, "`{pattern}`");
         }
     }
 
-    // Claude Code read an unclosed bracket as a literal one and applied every
-    // other pattern in the list: picomatch compiles each on its own, and
-    // compares the path with the pattern before any glob. harnex names a
-    // pattern whose glob it cannot read instead of refusing the settings.
     #[test]
-    fn a_pattern_outside_the_dialect_is_named_and_the_rest_still_apply() {
+    fn a_pattern_outside_the_documented_dialect_is_unread() {
+        for unread in [
+            "!/r/CLAUDE.md",
+            "/r/?/CLAUDE.md",
+            "/r/[ab]/CLAUDE.md",
+            "/r/a]/CLAUDE.md",
+            "/r/{a,b}/CLAUDE.md",
+            "/r/a}/CLAUDE.md",
+            "/r\\a\\CLAUDE.md",
+            "/r/*(a|b)/CLAUDE.md",
+            "/r/+(a|b)/CLAUDE.md",
+            "/r/@(a|b)/CLAUDE.md",
+            "/r/!(a|b)/CLAUDE.md",
+        ] {
+            assert!(!in_dialect(unread), "`{unread}`");
+        }
+    }
+
+    // A pattern outside the dialect excludes nothing, not even the path it
+    // spells, and every other pattern in the list still applies.
+    #[test]
+    fn a_pattern_outside_the_dialect_is_named_and_excludes_nothing() {
         let dir = project(&[
             ("CLAUDE.md", "memory\n"),
             (".claude/rules/[unclosed.md", "bracket\n"),
@@ -2740,53 +1841,27 @@ mod tests {
         let top = std::fs::canonicalize(dir.path()).unwrap();
         let bracket = format!("{}/.claude/rules/[unclosed.md", top.display());
         let extglob = format!("{}/.claude/rules/@(draft|wip).md", top.display());
-        let verbatim = format!("{}/.claude/rules/(wip).md", top.display());
+        let literal = format!("{}/.claude/rules/(wip).md", top.display());
         let backslashed = format!("{}\\.claude\\rules\\plain.md", top.display());
         std::fs::write(
             dir.path().join(".claude/settings.json"),
-            serde_json::json!({ "claudeMdExcludes": [bracket, &extglob, &verbatim, backslashed] })
-                .to_string(),
+            serde_json::json!({
+                "claudeMdExcludes": [&bracket, &extglob, &literal, &backslashed]
+            })
+            .to_string(),
         )
         .unwrap();
         let set = resolve(dir.path()).unwrap();
-        assert_eq!(paths(&set), [".claude/rules/draft.md", "CLAUDE.md"]);
-        assert_eq!(set.unread_excludes, [extglob, verbatim]);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_pattern_whose_link_target_is_outside_the_dialect_is_named_as_written() {
-        let dir = tree(&[
-            ("real (x)/CLAUDE.md", "memory\n"),
-            ("real (x)/.claude/rules/r.md", "rule\n"),
-        ]);
-        let top = std::fs::canonicalize(dir.path()).unwrap();
-        std::fs::create_dir(top.join("real (x)/.git")).unwrap();
-        std::os::unix::fs::symlink(top.join("real (x)"), top.join("link")).unwrap();
-        let written = format!("{}/link/.claude/rules/**", top.display());
-        std::fs::write(
-            top.join("real (x)/.claude/settings.json"),
-            serde_json::json!({ "claudeMdExcludes": [&written] }).to_string(),
-        )
-        .unwrap();
-        let set = resolve(&top.join("real (x)")).unwrap();
-        assert_eq!(paths(&set), [".claude/rules/r.md", "CLAUDE.md"]);
-        assert_eq!(set.unread_excludes, [written]);
-    }
-
-    // Claude Code skipped a rule named `a\b.md` for `**/.claude/rules/a/b.md`,
-    // and loaded it with no exclude: the path's backslashes turn too.
-    #[cfg(unix)]
-    #[test]
-    fn a_backslash_in_the_path_reads_as_a_slash() {
-        let set = loaded(&[
-            (
-                ".claude/settings.json",
-                r#"{"claudeMdExcludes": ["**/.claude/rules/a/b.md"]}"#,
-            ),
-            (".claude/rules/a\\b.md", "rule\n"),
-        ]);
-        assert!(set.members.is_empty(), "{:?}", set.members);
+        assert_eq!(
+            paths(&set),
+            [
+                ".claude/rules/[unclosed.md",
+                ".claude/rules/draft.md",
+                ".claude/rules/plain.md",
+                "CLAUDE.md"
+            ]
+        );
+        assert_eq!(set.unread_excludes, [bracket, extglob, backslashed]);
     }
 
     #[test]
@@ -3179,11 +2254,11 @@ mod tests {
         let dir = project(&[
             (
                 "CLAUDE.md",
-                "@docs/rel.md\n\n@docs/star.md\n\n@docs/spelled.md\n",
+                "@docs/rel.md\n\n@docs/star.md\n\n@docs/literal.md\n",
             ),
             ("docs/rel.md", "x"),
             ("docs/star.md", "x"),
-            ("docs/spelled.md", "x"),
+            ("docs/literal.md", "x"),
             (".claude/rules/abs.md", "x"),
             (
                 ".claude/settings.local.json",
@@ -3197,7 +2272,7 @@ mod tests {
                 "docs/rel.md",
                 "**/docs/star.md",
                 format!("{}/.claude/rules/*.md", absolute.display()),
-                format!("{}/docs/spelled.md", dir.path().display()),
+                format!("{}/docs/literal.md", absolute.display()),
             ]})
             .to_string(),
         )

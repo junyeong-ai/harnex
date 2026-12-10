@@ -14,9 +14,9 @@
 //!   Scope column of the settings reference ([`ScopeClass`]): it reads as
 //!   configured and changes nothing.
 //! - `skillOverrides` values are valid trigger modes.
-//! - `claudeMdExcludes` patterns in the committed file that harnex does not
-//!   read as the runtime does (`always_loaded`), so what their glob excludes
-//!   is still counted and checked here.
+//! - `claudeMdExcludes` patterns in the committed file outside the dialect
+//!   harnex reads (`always_loaded`): each excludes nothing here, so what it
+//!   names is still counted and checked.
 //! - Overly permissive `permissions.allow` patterns without a corresponding deny.
 //! - Permission rules Claude Code accepts and never consults, per
 //!   `harness_core::policy::rule`.
@@ -845,14 +845,15 @@ impl SettingsValidator {
                     severity: Severity::Info,
                     location: Location::file(path.to_path_buf()),
                     message: format!(
-                        "claudeMdExcludes pattern '{pattern}' is written in syntax harnex does \
-                         not read as Claude Code does, so a memory file its glob excludes still \
-                         counts toward the always-loaded budget and still has its claims checked"
+                        "claudeMdExcludes pattern '{pattern}' is written outside the syntax the \
+                         Claude Code documentation shows, so it excludes nothing here: a memory \
+                         file it names still counts toward the always-loaded budget and still \
+                         has its claims checked"
                     ),
                     hint: Some(
-                        "write it with literal paths, `*`, `**`, `?`, `[…]` classes and `{a,b}` \
-                         groups, which harnex reads as Claude Code does, or accept the file \
-                         counted"
+                        "write it with literal paths, `*` within a path segment and `**` across \
+                         segments, the syntax the memory documentation shows, or accept the \
+                         file counted"
                             .into(),
                     ),
                 });

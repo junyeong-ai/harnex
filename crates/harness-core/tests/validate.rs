@@ -1097,9 +1097,10 @@ fn settings_validator_names_an_exclude_harnex_does_not_read_in_committed_setting
             .collect::<Vec<_>>()
     };
     let project = unread(SettingsScope::Project);
-    assert_eq!(project.len(), 1, "{project:?}");
-    assert!(project[0].message.contains("/r/@(draft|wip).md"));
-    assert_eq!(project[0].severity, Severity::Info);
+    assert_eq!(project.len(), 2, "{project:?}");
+    assert!(project[0].message.contains("**/docs/{a,b}/CLAUDE.md"));
+    assert!(project[1].message.contains("/r/@(draft|wip).md"));
+    assert!(project.iter().all(|f| f.severity == Severity::Info));
     assert!(
         unread(SettingsScope::Local).is_empty(),
         "harnex reads no exclude from the developer's own settings"
