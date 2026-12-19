@@ -11,12 +11,9 @@ How harnex builds a map of a repo before generating or auditing a harness.
 Two orthogonal axes: **what concern areas to analyze** (phases 1–2) and
 **how to scale that analysis across a monorepo** (phase 3 fan-out).
 
-| Mode | Phase 1 | Phase 2 | Phase 3 | Phase 4 |
-|---|---|---|---|---|
-| `scaffold` | ✓ fingerprint | ✓ project profile | if ≳4 modules | ✓ synthesis |
-| `extend` | ✓ | ✓ (the touched area) | rarely | ✓ |
-| `audit` | ✓ | — | if ≳4 modules | ✓ |
-| `regenerate` | ✓ | — | — | ✓ |
+`scaffold` runs every phase. `audit` runs Phase 1, `extend rule` the enforcer
+sweep over its glob, and `extend pattern` Phase 1 with the pattern's own
+`analyze` steps.
 
 Principle: read manifests first, never the whole repo. Every frontier model
 degrades as irrelevant context accumulates (context rot), well below the
@@ -61,8 +58,7 @@ placeholders. Read the source, not the whole tree.
 | **Enforced invariants** | the enforcer sweep below — run it, do not sample it | `extend rule` bodies; the scaffold report's rule candidates |
 
 A concern with no signal keeps its template default and is noted "none
-observed yet" — never a guessed value. `extend` runs only the rows its verb
-touches (e.g., `extend rule` reads the enforced-invariants row for its glob).
+observed yet" — never a guessed value.
 
 Naming is read out of the repository, never chosen for it: count file-name
 casing per kind, read the construction verbs off the functions that build
@@ -207,10 +203,4 @@ the gate sequence and rule mechanism. Then apply ONE deterministic rule:
 never overwrite; on an unavoidable conflict, surface it for the operator rather
 than pick a side.** Produce additive artifacts only; never regenerate
 `settings.json` wholesale, the gate order, permissions, telemetry schema, or
-per-module CLAUDE.md. `audit` writes nothing; its report is assembled from two
-sources that must not be merged — `harnex audit`'s findings, which are
-defects the binary can prove (spec drift, a hook naming a script that is not
-on disk, an edited managed region), and the coverage comparison the skill
-makes from `existing_harness`, which is an observation rather than a verdict
-because a guarantee may live outside the repo.
-[file: SKILL.md § Mode: audit (read-only, gap report)] owns that split.
+per-module CLAUDE.md.

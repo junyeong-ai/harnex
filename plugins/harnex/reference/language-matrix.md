@@ -78,7 +78,7 @@ A project's gates run through a task runner more often than through the
 language toolchain directly, and which runner is a project fact, not a
 language one. The signal below says a runner is present; the grant comes from
 how the project actually **invokes** it, read from the same CI and task files
-Step 1 already reads for `## Build & test`.
+the project profile reads for `## Build & test`.
 
 The invocation is the part that decides. `uv run poe lint` is already covered
 by `Bash(uv *)`, so a project that only ever wraps its runner needs no new

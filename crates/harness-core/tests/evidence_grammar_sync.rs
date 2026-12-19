@@ -30,9 +30,9 @@ use harness_core::validate::{
 /// Three sites spell the grammar, each whole, and each is read before writing a
 /// claim: `harness.toml` beside the section that turns the check on,
 /// `rule-template.md` in the skeleton every generated rule starts from, and
-/// README as the oracle's public surface. Nothing else respells it: `SKILL.md`
-/// names the concept and points at the template, and the parser's own module
-/// points at the enumerations beside it.
+/// README as the oracle's public surface. Nothing else respells it: the
+/// plugin's `extend rule` procedure names the concept and points at the
+/// template, and the parser's own module points at the enumerations beside it.
 const GRAMMAR: &[&str] = &[
     "README.md",
     "plugins/harnex/templates/common/harness.toml",

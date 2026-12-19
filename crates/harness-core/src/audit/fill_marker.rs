@@ -1,10 +1,9 @@
 //! Unresolved fill-marker auditor.
 //!
 //! A template ships gaps its generating step is meant to close with a project
-//! observation. `SKILL.md` states the rule outright — a placeholder that ships
-//! is the blank-page problem in disguise — and until this auditor existed the
-//! rule had no enforcer, which is precisely the enforced-vs-advisory mistake
-//! harnex is built to stop a project from making.
+//! observation. The skill's `extend pattern` procedure states the rule — a
+//! placeholder that ships is the blank-page problem in disguise — and this
+//! auditor is its enforcer.
 //!
 //! What makes the check exact is that the marker is harnex's own reserved
 //! token (`sentinel::fill_markers`). Finding one is a fact about a file harnex

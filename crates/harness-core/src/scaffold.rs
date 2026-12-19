@@ -5,10 +5,10 @@
 //! belongs to, and how the project's copy relates to the template it came
 //! from. Emissions whose content comes from the project rather than from a
 //! template — a `rustfmt.toml` carrying the detected edition, a cloud
-//! permission profile composed from CI config — are the skill's, and
-//! `SKILL.md` names them where it reads this file. Three consumers read it —
-//! the skill that emits a harness, the test that builds a fixture, and the
-//! auditor that reports which destinations a project holds — so the
+//! permission profile composed from CI config — are the skill's, and its
+//! scaffold procedure names them where it reads this file. Three consumers
+//! read it — the skill that emits a harness, the test that builds a fixture,
+//! and the auditor that reports which destinations a project holds — so the
 //! composition is stated once and drift between those views is impossible.
 //!
 //! [`Content`] is what keeps those three views agreeing. How an artifact is

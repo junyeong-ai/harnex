@@ -17,7 +17,7 @@ use harness_core::audit::AuditFindingSlug;
 
 /// The documents that must explain every slug, and what each is for.
 const SLUG_DOCS: &[(&str, &str)] = &[(
-    "plugins/harnex/SKILL.md",
+    "plugins/harnex/reference/audit.md",
     "the plugin's audit mode presents these findings to an operator",
 )];
 

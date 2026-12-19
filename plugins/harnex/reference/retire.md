@@ -2,11 +2,13 @@
 
 - [Evidence limits](#evidence-is-a-candidate-never-a-verdict)
 - [Invariants](#invariants--every-verb-no-exceptions)
+- [Procedure](#procedure--every-verb)
 - [Drop a hook](#retire-drop-hook-command)
 - [Drop a rule](#retire-drop-rule-path)
 - [Scope](#what-is-not-here-and-why)
 
-`extend` adds; this is the verb menu that removes.
+`extend` adds; these are the verbs that remove: `drop-hook <command>` and
+`drop-rule <path>`.
 
 ## Evidence is a candidate, never a verdict
 
@@ -48,6 +50,24 @@ it.
    it without carrying anything else back.
 5. **State the limit with the number.** Present cost as cost. Do not describe a
    hook as useless because nothing recorded it being useful.
+
+## Procedure — every verb
+
+Run `harnex session facts` first; evidence the envelope does not carry does
+not exist. Then, with the verb's section below:
+
+1. Present its evidence with its limit (invariant 5).
+2. Take the operator's decision text. Without it, stop (invariant 1): the
+   reason is theirs to give, never the model's to write.
+3. Locate the entry. No match or more than one → report and stop.
+4. Refuse anything outside the managed partition and report where it lives
+   instead (invariant 3).
+5. Remove the entry, leaving every sibling and every other key intact.
+6. Commit that removal alone (invariant 4), with the operator's decision text
+   and the evidence it answered in the commit body.
+
+The settings file still parses afterwards and still passes
+`harnex validate settings`.
 
 ## `retire drop-hook <command>`
 

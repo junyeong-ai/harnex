@@ -20,7 +20,7 @@ const INSTALLER: &str = "scripts/install.sh";
 /// `curl | bash` at a repository this project does not own.
 const INSTALL_URL_SITES: &[&str] = &[
     "README.md",
-    "plugins/harnex/SKILL.md",
+    "plugins/harnex/reference/scaffold.md",
     "plugins/harnex/commands/measure.md",
     "crates/harness-core/src/error.rs",
     "plugins/harnex/templates/common/session-start.sh",

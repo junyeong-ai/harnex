@@ -443,7 +443,8 @@ fn every_scaffolded_artifact_is_inside_the_default_harness() {
 ///
 /// Git hooks are the extensionless `hooks/` destinations. The split is total
 /// across the manifest — every other entry there is a `.sh` verifier — and
-/// `SKILL.md § Step 4` already uses that discriminator to set their mode.
+/// the scaffold's finalize step already uses that discriminator to set their
+/// mode.
 #[test]
 fn scaffold_git_hooks_match_the_probe() {
     let probe = templates_root().join("common/session-start.sh");
