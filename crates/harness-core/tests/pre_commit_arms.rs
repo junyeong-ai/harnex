@@ -165,10 +165,18 @@ fn commit_in(tree: &Path, args: &[&str]) -> Vec<String> {
     committed.lines().map(str::to_string).collect()
 }
 
+/// An arm that runs `command` in `directory`.
+fn arm_in(directory: &Path, command: &str) -> String {
+    format!("#!/bin/sh\ncd '{}' && {command}\n", directory.display())
+}
+
 #[test]
 fn an_arm_that_builds_a_repository_leaves_the_one_being_committed_alone() {
-    let arm = "#!/bin/sh\ncd \"$(mktemp -d)\" && git init -q . && git config user.name intruder\n";
-    let repository = armed_repository(arm);
+    let built = tempfile::tempdir().expect("tempdir");
+    let repository = armed_repository(&arm_in(
+        built.path(),
+        "git init -q . && git config user.name intruder",
+    ));
     let beside = tempfile::tempdir().expect("tempdir");
     for tree in work_trees(repository.path(), beside.path()) {
         for (args, commits) in COMMITS {
@@ -184,8 +192,11 @@ fn an_arm_that_builds_a_repository_leaves_the_one_being_committed_alone() {
 
 #[test]
 fn an_arm_that_stages_in_a_repository_it_builds_leaves_the_index_alone() {
-    let arm = "#!/bin/sh\ncd \"$(mktemp -d)\" && git init -q . && echo >stray && git add stray\n";
-    let repository = armed_repository(arm);
+    let built = tempfile::tempdir().expect("tempdir");
+    let repository = armed_repository(&arm_in(
+        built.path(),
+        "git init -q . && echo >stray && git add stray",
+    ));
     let beside = tempfile::tempdir().expect("tempdir");
     for tree in work_trees(repository.path(), beside.path()) {
         assert_eq!(commit_in(&tree, &[]), ["staged"], "{tree:?}");
