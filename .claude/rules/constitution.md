@@ -12,8 +12,8 @@ not yet used).
 
 Every CLI command emits exactly one JSON object on stdout —
 `{ok, data, warnings[]}` on success, `{ok, error}` on failure. Exit 0 =
-success, 1 = a finding or a result that did not pass, 2 = runtime failure.
-No prose on stdout.
+success, advisory findings included; 1 = a gating finding or a result that did
+not pass; 2 = runtime failure. No prose on stdout.
 `.claude/rules/envelope.md` owns the explicit raw-output and hook exceptions.
 
 ## III. Single safe write module

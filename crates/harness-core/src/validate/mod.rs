@@ -37,15 +37,6 @@ use std::path::Path;
 use crate::config::Config;
 use crate::envelope::{Finding, Location, Severity};
 
-/// A validator over one glob of Claude Code surface files.
-///
-/// Every such validator answers the same four questions — which config
-/// section enables it, which files it covers, what slug it reports under,
-/// and how it reads one file — so [`check`](crate::check) drives them
-/// through this trait instead of carrying a near-identical method per
-/// artifact class. Adding an artifact class is then an impl plus one line
-/// in the gate, and the gate's skipped-vs-ran contract cannot diverge
-/// between classes because there is only one copy of it.
 /// What a [`SurfaceValidator::GLOB`] means, as [`glob::glob`] reads it.
 ///
 /// `glob::glob` forces `require_literal_separator` on regardless of what it is
@@ -98,11 +89,20 @@ pub(crate) fn is_true_or_false(value: &yaml_serde::Value) -> bool {
     value.is_bool() || matches!(value.as_str(), Some("true" | "false"))
 }
 
+/// A validator over one glob of Claude Code surface files.
+///
+/// Every such validator answers the same four questions — which config
+/// section enables it, which files it covers, what slug it reports under,
+/// and how it reads one file — so [`check`](crate::check) drives them
+/// through this trait instead of carrying a near-identical method per
+/// artifact class. Adding an artifact class is then an impl plus one line
+/// in the gate, and the gate's skipped-vs-ran contract cannot diverge
+/// between classes because there is only one copy of it.
 pub trait SurfaceValidator<'p>: Sized {
     /// The `[validate.<section>]` policy that enables this validator.
     type Policy: 'p;
 
-    /// Slug reported in `run` / `skipped` and documented in `check.md`.
+    /// Slug reported in `run` / `skipped`.
     const SLUG: &'static str;
 
     /// Glob, relative to the project root, of the files this validator covers.

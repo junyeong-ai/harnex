@@ -11,8 +11,8 @@ governs:
 
 `project_dir` owns the `${CLAUDE_PROJECT_DIR}` grammar — the one token form in
 a hook that denotes a repository path by construction. Both anchor spellings
-are read. A glob or a token carrying a second variable is not a path and is
-skipped.
+are read. A token carrying a second variable is not a path and is skipped; a
+glob is skipped only in a shell-interpreted `command`, where it is a pattern.
 
 **Two functions, because a handler carries two kinds of string.**
 `paths_in_command` reads a shell-interpreted `command`: a token ends at an

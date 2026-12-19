@@ -216,9 +216,6 @@ through a single method, so the skipped-vs-ran contract, the `--since` filter,
 and the scanned-file count cannot diverge between artifact classes. Adding a
 class is an impl plus one call — never a copied method.
 
-When the spec changes, update `KNOWN_HOOK_EVENTS` (or the matching closed
-set) and add a test that asserts the new value is accepted.
-
 Commit-msg validator (`[validate.commit_msg]`):
 - No section → validation is off: exit 0, no findings, a
   `commit-msg-validation-off` warning. The generated arm runs on every commit

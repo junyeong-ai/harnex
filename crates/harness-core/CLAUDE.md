@@ -43,8 +43,8 @@ the suffix.
 
 ### Finding-producer naming convention
 
-Every class that ingests input and emits `Vec<Finding>` follows this
-domain-suffix convention:
+A class that judges an input or composes an artifact, whatever type it
+returns, follows this domain-suffix convention:
 
 | Suffix | Means | Examples |
 |---|---|---|

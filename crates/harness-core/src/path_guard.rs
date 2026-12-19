@@ -3,7 +3,8 @@
 //! Every file mutation in the toolkit routes through [`write_atomic`]
 //! (full-file replace) or [`append_line`] (append-only ledgers).
 //! Direct `std::fs::write` / `File::create + write_all` in domain modules
-//! is forbidden — the test suite asserts the call shape.
+//! is forbidden. `tests/cli_writes_through_path_guard.rs` holds the CLI
+//! handlers to it; in this crate review does.
 //!
 //! ## What this module refuses to do
 //!

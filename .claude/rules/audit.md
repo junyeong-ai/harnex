@@ -67,9 +67,10 @@ Sub-auditor slugs (current):
   of this same harness and report its copy of a marker as this project's.
   Three reserved grammars now exist — the managed sentinel, the fill marker,
   and the evidence `file:` claim — and each is an exact-match token. Writing one
-  literally in prose that a scan reaches makes that file a finding, so an
-  example of the syntax goes in a fenced block or an HTML comment, both of which
-  the parsers skip, or is paraphrased.
+  literally in prose that a scan reaches makes that file a finding. The claim
+  reader skips a fenced block and an HTML comment, so an example of a claim goes
+  in one; the two sentinel readers read raw text, so an example of a sentinel or
+  a fill marker is paraphrased.
 
 Coverage rides the envelope and is not a finding. Every artifact
 `plugins/harnex/templates/scaffold.toml` declares carries a `present` flag

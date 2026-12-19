@@ -6,10 +6,9 @@
 //! be one of a fixed set.
 //!
 //! Trailer convention follows git: lines matching
-//! `^<Key>: <value>$` where Key is alpha-numeric + hyphen, appearing at
-//! the end of the commit message. This validator is lenient — it accepts
-//! trailer-shaped lines anywhere in the message (matches what
-//! `git interpret-trailers` would surface).
+//! `^<Key>: <value>$` where Key is alpha-numeric + hyphen, in the message's
+//! last paragraph and only where a blank line parts it from what comes before.
+//! A trailer-shaped line anywhere else is prose, and so is an indented one.
 
 use std::path::Path;
 use std::sync::LazyLock;

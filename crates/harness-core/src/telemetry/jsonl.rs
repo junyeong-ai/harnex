@@ -3,7 +3,7 @@
 //! One `.jsonl` file per Kind under the configured directory. Each line
 //! is a single [`super::Event`] serialised as JSON. Rotation renames the
 //! active file with a timestamp suffix when it crosses the configured
-//! size threshold; old files are kept (retention is a separate sweep).
+//! size threshold; old files are kept.
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};

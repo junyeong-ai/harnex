@@ -14,7 +14,8 @@
 //! ## What this module refuses to do
 //!
 //! - Never accept payload fields outside the declared `payload_schema`.
-//! - Never silently rotate or delete records.
+//! - Never delete or overwrite a record. Rotation renames the full ledger
+//!   beside the one it starts, and retention is the operator's.
 //! - Never call a network sink.
 
 pub mod jsonl;

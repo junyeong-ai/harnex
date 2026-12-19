@@ -5,7 +5,7 @@
 //!   `args` element are not parsed alike.
 //! - [`FloorAuditor`] — handles PreToolUse for Bash and the Edit tools; the
 //!   enforcement-surface freeze and the hook-bypass tripwire ([`floor`]).
-//! - [`deliver`] — handles PreToolUse for the Edit tools inside a subagent;
+//! - [`deliver`] — handles PreToolUse for Read and the Edit tools inside a subagent;
 //!   returns, as `additionalContext`, each instruction governing the file that
 //!   has not entered the subagent's window.
 //! - [`telemetry`] — handles PostToolUse / PostToolUseFailure; records one
@@ -20,7 +20,7 @@
 //! - Never deliver on the main thread. The runtime loads a main thread's
 //!   path-scoped instructions as its reads reach their paths, and a main
 //!   transcript runs to hundreds of megabytes over a long session, which a
-//!   read on every edit would carry past the hook's time bound — a hook killed
+//!   read on every call would carry past the hook's time bound — a hook killed
 //!   there delivers nothing and says so to no one.
 //! - Never put words of its own in front of the model beyond the statements
 //!   that frame a delivery: what it delivers is the repository's instruction

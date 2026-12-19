@@ -29,7 +29,7 @@ ignore = true
 [bans]
 multiple-versions = "warn"
 
-# The constitution picks `jiff` and `std::sync::LazyLock` as the time and lazy
+# `jiff` and `std::sync::LazyLock` are this workspace's time and lazy
 # primitives. Naming the alternatives here is what makes that a decision to
 # argue for rather than a dependency to inherit unnoticed. `once_cell` reaches
 # the tree through a dev dependency, which is not this workspace reading it.

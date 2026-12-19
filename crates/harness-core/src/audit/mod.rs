@@ -9,10 +9,10 @@
 //! three classes while five ran, so the enum is the only list.
 //!
 //! Spec-vocabulary staleness is deliberately NOT a finding here. It is a
-//! property of the binary rather than of the project under audit, so it rides
-//! the envelope's `warnings[]` on every success ([`crate::spec`]) instead of
-//! appearing as a defect in one project's report — where it would also make a
-//! fixture's zero-findings assertion fail on a calendar with no code change.
+//! property of the binary rather than of the project under audit, so the
+//! release gate holds it ([`crate::spec`]) and no envelope carries it. As a
+//! defect in one project's report it would also make a fixture's zero-findings
+//! assertion fail on a calendar with no code change.
 //!
 //! Sub-auditors dispatch through [`AuditCheckKind`] — a closed-set
 //! discriminator enum that drives `ProjectAuditor::run`'s exhaustive
