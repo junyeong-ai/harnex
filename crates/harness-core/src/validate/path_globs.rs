@@ -191,6 +191,22 @@ impl DeclaredPaths {
         }
     }
 
+    /// The scopes that together cover every file some reading covers. With
+    /// no `!` glob, case folded covers whatever case kept does, so the folded
+    /// readings answer for the rest; with no glob ending in `/**`, a dropping
+    /// reading reads what the one keeping it does.
+    pub(crate) fn covering_scopes(&self) -> Vec<PathScope> {
+        let drops = self.globs.iter().any(Glob::drops);
+        let negates = self.globs.iter().any(|glob| glob.as_written.negated);
+        Reading::ALL
+            .into_iter()
+            .filter(|reading| {
+                (drops || !reading.drops_trailing_globstar) && (negates || reading.folds_case)
+            })
+            .map(|reading| self.scope(reading))
+            .collect()
+    }
+
     /// The scope the value declares under `reading`.
     pub(crate) fn scope(&self, reading: Reading) -> PathScope {
         PathScope {
@@ -516,14 +532,15 @@ impl PathScope {
         self.ignores_segments(&units(path), directory)
     }
 
+    /// Whether the last glob matching `segments` is not a `!` glob.
     fn ignores_segments(&self, segments: &[Vec<u16>], directory: bool) -> bool {
-        self.globs.iter().fold(false, |covered, glob| {
-            if (directory || !glob.directory_only) && glob.matches(segments, self.folds_case) {
-                !glob.negated
-            } else {
-                covered
-            }
-        })
+        self.globs
+            .iter()
+            .rev()
+            .find(|glob| {
+                (directory || !glob.directory_only) && glob.matches(segments, self.folds_case)
+            })
+            .is_some_and(|glob| !glob.negated)
     }
 }
 
@@ -562,9 +579,13 @@ impl ProjectFiles {
     }
 
     /// Whether `glob`, alone, matches a file or a directory above one under
-    /// any reading.
+    /// any reading. Case folded, a glob matches whatever it does with case
+    /// kept, so the folded readings answer for all four.
     fn reached_by(&self, glob: &Glob) -> bool {
-        Reading::ALL.into_iter().any(|reading| {
+        let mut folded = Reading::ALL
+            .into_iter()
+            .filter(|reading| reading.folds_case);
+        folded.any(|reading| {
             glob.read(reading).is_some_and(|scope| {
                 let matches = |node: &Node| scope.matches(&node.segments, reading.folds_case);
                 self.directories.iter().any(matches)
@@ -1234,35 +1255,59 @@ impl ScopeGlob {
     /// `**` matches any run of segments, but a trailing one at least one, so
     /// `dir/**` is what is under `dir` and not `dir` itself.
     fn matches(&self, path: &[Vec<u16>], folds_case: bool) -> bool {
-        let mut reached = vec![false; path.len() + 1];
-        reached[0] = true;
+        // The positions in `path` reached after each segment, one bit each, in
+        // two rows reused for every segment: inline for a path of up to 127
+        // segments, so matching allocates nothing.
+        let words = (path.len() + 1).div_ceil(64);
+        let mut inline = [0u64; 4];
+        let mut spilled = Vec::new();
+        let rows: &mut [u64] = if 2 * words <= inline.len() {
+            &mut inline[..2 * words]
+        } else {
+            spilled.resize(2 * words, 0);
+            &mut spilled
+        };
+        let (mut reached, mut next) = rows.split_at_mut(words);
+        set_bit(reached, 0);
         for (index, segment) in self.segments.iter().enumerate() {
-            let mut next = vec![false; path.len() + 1];
+            next.fill(0);
             match segment {
                 Segment::Globstar => {
+                    let first = first_bit(reached).expect("a segment starts from a position");
                     let trailing = index + 1 == self.segments.len();
-                    let mut seen = false;
-                    for position in 0..=path.len() {
-                        if trailing {
-                            next[position] = seen;
-                            seen |= reached[position];
-                        } else {
-                            seen |= reached[position];
-                            next[position] = seen;
-                        }
+                    for position in first + usize::from(trailing)..=path.len() {
+                        set_bit(next, position);
                     }
                 }
                 Segment::Name(atoms) => {
-                    for position in 0..path.len() {
-                        next[position + 1] =
-                            reached[position] && name_matches(atoms, &path[position], folds_case);
+                    for (position, name) in path.iter().enumerate() {
+                        if bit(reached, position) && name_matches(atoms, name, folds_case) {
+                            set_bit(next, position + 1);
+                        }
                     }
                 }
             }
-            reached = next;
+            std::mem::swap(&mut reached, &mut next);
+            // No position left, no later segment reaches one.
+            if reached.iter().all(|&word| word == 0) {
+                return false;
+            }
         }
-        reached[path.len()]
+        bit(reached, path.len())
     }
+}
+
+fn bit(bits: &[u64], at: usize) -> bool {
+    bits[at / 64] >> (at % 64) & 1 == 1
+}
+
+fn set_bit(bits: &mut [u64], at: usize) {
+    bits[at / 64] |= 1 << (at % 64);
+}
+
+fn first_bit(bits: &[u64]) -> Option<usize> {
+    let word = bits.iter().position(|&word| word != 0)?;
+    Some(word * 64 + bits[word].trailing_zeros() as usize)
 }
 
 fn name_matches(atoms: &[Atom], name: &[u16], folds_case: bool) -> bool {
@@ -1321,6 +1366,11 @@ impl Atom {
 /// ECMAScript's `Canonicalize` without the `u` flag: the unit's upper case,
 /// unless that is not one code unit or takes a non-ASCII unit to ASCII.
 fn canonical(unit: u16) -> u16 {
+    if let Ok(ascii) = u8::try_from(unit)
+        && ascii.is_ascii()
+    {
+        return u16::from(ascii.to_ascii_uppercase());
+    }
     let Some(c) = char::from_u32(u32::from(unit)) else {
         return unit;
     };

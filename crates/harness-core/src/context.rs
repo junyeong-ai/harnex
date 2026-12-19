@@ -380,10 +380,10 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
             }
             let declared = path_globs::DeclaredPaths::read(value)
                 .map_err(|defects| invalid(&path, format!("invalid paths glob {}", defects[0])))?;
-            let readings = path_globs::Reading::ALL.map(|reading| declared.scope(reading));
+            let scopes = declared.covering_scopes();
             matches |= scope
                 .iter()
-                .any(|target| readings.iter().any(|reading| reading.matches(target)));
+                .any(|target| scopes.iter().any(|paths| paths.matches(target)));
         }
         if matches {
             memory(root, path.strip_prefix(root).expect("rooted rule"), output)?;
