@@ -210,8 +210,7 @@ executable = true
 # Detection answers with a SET, not a winner. A lockfile is evidence that a
 # stack is present, never evidence that it is the only one, and a repository
 # with two of them has two; picking one by row order hands the other's source
-# a formatter that silently skips it (language-matrix measures one such
-# repository). Every artifact below therefore resolves
+# a formatter that silently skips it. Every artifact below therefore resolves
 # per language: `permissions.allow` and `hooks.PostToolUse` union across the
 # matched set, and the conventions rule and formatter carry `{lang}` in their
 # destination so two stacks never collide.
