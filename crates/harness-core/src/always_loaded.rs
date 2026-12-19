@@ -48,10 +48,12 @@
 //!   it.
 //! - A `CLAUDE.md` or `AGENTS.md` loses the comments of each top-level HTML
 //!   block that opens with one, as the memory page says of block-level
-//!   comments in CLAUDE.md files, and keeps the text around them, blank lines
-//!   included. An inline comment, one inside a list or a quote, and every
-//!   comment in a rule or an import stay: the page names no other file or form
-//!   whose comments go, and for a budget counting them is the safe direction.
+//!   comments in CLAUDE.md files, and keeps the text around them. A block that
+//!   held nothing but comments goes with the blank lines after it, which is
+//!   what the runtime records injecting where the page is silent. An inline
+//!   comment, one inside a list or a quote, and every comment in a rule or an
+//!   import stay: the page names no other file or form whose comments go, and
+//!   for a budget counting them is the safe direction.
 //! - `@path` imports a file wherever the token after an `@` names one, outside
 //!   the code spans and fenced code blocks the memory page says import
 //!   parsing skips; a path wrapped in quotes, which it says imports nothing,
@@ -1076,7 +1078,8 @@ impl Written {
 
 /// `body` as the runtime injects it, and the imports it names. With
 /// `strip_comments`, each top-level HTML block that opens with a comment
-/// loses its comments ([`without_comments`]).
+/// loses its comments ([`without_comments`]), and one that held nothing else
+/// leaves with the blank lines after it.
 fn read_memory(body: &str, strip_comments: bool) -> MemoryText {
     let mut text = String::with_capacity(body.len());
     let mut copied = 0usize;
@@ -1102,8 +1105,11 @@ fn read_memory(body: &str, strip_comments: bool) -> MemoryText {
             Event::Start(Tag::HtmlBlock) if strip_comments && containers == 0 => {
                 if let Some(rest) = without_comments(&body[range.clone()]) {
                     text.push_str(&body[copied..range.start]);
-                    text.push_str(&rest);
                     copied = range.end;
+                    match runtime_trim(&rest).is_empty() {
+                        true => copied += blank_lines(&body[copied..]),
+                        false => text.push_str(&rest),
+                    }
                 }
             }
             _ => {}
@@ -1112,6 +1118,14 @@ fn read_memory(body: &str, strip_comments: bool) -> MemoryText {
     scan_imports(&run, &mut imports);
     text.push_str(&body[copied..]);
     MemoryText { text, imports }
+}
+
+/// Bytes of the whitespace-only lines `text` opens with.
+fn blank_lines(text: &str) -> usize {
+    text.split_inclusive('\n')
+        .take_while(|line| runtime_trim(line).is_empty())
+        .map(str::len)
+        .sum()
 }
 
 /// `raw` with every `<!-- … -->` removed, when it opens with a comment and
@@ -1898,10 +1912,11 @@ mod tests {
         assert_eq!(set.unread_excludes, [bracket, extglob, backslashed]);
     }
 
-    // The memory page strips block-level comments in CLAUDE.md files; the
-    // line breaks around one stay, and a rule's and an import's comments stay.
+    // The memory page strips block-level comments in CLAUDE.md files, and the
+    // runtime takes the blank lines after a block it empties with them; a
+    // rule's and an import's comments stay.
     #[test]
-    fn a_claude_md_loses_its_comments_and_nothing_else() {
+    fn a_claude_md_loses_its_comment_blocks_and_the_blank_lines_after_them() {
         let set = loaded(&[
             (
                 "CLAUDE.md",
@@ -1913,12 +1928,9 @@ mod tests {
         ]);
         assert_eq!(
             chars_of(&set, "CLAUDE.md"),
-            "first\n\n\n\nsecond\n\n@docs/imported.md".len()
+            "first\n\nsecond\n\n@docs/imported.md".len()
         );
-        assert_eq!(
-            chars_of(&set, ".claude/CLAUDE.md"),
-            "A\r\n\r\n\r\n\r\nB".len()
-        );
+        assert_eq!(chars_of(&set, ".claude/CLAUDE.md"), "A\r\n\r\nB".len());
         assert_eq!(
             chars_of(&set, ".claude/rules/r.md"),
             "<!-- note -->\nrule".len()

@@ -572,10 +572,12 @@ at work, which can show either one wrong.
 - **Block-level HTML comments in CLAUDE.md files are stripped before
   injection** (free for notes); comments inside code blocks are preserved.
   harnex strips the comments of a top-level HTML block that opens with one in
-  a `CLAUDE.md` or `AGENTS.md`, keeping the text and blank lines around them,
-  and counts every other comment: one in a rule, an import or an output
-  style, an inline one, and one inside a list or a quote. The page names no
-  other file or form whose comments go.
+  a `CLAUDE.md` or `AGENTS.md`, keeping the text around them, and counts every
+  other comment: one in a rule, an import or an output style, an inline one,
+  and one inside a list or a quote. The page names no other file or form whose
+  comments go, nor what becomes of the blank lines; transcripts of 2.1.341
+  show a block that held only comments leaving with the blank lines after it,
+  and harnex reads it so.
 - **What loads every session from a repository** (`harnex validate
   always-loaded` counts this set):
   - `CLAUDE.md` and `.claude/CLAUDE.md` both. `AGENTS.md` and
