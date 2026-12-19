@@ -85,6 +85,7 @@ to `plugins/harnex/`, and a bare `common/` or `<lang>/` to its `templates/`.
   token; `sentinel::fill_markers` owns its grammar and
   `audit-fill-marker-unresolved` reports any that ship.
 - **Extend mode is a closed verb menu.** When adding a new extend verb,
-  add its bullet to the `## Mode: extend` menu in `SKILL.md`, add a tested
+  add its bullet to the `## Mode: extend` menu in `SKILL.md` and its section to
+  `reference/extend.md`, add a tested
   composition path in templates, and (if the verb mutates a SSoT) extend
   the matching audit check. Free-form extension invites free-generation.

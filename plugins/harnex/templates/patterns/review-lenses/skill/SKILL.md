@@ -125,7 +125,9 @@ a load-bearing defect. Before reporting convergence, dispatch **one** reviewer
 subagent (`.claude/agents/reviewer.md`) over the whole change — every file the
 resolved scope named and every file a fix touched — and let it reach
 its own verdict. Give it the scope, the lenses, and nothing about what the
-loop concluded. Its value is a fresh context, not a different model.
+loop concluded. Its value is a fresh context, not a different model. Spawn it
+without a `name`: its final message then comes back on its own, while a named
+spawn with no `isolation` runs as a teammate, whose final message does not.
 
 Skip it only for a trivial, one-line, reversible diff — a fresh pass there
 costs more than it catches. Every convergence report carries a
