@@ -57,60 +57,71 @@ impl PermissionProfile {
     }
 }
 
+/// Each form of a git command as two denies: the command itself, and the same
+/// after a global option, which is how another work tree is named
+/// (`git -C <dir>`).
+macro_rules! git_denies {
+    ($($form:literal,)*) => {
+        &[$(
+            concat!("Bash(git ", $form, ")"),
+            concat!("Bash(git -* ", $form, ")"),
+        )*]
+    };
+}
+
 /// Git commands that discard work no commit holds, so no reflog gives it back.
+/// `stash drop` is not one of them: it prints the commit it drops, which
+/// `stash apply` still takes.
 ///
-/// Each is written for the command itself and once more after a global option,
-/// which is how another work tree is named (`git -C <dir>`). `git -*` rather
-/// than `git *`, which would also refuse a commit whose message names the
-/// command. A `*` stands for any text or none, so one covers the options
-/// between a command and what makes it irrecoverable.
+/// A `*` stands for any text or none, spaces included, so a form is as narrow
+/// as the text around its wildcards. `git -*` rather than `git *`, which would
+/// refuse every commit whose message names one of these commands; one committed
+/// through `git -C` still is.
 ///
 /// `clean` is refused wherever an `f` follows its first option, because the
-/// force flag is clustered in any order; a dry run naming a path that holds an
-/// `f` is refused with it. `restore --staged .` only unstages, so the forms of
-/// `restore` are the ones that write the work tree.
-const IRRECOVERABLE_GIT: [&str; 18] = [
-    "Bash(git reset *--hard*)",
-    "Bash(git -* reset *--hard*)",
-    "Bash(git clean -*f*)",
-    "Bash(git -* clean -*f*)",
-    "Bash(git checkout .)",
-    "Bash(git checkout * .)",
-    "Bash(git -* checkout .)",
-    "Bash(git -* checkout * .)",
-    "Bash(git restore .)",
-    "Bash(git restore -- .)",
-    "Bash(git restore *--worktree* .)",
-    "Bash(git -* restore .)",
-    "Bash(git -* restore -- .)",
-    "Bash(git -* restore *--worktree* .)",
-    "Bash(git stash clear *)",
-    "Bash(git stash drop *)",
-    "Bash(git -* stash clear*)",
-    "Bash(git -* stash drop*)",
+/// force flag is clustered in any order and behind any other; a dry run naming
+/// a path that holds an `f` is refused with it. `restore --staged .` only
+/// unstages, so the forms of `restore` are the ones that write the work tree;
+/// one that names its `--source` before `--staged` is refused with them.
+const IRRECOVERABLE_GIT: &[&str] = git_denies![
+    "reset --hard*",
+    "reset * --hard*",
+    "clean -*f*",
+    "checkout .",
+    "checkout * .",
+    "checkout -f*",
+    "checkout --force*",
+    "switch -f*",
+    "switch --force *",
+    "switch *--discard-changes*",
+    "restore .",
+    "restore -- .",
+    "restore --source* .",
+    "restore *--worktree* .",
+    "stash clear*",
 ];
 
-/// OS-universal hazards: secrets access, arbitrary code execution,
-/// destructive git, filesystem destruction. Every project should include
-/// this profile.
+/// OS-universal hazards: secrets access, work no commit holds, the repository
+/// and the file system themselves. Every project should include this profile.
 ///
-/// It is a floor, not a boundary, and the difference is worth stating before
-/// anyone extends it. A deny matches a command as written: `python -c'code'`
-/// without the space misses `Bash(python -c *)`, `python -` reads the same
-/// code from stdin, and any granted tool that takes an inner command — a
-/// package manager's `exec`, `uv run`, `cargo run`, a Gradle task — reaches
-/// every rule here at once. What the floor buys is that a hazard cannot be
-/// typed directly; it does not make the capability unreachable, and no
-/// manager is needed to reach it: a `<lang>-dev` profile grants `node` or
-/// `python` outright, and building or installing runs code from the tree and
-/// its dependencies by design in every ecosystem one serves — a `postinstall`
-/// script, a `build.rs`. The boundary that closes the reach is a sandbox,
-/// which no permission rule expresses. Narrowing it means not granting tools
-/// whose surface cannot be enumerated — a decision about every project a
-/// profile serves, rather than a longer list of spellings. The two `harnex
-/// guard` denies spliced in below are the exception that shows where the line
-/// falls: that surface is ours and closed, so it can be denied completely. No
-/// third-party spelling was added, because for those none can be.
+/// A deny refuses the whole command it appears in, in every permission mode,
+/// and the operator cannot approve it once. So a rule earns its place by two
+/// things together: what it stops cannot be undone, and what it matches is
+/// seldom anything else. Code given inline (`python -c`, `node -e`,
+/// `find -exec`) fails the first, because the same code runs from a file or
+/// from stdin and the refusal costs a rewrite and stops nothing. `rm -rf /*`
+/// fails the second, because its `*` is every path below the root; Claude Code
+/// itself checks the removal of the root, a top-level directory, the home and
+/// the working directory (/en/permission-modes, § Critical paths).
+///
+/// It is a floor, not a boundary. A deny matches a command as written, and any
+/// granted tool that takes an inner command — a package manager's `exec`,
+/// `uv run`, `cargo run`, a Gradle task — reaches every rule here at once. What
+/// the floor buys is that a hazard cannot be typed directly; a longer list of
+/// spellings buys no more, since none can be complete. The boundary is a
+/// sandbox, which no permission rule expresses. The two `harnex guard` denies
+/// spliced in below are the exception that shows where the line falls: that
+/// surface is ours and closed, so it can be denied completely.
 ///
 /// Rule grammar follows the Claude Code permission spec: Bash uses the
 /// canonical space-then-`*` wildcard (`Bash(cmd *)`); Read/Edit use
@@ -175,35 +186,23 @@ fn baseline() -> ProfileRules {
             "Bash(git push -f *)",
             "Bash(git branch -D main)",
             "Bash(git branch -D master)",
-            // Blanket staging, enumerated rather than approximated: `git add`
-            // has exactly these spellings for "everything", and a deny that
-            // covers three of five leaves `workspace`'s `Bash(git add *)`
-            // approving the other two. Enumerating a documented flag set is
-            // exhaustive, not a guess at what someone might type.
+            // Staging the whole tree, untracked files included: another
+            // session's, a probe's, a secret's. `workspace` grants
+            // `Bash(git add *)`, so each spelling without a path is named;
+            // with one, the command says what it stages.
             "Bash(git add .)",
-            "Bash(git add -A *)",
-            "Bash(git add --all *)",
-            "Bash(git add -u *)",
-            "Bash(git add --update *)",
-            "Bash(git add :/ *)",
+            "Bash(git add -A)",
+            "Bash(git add -A .)",
+            "Bash(git add --all)",
+            "Bash(git add --all .)",
+            "Bash(git add :/)",
             // --- filesystem destruction ---
             "Bash(rm -rf /)",
-            "Bash(rm -rf /*)",
             "Bash(rm -rf ~)",
-            "Bash(rm -rf ~/*)",
             "Bash(rm -rf $HOME)",
-            "Bash(rm -rf $HOME/*)",
-            "Bash(rm -rf .git*)",
+            "Bash(rm -rf .git *)",
             "Bash(chmod -R 777 *)",
             "Bash(sudo *)",
-            // --- arbitrary code execution (escapes every rule above) ---
-            "Bash(node -e *)",
-            "Bash(node --eval *)",
-            "Bash(python -c *)",
-            "Bash(python3 -c *)",
-            // --- destructive find forms (safe forms stay built-in read-only) ---
-            "Bash(find * -exec *)",
-            "Bash(find * -delete)",
         ],
     };
     rules.deny.extend(IRRECOVERABLE_GIT);
@@ -460,20 +459,50 @@ mod tests {
         let p = baseline();
         assert!(p.deny.contains(&"Bash(git push --force *)"));
         assert!(p.deny.contains(&"Bash(git push -f *)"));
-        // Every spelling of "stage everything", because `workspace` grants
-        // `Bash(git add *)` to every scaffolded repo and a partial deny leaves
-        // the rest auto-approved.
-        for blanket in [
-            "Bash(git add .)",
-            "Bash(git add -A *)",
-            "Bash(git add --all *)",
-            "Bash(git add -u *)",
-            "Bash(git add --update *)",
-            "Bash(git add :/ *)",
+    }
+
+    /// `workspace` grants `Bash(git add *)` to every scaffolded repository, so
+    /// a spelling of "stage everything" left out is approved without a prompt.
+    #[test]
+    fn baseline_refuses_hazards_and_leaves_ordinary_commands_alone() {
+        let p = baseline();
+        let refused = |command: &str| {
+            p.deny
+                .iter()
+                .filter(|rule| rule.starts_with("Bash("))
+                .any(|rule| refuses(rule, command))
+        };
+        for command in [
+            "git add .",
+            "git add -A",
+            "git add -A .",
+            "git add --all",
+            "git add --all .",
+            "git add :/",
+            "rm -rf /",
+            "rm -rf ~",
+            "rm -rf .git",
+            "rm -rf .git docs",
+            "sudo rm x",
+            "chmod -R 777 .",
         ] {
-            assert!(p.deny.contains(&blanket), "missing deny {blanket}");
+            assert!(refused(command), "{command}");
         }
-        assert!(p.deny.contains(&"Bash(rm -rf .git*)"));
+        for command in [
+            "git add -A docs",
+            "git add -u",
+            "git add ./src/lib.rs",
+            "git stash drop stash@{0}",
+            "rm -rf /tmp/probe",
+            "rm -rf ~/.cache/probe",
+            "rm -rf .github/probe",
+            "python3 -c 'print(1)'",
+            "node -e 'console.log(1)'",
+            "find . -name '*.tmp' -delete",
+            "find src -name '*.rs' -exec wc -l {} +",
+        ] {
+            assert!(!refused(command), "{command}");
+        }
     }
 
     /// Whether a Bash rule's body matches one simple command, as the
@@ -502,31 +531,40 @@ mod tests {
             "git clean -fd",
             "git clean -xdf build",
             "git clean -d --force",
+            "git clean -e .env -fd",
             "git -C ../tree clean -q -f",
             "git checkout .",
             "git checkout -q -- .",
             "git checkout HEAD~1 -- .",
             "git -C ../tree checkout .",
             "git -C ../tree checkout -- .",
+            "git checkout -f --detach main",
+            "git checkout --force main",
+            "git switch -f main",
+            "git switch --detach --discard-changes main",
+            "git -C ../tree switch --force main",
             "git restore .",
             "git restore -- .",
+            "git restore --source=HEAD~1 .",
             "git restore --staged --worktree .",
             "git -C ../tree restore .",
             "git --no-pager restore -- .",
             "git -C ../tree restore --staged --worktree .",
             "git stash clear",
-            "git stash drop stash@{0}",
             "git -C ../tree stash clear",
-            "git -C ../tree stash drop",
         ] {
             assert!(refused(command), "{command}");
         }
         for command in [
             "git reset",
             "git reset --soft HEAD~1",
-            "git reset HEAD -- src/hard.rs",
+            "git reset HEAD -- docs/reset--hard.md",
             "git clean -nd",
             "git checkout main",
+            "git checkout fix-force--force",
+            "git switch feature-f",
+            "git switch -c feature",
+            "git switch --force-create feature",
             "git checkout -b topic",
             "git checkout -- src/lib.rs",
             "git restore --staged .",
@@ -676,19 +714,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn baseline_includes_code_execution_denies() {
-        let p = baseline();
-        assert!(p.deny.contains(&"Bash(python3 -c *)"));
-        assert!(p.deny.contains(&"Bash(python -c *)"));
-        assert!(p.deny.contains(&"Bash(node -e *)"));
-        assert!(p.deny.contains(&"Bash(node --eval *)"));
-        assert!(p.deny.contains(&"Bash(find * -exec *)"));
-        assert!(p.deny.contains(&"Bash(find * -delete)"));
-        assert!(p.deny.contains(&"Bash(sudo *)"));
-        assert!(p.deny.contains(&"Bash(chmod -R 777 *)"));
     }
 
     #[test]
