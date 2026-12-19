@@ -1,8 +1,8 @@
 //! # Configuration: `harness.toml`
 //!
 //! Single source of truth for every project-specific shape. The toolkit
-//! source contains zero hardcoded vocabularies — kind names, telemetry
-//! payload schemas, version pins, all derive from `harness.toml`.
+//! source contains zero hardcoded vocabularies — kind names, harm lists and
+//! version pins all derive from `harness.toml`.
 //!
 //! [`Config::load`] walks upward from the working directory to find the
 //! file, parses it, and runs [`Config::validate`]. A configuration that
@@ -40,8 +40,6 @@ pub struct Config {
     pub kinds: Vec<KindDecl>,
     #[serde(default)]
     pub evidence: Option<EvidenceConfig>,
-    #[serde(default)]
-    pub telemetry: Option<TelemetryConfig>,
     #[serde(default)]
     pub policy: Option<PolicyConfig>,
     #[serde(default)]
@@ -147,9 +145,8 @@ pub struct MetaConfig {
 }
 
 /// A class of artifact the retirement sweep walks. Closed (Article V): a
-/// misspelled key here would load clean and drop what it was meant to set —
-/// and `invocation_kind` misspelled drops a kind's whole silence measurement
-/// with no error, which is the failure the measurement exists to prevent.
+/// misspelled key here would load clean and drop what it was meant to set, and
+/// a `foundation` dropped that way puts a load-bearing artifact in the sweep.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KindDecl {
@@ -160,17 +157,6 @@ pub struct KindDecl {
     /// back in the sweep.
     #[serde(default)]
     pub foundation: bool,
-    /// The telemetry Kind recording invocations of THIS kind's artifacts —
-    /// the oracle the retirement sweep reads their silence from, matching a
-    /// slug against the payload. Declare it only where the record can name
-    /// them: an artifact that is loaded rather than invoked (a rule) is never
-    /// in an invocation record, so reading its absence there would convict
-    /// every one of them the moment anything else runs. Undeclared, this
-    /// kind's slugs are `unmeasured` and the Silent signal never fires for
-    /// them. The glob must yield the name the record uses as each file's
-    /// stem.
-    #[serde(default)]
-    pub invocation_kind: Option<String>,
 }
 
 /// Declaring the section turns on two arms of `check`: every file claim a
@@ -216,32 +202,6 @@ pub struct AdvisoryDecl {
     /// gating there.
     #[serde(default)]
     pub unattended_remeasure: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TelemetryConfig {
-    #[serde(default = "default_storage")]
-    pub storage: String,
-    pub storage_dir: PathBuf,
-    #[serde(default = "default_rotate_at_mb")]
-    pub rotate_at_mb: u32,
-    #[serde(default)]
-    pub kinds: Vec<TelemetryKindDecl>,
-}
-
-fn default_storage() -> String {
-    "jsonl".to_string()
-}
-fn default_rotate_at_mb() -> u32 {
-    10
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TelemetryKindDecl {
-    pub name: String,
-    pub payload_schema: serde_json::Value,
 }
 
 // ---------- Policy ----------
@@ -449,8 +409,6 @@ fn default_skill_description_max() -> usize {
 pub struct LifecycleConfig {
     #[serde(default = "default_stale_days")]
     pub stale_days: u32,
-    #[serde(default = "default_silence_window_days")]
-    pub silence_window_days: u32,
     #[serde(default = "default_grace_period_days")]
     pub grace_period_days: u32,
     #[serde(default)]
@@ -458,9 +416,6 @@ pub struct LifecycleConfig {
 }
 
 fn default_stale_days() -> u32 {
-    90
-}
-fn default_silence_window_days() -> u32 {
     90
 }
 fn default_grace_period_days() -> u32 {
@@ -563,7 +518,6 @@ impl Config {
         Self::validate_version(&self.meta.harnex_version)?;
         self.validate_kinds()?;
         self.validate_evidence()?;
-        self.validate_telemetry()?;
         self.validate_policy()?;
         self.validate_lifecycle()?;
         self.validate_guard()?;
@@ -686,44 +640,6 @@ impl Config {
                 message: format!("[[kinds]] '{}' has invalid glob '{}': {e}", k.name, k.glob),
                 location: None,
             })?;
-            if let Some(invocation) = &k.invocation_kind {
-                if !self
-                    .telemetry
-                    .as_ref()
-                    .is_some_and(|t| t.kinds.iter().any(|d| &d.name == invocation))
-                {
-                    return Err(Error::ConfigInvalid {
-                        message: format!(
-                            "[[kinds]] '{}' invocation_kind '{invocation}' is not declared in [[telemetry.kinds]]",
-                            k.name
-                        ),
-                        location: None,
-                    });
-                }
-                // A slug is a match's file stem, so a glob whose final
-                // component is a literal while an earlier one is not gives
-                // every match the same slug by construction — the record names
-                // artifacts individually and this kind cannot tell them apart.
-                // Pure glob algebra: a wildcard final component varies the
-                // stem, and a wholly literal glob matches at most one file.
-                if let Some((last, earlier)) = k.glob.split('/').collect::<Vec<_>>().split_last()
-                    && !has_glob_meta(last)
-                    && earlier.iter().any(|c| has_glob_meta(c))
-                {
-                    return Err(Error::ConfigInvalid {
-                        message: format!(
-                            "[[kinds]] '{}' declares invocation_kind but its glob '{}' gives every match the slug '{}' — match the artifact whose name the record uses (e.g. the directory), not a fixed filename inside it",
-                            k.name,
-                            k.glob,
-                            std::path::Path::new(last)
-                                .file_stem()
-                                .and_then(|s| s.to_str())
-                                .unwrap_or(last)
-                        ),
-                        location: None,
-                    });
-                }
-            }
         }
         Ok(())
     }
@@ -804,64 +720,6 @@ impl Config {
                     });
                 }
             }
-        }
-        Ok(())
-    }
-
-    fn validate_telemetry(&self) -> Result<()> {
-        let Some(t) = &self.telemetry else {
-            return Ok(());
-        };
-        if crate::telemetry::StorageKind::from_str(&t.storage).is_none() {
-            return Err(Error::ConfigInvalid {
-                message: format!(
-                    "[telemetry] storage '{}' is unknown (known: {})",
-                    t.storage,
-                    crate::telemetry::StorageKind::ALL
-                        .iter()
-                        .map(|s| s.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                location: None,
-            });
-        }
-        if t.rotate_at_mb == 0 {
-            return Err(Error::ConfigInvalid {
-                message: "[telemetry] rotate_at_mb must be > 0".into(),
-                location: None,
-            });
-        }
-        let mut seen = HashSet::new();
-        for k in &t.kinds {
-            // Telemetry kind names are used directly as ledger filenames
-            // (`{name}.jsonl`), so they share the same safe-name contract as
-            // [[kinds]] — a `/` or `..` would otherwise escape the storage dir.
-            if !KIND_NAME_PATTERN.is_match(&k.name) {
-                return Err(Error::ConfigInvalid {
-                    message: format!(
-                        "[[telemetry.kinds]] name '{}' must match [a-z0-9][a-z0-9_-]*[a-z0-9] (ASCII lowercase, digits, hyphens, underscores)",
-                        k.name
-                    ),
-                    location: None,
-                });
-            }
-            if !seen.insert(&k.name) {
-                return Err(Error::ConfigInvalid {
-                    message: format!("duplicate [[telemetry.kinds]] name: {}", k.name),
-                    location: None,
-                });
-            }
-            // Fully validate the payload_schema at load via the same parser
-            // the appender uses — type=object, well-formed `required` (array
-            // of strings), and well-formed `properties` (known types). One
-            // validation path, no partial inline duplicate.
-            crate::telemetry::KindSchema::from_value(&k.payload_schema).map_err(|e| {
-                Error::ConfigInvalid {
-                    message: format!("[[telemetry.kinds]] '{}': {e}", k.name),
-                    location: None,
-                }
-            })?;
         }
         Ok(())
     }
@@ -1131,11 +989,6 @@ impl Config {
     }
 }
 
-/// Whether one glob path component can match more than one literal name.
-fn has_glob_meta(component: &str) -> bool {
-    component.contains(['*', '?', '['])
-}
-
 /// The nearest `harness.toml` at or above `working_dir`. An entry of that name
 /// that is not a readable file is still the one found, so loading it fails
 /// rather than a broken file passing for an absent one.
@@ -1187,7 +1040,6 @@ mod tests {
         let cfg = parse(src).unwrap();
         assert!(cfg.kinds.is_empty());
         assert!(cfg.evidence.is_none());
-        assert!(cfg.telemetry.is_none());
     }
 
     #[test]
@@ -1495,20 +1347,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_telemetry_kind_with_non_object_schema() {
-        let src = r#"
-            [telemetry]
-            storage = "jsonl"
-            storage_dir = ".harness/telemetry"
-            [[telemetry.kinds]]
-            name = "broken"
-            payload_schema = "not-an-object"
-        "#;
-        let err = parse(src).unwrap_err();
-        assert_eq!(err.code(), ErrorCode::ConfigInvalid);
-    }
-
-    #[test]
     fn accepts_full_valid_config() {
         let src = r#"
 
@@ -1517,79 +1355,10 @@ mod tests {
             glob = ".claude/rules/*.md"
 
             [evidence]
-
-            [telemetry]
-            storage = "jsonl"
-            storage_dir = ".harness/telemetry"
-
-            [[telemetry.kinds]]
-            name = "skill-invoked"
-
-            [telemetry.kinds.payload_schema]
-            type = "object"
-            required = ["skill", "outcome"]
-
-            [telemetry.kinds.payload_schema.properties.skill]
-            type = "string"
-
-            [telemetry.kinds.payload_schema.properties.outcome]
-            type = "string"
-            enum = ["ok", "warn", "fail"]
         "#;
         let cfg = parse(src).unwrap();
         assert_eq!(cfg.kinds.len(), 1);
         assert!(cfg.evidence.is_some());
-        assert_eq!(cfg.telemetry.unwrap().kinds.len(), 1);
-    }
-
-    #[test]
-    fn rejects_telemetry_required_non_string() {
-        let src = r#"
-            [telemetry]
-            storage = "jsonl"
-            storage_dir = ".harness/telemetry"
-            [[telemetry.kinds]]
-            name = "kx"
-            [telemetry.kinds.payload_schema]
-            type = "object"
-            required = ["ok", 123]
-            [telemetry.kinds.payload_schema.properties.ok]
-            type = "string"
-        "#;
-        assert_eq!(parse(src).unwrap_err().code(), ErrorCode::ConfigInvalid);
-    }
-
-    #[test]
-    fn rejects_telemetry_kind_name_with_path_separator() {
-        // A telemetry kind name is used as a ledger filename, so a path
-        // separator (or `..`) must be rejected at load — it would otherwise
-        // escape the storage dir.
-        let src = r#"
-            [telemetry]
-            storage = "jsonl"
-            storage_dir = ".harness/telemetry"
-            [[telemetry.kinds]]
-            name = "../escape"
-            [telemetry.kinds.payload_schema]
-            type = "object"
-        "#;
-        assert_eq!(parse(src).unwrap_err().code(), ErrorCode::ConfigInvalid);
-    }
-
-    #[test]
-    fn rejects_telemetry_unknown_property_type() {
-        let src = r#"
-            [telemetry]
-            storage = "jsonl"
-            storage_dir = ".harness/telemetry"
-            [[telemetry.kinds]]
-            name = "kx"
-            [telemetry.kinds.payload_schema]
-            type = "object"
-            [telemetry.kinds.payload_schema.properties.f]
-            type = "garbage"
-        "#;
-        assert_eq!(parse(src).unwrap_err().code(), ErrorCode::ConfigInvalid);
     }
 
     #[test]

@@ -64,15 +64,12 @@ reject_unknown_keys = true
 # protected_paths = ["hooks/", ".gitleaks.toml"]
 
 # `harnex lifecycle retire` sweeps what `[[kinds]]` declares, and this file
-# declares none. Give a kind `invocation_kind` only where that telemetry names
-# the kind's artifacts: otherwise each of them reads as never used.
+# declares none.
 [lifecycle]
 
 # The transcripts `/harnex:measure` reads. Where CLAUDE_CONFIG_DIR is set, name
-# its `projects` directory here instead; only `~` is expanded.
+# its `projects` directory here instead; only `~` is expanded. The windows it
+# saves land in `.harness/` and measure this machine, so keep that directory in
+# .gitignore.
 [session]
 roots = ["~/.claude/projects"]
-
-# Measures this machine, so keep `.harness/` in .gitignore.
-[telemetry]
-storage_dir = ".harness/telemetry"

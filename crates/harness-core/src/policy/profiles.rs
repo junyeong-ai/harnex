@@ -316,7 +316,7 @@ fn infra_strict() -> ProfileRules {
 /// approval. `mkdir -p` stays — creating a directory cannot exfiltrate.
 ///
 /// `harnex` is here because a generated harness ships `harness.toml` and
-/// rules that send their reader to `harnex lifecycle` / `harnex telemetry` /
+/// rules that send their reader to `harnex lifecycle` / `harnex session` /
 /// `harnex check`. A documented loop whose every step raises a prompt is a
 /// loop nobody runs twice.
 fn workspace() -> ProfileRules {

@@ -9,8 +9,8 @@ Harness engineering for Claude Code projects. harnex has two surfaces:
   knowledge of getting the Claude Code spec right, distributed as a skill —
   not a runtime you depend on.
 - **The `harnex` binary** (oracle) — a Pure-Rust, JSON-first CLI that
-  deterministically verifies a harness — document claims, closed-schema
-  telemetry, lifecycle, runtime guards, a unified validation gate — and puts
+  deterministically verifies a harness — document claims, Claude Code
+  surfaces, lifecycle, runtime guards, a unified validation gate — and puts
   decisions to the person on a local page. It is the spec-correct reference
   the plugin's templates are checked against.
 
@@ -175,8 +175,7 @@ harnex check
 ```
 
 `examples/harness.toml.minimal` enables just evidence (document claims
-resolved against the tree) and telemetry (event ledger) — the smallest
-useful surface.
+resolved against the tree) — the smallest useful surface.
 `examples/harness.toml.team` is a broad config (adds
 validate.rules/skills, policy.permissions, lifecycle, …). Start
 from one and extend with `[[kinds]]`, `[[lifecycle.consumer_detectors]]`,
@@ -193,9 +192,6 @@ harnex audit [--plugin-root <path>]                   # generated harness vs. it
 harnex evidence verify <files...>
 harnex evidence record --id <id> [--payload <file|->] # advisory baseline:
                                                       # digests inputs + engine now
-harnex telemetry append --kind K --payload <json>
-harnex telemetry count --kind K [--since <rfc3339>]
-harnex telemetry report [--kind K] [--window 1,7,30,90]
 
 harnex policy permissions generate | audit [--path <p>]
 harnex policy versions show | check --tool T --installed V
@@ -222,8 +218,8 @@ harnex session baseline save --label <name>            # freeze the window; resu
 harnex session baseline diff [--from <a>] [--to <b>]   # rates across two windows, with each window's span
 harnex session baseline trend [--project <dir>]        # every window of one scope, side by side
 
-harnex lifecycle classify --kind K --path P --silence silent|active|unmeasured
-harnex lifecycle retire [--window N]
+harnex lifecycle classify --kind K --path P
+harnex lifecycle retire
 
 harnex guard floor                                    # PreToolUse / PreSkillShellCommand:
                                                       # blocks hook-skipping git commands
@@ -233,8 +229,6 @@ harnex guard deliver                                  # PreToolUse on Read|Edit|
                                                       # path-scoped rules of the file it
                                                       # opens that did not load for it
                                                       # (never blocks)
-harnex guard telemetry-emit                           # PostToolUse: record a harness-element
-                                                      # invocation (silent, never blocks)
 
 harnex ask serve <page> <asks.json> [--within <min>]  # a decision page on 127.0.0.1: ends on
                  [--no-open] [--until-stdin-closes]   # an answer set, taken or stale, or time
@@ -424,7 +418,6 @@ patterns covered out of the box:
   blank, so it survives the edit that moved its subject onto another line —
   reserve it for a place inside a body that no name identifies.
 
-- Append-only telemetry with a closed payload schema
 - Permission profiles for Claude Code settings: two floors (`baseline` deny,
   `workspace` allow), the tool surfaces (`git-strict`, `gcp-strict`,
   `aws-strict`, `infra-strict`), and one `*-dev` toolchain profile per

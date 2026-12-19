@@ -25,7 +25,6 @@ use crate::envelope::{EnvelopeShape, Finding, ListResponse};
 use crate::error::ErrorCode;
 use crate::policy::PermissionsBlock;
 use crate::session::{BaselineDiff, BaselineTrend, SessionFacts, SubmissionWindow};
-use crate::telemetry::Event;
 use crate::wire_enum::wire_enum;
 
 wire_enum! {
@@ -35,7 +34,6 @@ wire_enum! {
         Config => "config",
         Envelope => "envelope",
         Finding => "finding",
-        Event => "event",
         Permissions => "permissions",
         ErrorCodes => "error-codes",
         Session => "session",
@@ -57,7 +55,6 @@ pub fn schema_for(target: SchemaTarget) -> Value {
         SchemaTarget::Config => to_value(schemars::schema_for!(Config)),
         SchemaTarget::Envelope => to_value(schemars::schema_for!(EnvelopeShape)),
         SchemaTarget::Finding => to_value(schemars::schema_for!(ListResponse<Finding>)),
-        SchemaTarget::Event => to_value(schemars::schema_for!(Event)),
         SchemaTarget::Permissions => to_value(schemars::schema_for!(PermissionsBlock)),
         SchemaTarget::ErrorCodes => error_codes_schema(),
         SchemaTarget::Session => to_value(schemars::schema_for!(SessionFacts)),
@@ -199,9 +196,9 @@ mod tests {
     fn a_timestamp_is_described_as_the_string_jiff_writes_and_its_null_is_admitted() {
         let written = serde_json::to_value(jiff::Timestamp::UNIX_EPOCH).unwrap();
         assert_eq!(written, "1970-01-01T00:00:00Z");
-        let event = schema_for(SchemaTarget::Event);
+        let citation = to_value(schemars::schema_for!(crate::session::Citation));
         assert_eq!(
-            event["properties"]["timestamp"],
+            citation["properties"]["timestamp"],
             serde_json::json!({ "type": "string", "format": "date-time" })
         );
 

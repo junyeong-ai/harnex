@@ -1,29 +1,19 @@
-//! Retirement sweep — walk every kind × consumer detector × glob,
-//! classify each file under the three retirement signals.
-//!
-//! The silence state is derived from one scan of the invocation records the
-//! kinds declare (`[[kinds]] invocation_kind`) over the configured
-//! `silence_window_days` — the deterministic alternative to operators
-//! asserting `--silence` by hand. A kind declaring no record, or one whose
-//! record holds nothing in the window, yields `Unmeasured` for its every
-//! slug: silence is never fabricated from a ledger that could not have
-//! named the artifact in the first place.
+//! Retirement sweep — walk every kind × consumer detector × glob, classify
+//! each file under the retirement signals.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::{Config, ConsumerDetectorDecl, KindDecl};
 use crate::envelope::SkippedRule;
 use crate::error::{Error, Result};
 use crate::lifecycle::consumer::{ConsumerAsk, ConsumerDetector};
 use crate::lifecycle::retirement::{
-    RetirementClassifier, RetirementOutcome, SilenceState, last_changes, slug_of,
+    RetirementClassifier, RetirementOutcome, last_changes, slug_of,
 };
-use crate::telemetry::TelemetryQuery;
 
 /// Aggregate output of a sweep.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
@@ -44,55 +34,35 @@ pub struct SweepOutcome {
 pub struct RetirementSweeper<'a> {
     config: &'a Config,
     working_dir: &'a Path,
-    telemetry: &'a TelemetryQuery,
-    silence_window_days: u32,
 }
 
 impl<'a> RetirementSweeper<'a> {
-    pub fn new(
-        config: &'a Config,
-        working_dir: &'a Path,
-        telemetry: &'a TelemetryQuery,
-    ) -> Result<Self> {
-        let lc = config
-            .lifecycle
-            .as_ref()
-            .ok_or_else(|| Error::ConfigInvalid {
+    pub fn new(config: &'a Config, working_dir: &'a Path) -> Result<Self> {
+        if config.lifecycle.is_none() {
+            return Err(Error::ConfigInvalid {
                 message: "no [lifecycle] section in harness.toml".into(),
                 location: None,
-            })?;
+            });
+        }
         Ok(Self {
             config,
             working_dir,
-            telemetry,
-            silence_window_days: lc.silence_window_days,
         })
-    }
-
-    /// Override the silence window for this sweep (defaults to
-    /// `[lifecycle].silence_window_days`).
-    pub fn with_silence_window(mut self, days: u32) -> Self {
-        self.silence_window_days = days;
-        self
     }
 
     pub fn run(&self) -> Result<SweepOutcome> {
         let lc = self.config.lifecycle.as_ref().unwrap();
-        // One instant for the whole sweep: the silence window and every age
-        // are measured back from it.
-        let now = Timestamp::now();
-        let classifier = RetirementClassifier::new(lc, self.config.retirement.as_ref(), now);
+        let classifier =
+            RetirementClassifier::new(lc, self.config.retirement.as_ref(), Timestamp::now());
 
         let mut processed = Vec::new();
         let mut skipped = Vec::new();
 
         // Pass 1: resolve every classifiable artifact and its kind's consumer
-        // pattern. Silence and consumers are each read once for the whole slug
+        // pattern. History and consumers are each read once for the whole
         // set (see below), so classification waits for pass 2.
         struct Unit<'u> {
             kind: &'u str,
-            /// The telemetry Kind recording this kind's invocations, if any.
-            record: Option<&'u str>,
             detector_decl: &'u ConsumerDetectorDecl,
             entries: Vec<(PathBuf, String)>,
         }
@@ -163,20 +133,13 @@ impl<'a> RetirementSweeper<'a> {
             let entries = readable(kind_decl, matches, &mut skipped);
             units.push(Unit {
                 kind: &kind_decl.name,
-                record: kind_decl.invocation_kind.as_deref(),
                 detector_decl,
                 entries,
             });
             processed.push(kind_decl.name.clone());
         }
 
-        // One ledger scan for the whole sweep, over every slug it will classify.
-        let all_slugs: Vec<&str> = units
-            .iter()
-            .flat_map(|u| u.entries.iter().map(|(_, slug)| slug.as_str()))
-            .collect();
-        let records = self.invocations_in_window(now, &all_slugs)?;
-        // One history walk, for when each of them last changed.
+        // One history walk, for when each artifact last changed.
         let paths: Vec<PathBuf> = units
             .iter()
             .flat_map(|u| u.entries.iter().map(|(path, _)| path.clone()))
@@ -199,34 +162,17 @@ impl<'a> RetirementSweeper<'a> {
         }
         .into_iter();
 
-        // Pass 2: classify each artifact against its derived silence state.
+        // Pass 2: classify each artifact by what the two reads said of it.
         let mut verdicts = Vec::new();
         let mut files_classified = 0;
         for unit in &units {
-            // The record for this kind, present only when it declared one and
-            // that Kind recorded something in the window. Absent, silence is
-            // unknowable for every slug of the kind — never presumed.
-            let named = unit.record.and_then(|record| records.get(record));
-            for (((path, slug), changed), cited_by) in unit
+            for (((path, _), changed), cited_by) in unit
                 .entries
                 .iter()
                 .zip(changes.by_ref())
                 .zip(consumers.by_ref())
             {
-                // An empty slug (a file with no stem) names nothing an
-                // invocation could record, so its silence is unknowable too.
-                let silence = match named {
-                    Some(named) if !slug.is_empty() => {
-                        if named.contains(slug.as_str()) {
-                            SilenceState::Active
-                        } else {
-                            SilenceState::Silent
-                        }
-                    }
-                    _ => SilenceState::Unmeasured,
-                };
-                let verdict =
-                    classifier.classify(unit.kind, path, cited_by.len(), silence, changed)?;
+                let verdict = classifier.classify(unit.kind, path, cited_by.len(), changed)?;
                 verdicts.push(verdict);
                 files_classified += 1;
             }
@@ -294,56 +240,6 @@ impl<'a> RetirementSweeper<'a> {
         }
         Some(matches)
     }
-
-    /// Read every declared invocation record over the window, as a map from
-    /// the telemetry Kind to the slugs its events name. A Kind absent from the
-    /// map recorded nothing in the window.
-    ///
-    /// Silence is a claim about invocations, so it is measured only against
-    /// the Kind a project declares as the record of that artifact class
-    /// (`[[kinds]] invocation_kind`) — never inferred from ledger traffic at
-    /// large. Two things would otherwise be guessed. Any payload may carry any
-    /// string, so reading an unrelated Kind as an invocation would make a
-    /// slug's fate turn on a coincidence: `{"area": "policy"}` would both
-    /// revive the rule named `policy` and convict every other rule. And a
-    /// record names one class of artifact, so reading it for another convicts
-    /// that whole class: an invocation record naming skills can never name a
-    /// rule, which is loaded rather than invoked, so one skill call would
-    /// retire every rule in the project. Declaring the record per kind decides
-    /// both, and leaves payload shape to the project, which a brownfield
-    /// ledger needs.
-    fn invocations_in_window(
-        &self,
-        now: Timestamp,
-        slugs: &[&str],
-    ) -> Result<HashMap<String, HashSet<String>>> {
-        let declared: HashSet<&str> = self
-            .config
-            .kinds
-            .iter()
-            .filter_map(|k| k.invocation_kind.as_deref())
-            .collect();
-        if declared.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let cutoff = now - SignedDuration::from_hours((self.silence_window_days as i64) * 24);
-        let mut records: HashMap<String, HashSet<String>> = HashMap::new();
-        self.telemetry.scan_events(&mut |event| {
-            if event.timestamp < cutoff || !declared.contains(event.kind.as_str()) {
-                return;
-            }
-            let named = records.entry(event.kind.clone()).or_default();
-            for slug in slugs {
-                if !slug.is_empty()
-                    && !named.contains(*slug)
-                    && json_contains_string_exact(&event.payload, slug)
-                {
-                    named.insert((*slug).to_string());
-                }
-            }
-        })?;
-        Ok(records)
-    }
 }
 
 /// The matches a kind can classify, each with its slug. One that cannot be
@@ -385,35 +281,4 @@ fn unreadable(kind_decl: &KindDecl, path: &Path, error: &str, skipped: &mut Vec<
             path.display()
         ),
     });
-}
-
-fn json_contains_string_exact(value: &Value, needle: &str) -> bool {
-    match value {
-        Value::String(s) => s == needle,
-        Value::Array(arr) => arr.iter().any(|v| json_contains_string_exact(v, needle)),
-        Value::Object(obj) => obj.values().any(|v| json_contains_string_exact(v, needle)),
-        _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn json_contains_finds_in_nested() {
-        let v: Value = serde_json::json!({
-            "outer": {"skill": "my-skill", "other": [1, 2, "nope"]},
-            "list": [{"k": "my-skill"}]
-        });
-        assert!(json_contains_string_exact(&v, "my-skill"));
-        assert!(!json_contains_string_exact(&v, "absent"));
-    }
-
-    #[test]
-    fn json_contains_is_exact_match_not_substring() {
-        let v: Value = serde_json::json!({"x": "my-skill-extended"});
-        assert!(!json_contains_string_exact(&v, "my-skill"));
-        assert!(json_contains_string_exact(&v, "my-skill-extended"));
-    }
 }

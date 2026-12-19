@@ -31,8 +31,6 @@ wire_enum! {
         PathTraversal => "PATH_TRAVERSAL",
         PathSymlinkRefused => "PATH_SYMLINK_REFUSED",
         IoFailure => "IO_FAILURE",
-        TelemetryKindUnknown => "TELEMETRY_KIND_UNKNOWN",
-        TelemetryPayloadInvalid => "TELEMETRY_PAYLOAD_INVALID",
         PolicyProfileUnknown => "POLICY_PROFILE_UNKNOWN",
         PolicyRuleInert => "POLICY_RULE_INERT",
         PolicyRuleMisleading => "POLICY_RULE_MISLEADING",
@@ -84,12 +82,6 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-
-    #[error("unknown telemetry kind: {kind}")]
-    TelemetryKindUnknown { kind: String },
-
-    #[error("telemetry payload invalid: {message}")]
-    TelemetryPayloadInvalid { message: String },
 
     #[error("policy profile unknown: '{name}'")]
     PolicyProfileUnknown { name: String },
@@ -189,8 +181,6 @@ impl Error {
             Self::PathTraversal { .. } => ErrorCode::PathTraversal,
             Self::PathSymlinkRefused { .. } => ErrorCode::PathSymlinkRefused,
             Self::IoFailure { .. } => ErrorCode::IoFailure,
-            Self::TelemetryKindUnknown { .. } => ErrorCode::TelemetryKindUnknown,
-            Self::TelemetryPayloadInvalid { .. } => ErrorCode::TelemetryPayloadInvalid,
             Self::PolicyProfileUnknown { .. } => ErrorCode::PolicyProfileUnknown,
             Self::PolicyRuleInert { .. } => ErrorCode::PolicyRuleInert,
             Self::PolicyRuleMisleading { .. } => ErrorCode::PolicyRuleMisleading,
@@ -239,12 +229,6 @@ impl Error {
             ),
             Self::PathSymlinkRefused { .. } => {
                 Some("delete the symlink or write to a non-symlink path")
-            }
-            Self::TelemetryKindUnknown { .. } => {
-                Some("declare the kind under [[telemetry.kinds]] in harness.toml")
-            }
-            Self::TelemetryPayloadInvalid { .. } => {
-                Some("adjust payload to match the kind's payload_schema")
             }
             Self::PolicyProfileUnknown { .. } => Some(
                 "name a built-in profile; a rule of the project's own goes in [policy.permissions] extra_allow, extra_ask or extra_deny",

@@ -45,7 +45,6 @@ fn every_pattern_claim_resolves_in_the_layout_it_installs_to_alone() {
     let raw = std::fs::read_to_string(patterns_dir().join("manifest.toml")).unwrap();
     let manifest: Manifest = toml::from_str(&raw).unwrap();
     let mut claims = 0;
-    let mut patterns = 0;
 
     for pattern in &manifest.pattern {
         let dir = patterns_dir().join(&pattern.slug);
@@ -63,7 +62,6 @@ fn every_pattern_claim_resolves_in_the_layout_it_installs_to_alone() {
             std::fs::copy(dir.join(&file.template), &destination).unwrap();
             installed.push(destination);
         }
-        patterns += 1;
         for path in installed
             .iter()
             .filter(|p| p.extension().is_some_and(|e| e == "md"))
@@ -86,7 +84,6 @@ fn every_pattern_claim_resolves_in_the_layout_it_installs_to_alone() {
             assert_eq!(control.len(), 1, "{}: {control:#?}", path.display());
         }
     }
-    assert!(patterns > 3, "the manifest declares almost no patterns");
     assert!(
         claims > 0,
         "no pattern carries a claim, so this guard resolves nothing"

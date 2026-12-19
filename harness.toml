@@ -22,8 +22,8 @@
 # the freeze was bypassed stops being one. Adopters for whom editing the gate
 # files is not ordinary work wire the second entry with the enforcement-floor
 # pattern.
-# lifecycle and telemetry are ON (below): the retirement sweep this repo
-# ships has to show its own friction here, on the corpus that builds it.
+# lifecycle is ON (below): the retirement sweep this repo ships has to show its
+# own friction here, on the corpus that builds it.
 
 [meta]
 harnex_version = ">=0.43.1"
@@ -81,8 +81,7 @@ roots = ["~/.claude/projects"]
 
 # The sweep this repo ships, run on this repo. Thresholds keep their defaults
 # until the corpus is large enough to have an opinion (same reasoning as the
-# scaffold template). Telemetry and session baselines stay machine-local
-# (.gitignore holds them out).
+# scaffold template).
 [lifecycle]
 
 # A rule is cited by file name — an evidence claim on its path, another
@@ -98,12 +97,3 @@ exclude_globs = [".claude/rules/{slug}.md"]
 # by its foundation kind above; this holds the other one.
 [retirement.exempt]
 slugs = ["making-changes"]
-
-# Empty kinds on purpose: an event schema is declared when there is something
-# to count (template rationale). Nothing records invocations of this project's
-# one kind — a rule is loaded, not invoked — so no `[[kinds]] invocation_kind`
-# is declared and `lifecycle retire` reports every rule `unmeasured` on the
-# silence axis, which is the honest answer rather than a presumed silence.
-# The section exists because the sweep reads the ledger regardless.
-[telemetry]
-storage_dir = ".harness/telemetry"

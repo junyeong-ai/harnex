@@ -417,8 +417,8 @@ fn glob_under(dir: &Path, pattern: &str) -> Vec<PathBuf> {
 ///
 /// Zero findings says the harness is spec-correct; it says nothing about
 /// whether the operator can use it. The generated `governance.md` sends its
-/// reader to `harnex lifecycle retire`, `harnex session facts` and
-/// `harnex telemetry report`, and every one of those answered CONFIG_NOT_FOUND
+/// reader to `harnex lifecycle retire` and `harnex session facts`, and both
+/// answered CONFIG_NOT_FOUND
 /// on a fresh scaffold — the manifest declared no `harness.toml` at all, so the
 /// loop those rules describe was documented and inoperable. Auditing the
 /// artifacts could never catch that, because the missing artifact was the one
@@ -434,7 +434,6 @@ fn assert_scaffold_is_operable(lang: &str, proj_root: &Path) {
     for (surface, present) in [
         ("validate", config.validate.is_some()),
         ("lifecycle", config.lifecycle.is_some()),
-        ("telemetry", config.telemetry.is_some()),
         ("evidence", config.evidence.is_some()),
     ] {
         assert!(

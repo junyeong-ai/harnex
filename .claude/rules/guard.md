@@ -11,8 +11,8 @@ governs:
 
 Each module's doc owns its contract: `project_dir` the anchor grammar, `floor`
 and the files under it the tripwire, the freeze, the grant and the sandbox
-projection, `deliver` and `telemetry` their own. `.claude/rules/envelope.md`
-owns what each command writes on each outcome. What follows holds across them.
+projection, `deliver` its own. `.claude/rules/envelope.md` owns what each
+command writes on each outcome. What follows holds across them.
 
 - **Wire the tripwire and the freeze as separate PreToolUse entries.** Their
   costs differ: the freeze sends every edit to `harness.toml` and the settings

@@ -14,7 +14,6 @@ governs:
     - crates/harness-core/src/lifecycle
     - crates/harness-core/src/policy
     - crates/harness-core/src/session
-    - crates/harness-core/src/telemetry
     - crates/harness-core/src/validate
 ---
 

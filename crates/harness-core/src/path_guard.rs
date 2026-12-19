@@ -62,7 +62,7 @@ pub fn reject_traversal(path: &Path) -> Result<()> {
 /// where the tool's own (benign, tool-authored) ledger writes land. The
 /// meaningful, in-contract guarantee is leaf-overwrite refusal plus `..`
 /// rejection ([`reject_traversal`]); callers that derive a filename from
-/// input additionally pin it to a single component (see telemetry append).
+/// input additionally pin it to a single component.
 pub fn reject_symlink_write(path: &Path) -> Result<()> {
     if let Ok(meta) = fs::symlink_metadata(path)
         && meta.file_type().is_symlink()

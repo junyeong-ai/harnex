@@ -1,16 +1,11 @@
-//! Three-signal retirement classifier.
+//! Two-signal retirement classifier.
 //!
 //! - `Stale`: the file last changed more than `stale_days` ago, by the
 //!   [`LastChange`] the caller derives from history
 //! - `NoConsumers`: ConsumerDetector finds zero referencing files
-//! - `Silent`: the telemetry ledger recorded a tracked invocation within
-//!   `silence_window_days` and none names the slug. A ledger with no tracked
-//!   invocation in the window yields [`SilenceState::Unmeasured`], not Silent
-//!   — silence cannot be concluded from a ledger with nothing to be absent
-//!   from, so it never counts as a signal.
 //!
-//! The caller derives all three measurements, so a sweep reads each source
-//! once for every artifact; the classifier counts them.
+//! The caller derives both measurements, so a sweep reads each source once for
+//! every artifact; the classifier counts them.
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +15,6 @@ use serde::Serialize;
 use crate::config::{LifecycleConfig, RetirementConfig};
 use crate::envelope::Severity;
 use crate::error::{Error, Result};
-use crate::wire_enum::wire_enum;
 
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct RetirementOutcome {
@@ -32,7 +26,6 @@ pub struct RetirementOutcome {
     /// records the file at all.
     pub age_days: Option<i64>,
     pub consumer_count: usize,
-    pub silence: SilenceState,
     pub signals: Vec<RetirementSignal>,
     pub severity: Severity,
     pub exempt: bool,
@@ -43,24 +36,6 @@ pub struct RetirementOutcome {
 pub enum RetirementSignal {
     Stale,
     NoConsumers,
-    Silent,
-}
-
-wire_enum! {
-    /// The telemetry-derived silence verdict for one slug — the input the
-    /// classifier turns into a `Silent` signal (or not).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
-    #[serde(rename_all = "kebab-case")]
-    pub enum SilenceState {
-        /// Measured: the ledger recorded a tracked invocation in the window
-        /// but none names this slug. The one state that fires `Silent`.
-        Silent => "silent",
-        /// Measured: an in-window event names this slug — the element is in use.
-        Active => "active",
-        /// The ledger recorded no tracked invocation in the window, so silence
-        /// is unknown. Never a signal — an absent measurement is not a zero.
-        Unmeasured => "unmeasured",
-    }
 }
 
 pub use crate::git::LastChange;
@@ -73,7 +48,7 @@ pub fn last_changes(working_dir: &Path, paths: &[PathBuf]) -> Result<Vec<LastCha
         .map_err(|crate::git::Failure(message)| Error::LifecycleGitFailure { message })
 }
 
-/// The name an artifact is cited and recorded by: its file stem.
+/// The name an artifact is cited by: its file stem.
 pub fn slug_of(path: &Path) -> String {
     path.file_stem()
         .and_then(|s| s.to_str())
@@ -107,7 +82,6 @@ impl<'a> RetirementClassifier<'a> {
         kind: &str,
         path: &Path,
         consumer_count: usize,
-        silence: SilenceState,
         changed: LastChange,
     ) -> Result<RetirementOutcome> {
         let slug = slug_of(path);
@@ -134,15 +108,8 @@ impl<'a> RetirementClassifier<'a> {
         if consumer_count == 0 {
             signals.push(RetirementSignal::NoConsumers);
         }
-        match silence {
-            SilenceState::Silent => signals.push(RetirementSignal::Silent),
-            // Active names the slug; Unmeasured recorded nothing to be absent
-            // from. Neither concludes silence, so neither is a signal.
-            SilenceState::Active | SilenceState::Unmeasured => {}
-        }
 
         let severity = match signals.len() {
-            3 => Severity::Major,
             2 => Severity::Minor,
             _ => Severity::Info,
         };
@@ -162,28 +129,9 @@ impl<'a> RetirementClassifier<'a> {
             path: path.to_path_buf(),
             age_days,
             consumer_count,
-            silence,
             signals,
             severity,
             exempt,
         })
-    }
-}
-
-#[cfg(test)]
-mod silence_state_tests {
-    use super::SilenceState;
-
-    #[test]
-    fn silence_state_spells_itself_the_same_way_twice() {
-        // The CLI `--silence` value_parser reads `as_str`; the envelope
-        // serializes through serde.
-        for variant in SilenceState::ALL {
-            assert_eq!(
-                serde_json::to_string(variant).unwrap(),
-                format!("{:?}", variant.as_str()),
-                "`rename_all` and the wire string are two spellings of one name"
-            );
-        }
     }
 }

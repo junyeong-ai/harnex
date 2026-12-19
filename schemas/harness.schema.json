@@ -24,17 +24,6 @@
       ],
       "default": null
     },
-    "telemetry": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/TelemetryConfig"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null
-    },
     "policy": {
       "anyOf": [
         {
@@ -121,7 +110,7 @@
       ]
     },
     "KindDecl": {
-      "description": "A class of artifact the retirement sweep walks. Closed (Article V): a\nmisspelled key here would load clean and drop what it was meant to set —\nand `invocation_kind` misspelled drops a kind's whole silence measurement\nwith no error, which is the failure the measurement exists to prevent.",
+      "description": "A class of artifact the retirement sweep walks. Closed (Article V): a\nmisspelled key here would load clean and drop what it was meant to set, and\na `foundation` dropped that way puts a load-bearing artifact in the sweep.",
       "type": "object",
       "properties": {
         "name": {
@@ -134,14 +123,6 @@
           "description": "Excluded from retirement. A path this kind's glob names is foundation\nfor every kind: a broader glob that also matches it does not put it\nback in the sweep.",
           "type": "boolean",
           "default": false
-        },
-        "invocation_kind": {
-          "description": "The telemetry Kind recording invocations of THIS kind's artifacts —\nthe oracle the retirement sweep reads their silence from, matching a\nslug against the payload. Declare it only where the record can name\nthem: an artifact that is loaded rather than invoked (a rule) is never\nin an invocation record, so reading its absence there would convict\nevery one of them the moment anything else runs. Undeclared, this\nkind's slugs are `unmeasured` and the Silent signal never fires for\nthem. The glob must yield the name the record uses as each file's\nstem.",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
         }
       },
       "additionalProperties": false,
@@ -202,49 +183,6 @@
       "required": [
         "id",
         "inputs"
-      ]
-    },
-    "TelemetryConfig": {
-      "type": "object",
-      "properties": {
-        "storage": {
-          "type": "string",
-          "default": "jsonl"
-        },
-        "storage_dir": {
-          "type": "string"
-        },
-        "rotate_at_mb": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "default": 10
-        },
-        "kinds": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/TelemetryKindDecl"
-          },
-          "default": []
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "storage_dir"
-      ]
-    },
-    "TelemetryKindDecl": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "payload_schema": true
-      },
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "payload_schema"
       ]
     },
     "PolicyConfig": {
@@ -575,12 +513,6 @@
       "type": "object",
       "properties": {
         "stale_days": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "default": 90
-        },
-        "silence_window_days": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0,

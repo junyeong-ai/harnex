@@ -205,8 +205,6 @@ fn the_callers_git_variables_change_no_answer() {
             "rule",
             "--path",
             ".claude/rules/r.md",
-            "--silence",
-            "unmeasured",
         ]);
         let checked = run(&["check"]);
         let unresolved: Vec<PathBuf> = checked["data"]["findings"]

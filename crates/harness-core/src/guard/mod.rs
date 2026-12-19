@@ -8,9 +8,6 @@
 //! - [`deliver`] — handles PreToolUse for Read and the Edit tools inside a subagent;
 //!   returns, as `additionalContext`, each instruction governing the file that
 //!   has not entered the subagent's window.
-//! - [`telemetry`] — handles PostToolUse / PostToolUseFailure; records one
-//!   harness-element invocation per call through the shared `asset_of` mapping,
-//!   silent and never blocking.
 //!
 //! ## What this module refuses to do
 //!
@@ -42,9 +39,7 @@ pub const SUPPRESS_OUTPUT_KEY: &str = "suppressOutput";
 pub mod deliver;
 pub mod floor;
 pub mod project_dir;
-pub mod telemetry;
 
 pub use deliver::Delivery;
 pub use floor::{FloorAuditor, FloorDecision};
 pub use project_dir::{path_in_argument, paths_in_command};
-pub use telemetry::{EmitOutcome, HARNESS_INVOCATION_KIND, OUTCOME_FIELD, SURFACE_FIELD};

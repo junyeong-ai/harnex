@@ -37,24 +37,6 @@ blank-page problem in disguise.
   `CODEOWNERS`, the required reviewers of a protected branch, or a contract
   another team consumes. Name them to the operator and ask what is missing,
   since the skill sends a change to a plan by that test.
-- `telemetry-kinds` — a ledger of which skills and agents are invoked, for the
-  retirement sweep to read, and the rule on what may enter it. Add this Kind to
-  `harness.toml` as it stands: the hook drops a record that the schema refuses or
-  whose Kind is not declared, and says nothing.
-
-  ```toml
-  [[telemetry.kinds]]
-  name = "harness_invocation"
-  payload_schema = { type = "object", required = ["surface", "outcome"], properties = { surface = { type = "string" }, outcome = { type = "string", enum = ["ok", "failed"] } } }
-  ```
-
-  Set `invocation_kind = "harness_invocation"` on each `[[kinds]]` of skills or
-  sub-agents. Without it the sweep reads that kind as `unmeasured`. Never set it
-  on a kind of rules: a rule is loaded and not invoked, so the sweep would call
-  every rule silent as soon as one skill runs. Wire `hooks/telemetry-emit.sh`
-  under both `PostToolUse` and `PostToolUseFailure` with matcher
-  `Skill|Task|Agent` and `async: true`. Dispatch it through `hooks/_runner.sh`,
-  because the script has no executable bit.
 - `enforcement-floor` — a freeze that keeps the edit tools off the files that
   define the project's gates. Offer it only where an agent was seen weakening a
   gate to get a change through, in a reverted or corrected edit to a gate file or

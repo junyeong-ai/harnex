@@ -21,7 +21,6 @@ Every file mutation routes through `harness_core::path_guard` — either
 `write_atomic` (full replace via temp + rename) or `append_line`
 (append-only ledgers). Both enforce traversal rejection + symlink-write
 rejection. CLI handlers MUST NOT call `std::fs::write` directly.
-`.claude/rules/file-mutation.md` owns the locked telemetry append exception.
 
 ## IV. Config validates at load time
 

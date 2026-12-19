@@ -36,7 +36,6 @@ pub mod scaffold;
 pub mod sentinel;
 pub mod session;
 pub mod spec;
-pub mod telemetry;
 pub mod validate;
 mod wire_enum;
 

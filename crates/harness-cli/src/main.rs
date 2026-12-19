@@ -45,11 +45,6 @@ enum Command {
         #[command(subcommand)]
         cmd: commands::evidence::EvidenceCommand,
     },
-    /// Append-only telemetry ledger
-    Telemetry {
-        #[command(subcommand)]
-        cmd: commands::telemetry::TelemetryCommand,
-    },
     /// Permission profiles + version pins
     Policy {
         #[command(subcommand)]
@@ -174,7 +169,6 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Context { cmd } => commands::context::run(cmd, &mut out),
         Command::Evidence { cmd } => commands::evidence::run(cmd, &mut out),
-        Command::Telemetry { cmd } => commands::telemetry::run(cmd, &mut out),
         Command::Policy { cmd } => commands::policy::run(cmd, &mut out),
         Command::Validate { cmd } => commands::validate::run(cmd, &mut out),
         Command::Lifecycle { cmd } => commands::lifecycle::run(cmd, &mut out),

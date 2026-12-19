@@ -38,8 +38,6 @@ with any new one:
   one `{hookSpecificOutput: {hookEventName, additionalContext}}` object, a skip
   the operator can act on writes one `{systemMessage, suppressOutput}` object,
   and anything else writes nothing.
-- `guard telemetry-emit` writes nothing and always exits 0, so it never
-  interrupts the tool call that triggered it.
 - A `guard` invocation that does not parse writes one `{systemMessage,
   suppressOutput}` skip notice and exits 0. The runtime reads a hook's exit 2 as
   a Block, so the error envelope's exit 2 would let an arm and a binary that

@@ -10,7 +10,7 @@ foundation = false
 
 [[kinds]]
 name = "skill"
-glob = ".claude/skills/*/SKILL.md"
+glob = ".claude/skills/*"
 foundation = false
 
 [[kinds]]
@@ -21,39 +21,6 @@ foundation = true
 # ---------- evidence ----------
 
 [evidence]
-
-# ---------- telemetry ----------
-
-[telemetry]
-storage = "jsonl"
-storage_dir = ".harness/telemetry"
-rotate_at_mb = 10
-
-[[telemetry.kinds]]
-name = "skill-invoked"
-[telemetry.kinds.payload_schema]
-type = "object"
-required = ["skill", "outcome"]
-[telemetry.kinds.payload_schema.properties.skill]
-type = "string"
-[telemetry.kinds.payload_schema.properties.outcome]
-type = "string"
-enum = ["ok", "warn", "fail"]
-[telemetry.kinds.payload_schema.properties.duration_ms]
-type = "integer"
-
-[[telemetry.kinds]]
-name = "hook-fired"
-[telemetry.kinds.payload_schema]
-type = "object"
-required = ["event", "outcome"]
-[telemetry.kinds.payload_schema.properties.event]
-type = "string"
-[telemetry.kinds.payload_schema.properties.outcome]
-type = "string"
-enum = ["ok", "warn", "fail", "blocked"]
-[telemetry.kinds.payload_schema.properties.tool]
-type = "string"
 
 # ---------- policy ----------
 
@@ -93,7 +60,6 @@ max_description_chars = 1536
 
 [lifecycle]
 stale_days = 90
-silence_window_days = 90
 grace_period_days = 30
 
 [[lifecycle.consumer_detectors]]

@@ -148,10 +148,7 @@ pub(crate) fn compact_instruction(turn: &UserTurn) -> Option<String> {
 /// `Task` and `Agent` both appear because the runtime renamed the tool and a
 /// corpus can span both. Slash commands are absent: their `command` carries
 /// arguments as well as a name, so it is operator text and not an element.
-///
-/// Public because the telemetry emit hook's matcher must name exactly these
-/// tools; a drift guard binds the pattern's matcher prose to this set.
-pub const ASSET_TOOL_KEYS: &[(&str, &str, &str, &str)] = &[
+const ASSET_TOOL_KEYS: &[(&str, &str, &str, &str)] = &[
     ("Skill", "skill", "skill", "args"),
     ("Task", "subagent_type", "agent", "prompt"),
     ("Agent", "subagent_type", "agent", "prompt"),
@@ -176,10 +173,7 @@ pub struct AssetCall {
 
 /// The harness element a tool call invoked, or `None` when the tool is not one
 /// that invokes an element or the element's own key is absent or not a string.
-/// This is the one place the tool → element-key mapping lives: the transcript
-/// reader and the telemetry emit hook (`guard::telemetry`) both resolve an
-/// invocation through it, so the recorded set and the measured set cannot drift.
-pub fn asset_of(tool: &str, input: &serde_json::Value) -> Option<AssetCall> {
+fn asset_of(tool: &str, input: &serde_json::Value) -> Option<AssetCall> {
     let (key, kind, charge) = ASSET_TOOL_KEYS
         .iter()
         .find_map(|(t, key, kind, charge)| (*t == tool).then_some((*key, *kind, *charge)))?;

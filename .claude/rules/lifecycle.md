@@ -9,8 +9,8 @@ governs:
 
 # lifecycle — retirement / consumer detection
 
-The module docs own the three signals, how silence is measured, how an artifact
-is dated and what the sweep skips. One reading crosses out of the module:
+The module docs own the two signals, how an artifact is dated and what the sweep
+skips. One reading crosses out of the module:
 
 NoConsumers counts citations, not loads. A path-scoped rule enters context
 when the runtime reads a file it governs, and that leaves no citation

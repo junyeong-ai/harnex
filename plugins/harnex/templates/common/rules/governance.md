@@ -64,15 +64,14 @@ A personal override belongs in `.claude/settings.local.json`. In the committed
 ## Retirement
 
 An artifact is a candidate only when all of these hold: no change in 90 days, no
-file that names it, and no recorded use. `harnex lifecycle retire` reports them
-for the artifacts that a `[[kinds]]` in `harness.toml` covers; check any other by
-hand.
+file that names it, and no use in the transcripts. `harnex lifecycle retire`
+reports the first two for the artifacts that a `[[kinds]]` in `harness.toml`
+covers; check any other by hand. `harnex session facts --project <dir>` shows the
+third: a skill or an agent in `invocations`, a rule in `rule_loads`.
 
-Even together they do not prove that an artifact is unused. `unmeasured` says
-that nothing records its use. A path-scoped rule loads without being cited, so
-look for it in `rule_loads` of `harnex session facts` first. A guard that never
-fired may be one nobody has tripped yet, and a procedure for releases is silent
-between them.
+Even together they do not prove that an artifact is unused. The transcripts go
+back only as far as Claude Code keeps them. A guard that never fired may be one
+nobody has tripped yet, and a procedure for releases is silent between them.
 
 Leave `constitution`, `agent-conduct` and this rule out of it. Removing one takes
 the operator's own request.

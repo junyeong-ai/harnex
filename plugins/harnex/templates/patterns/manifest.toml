@@ -29,14 +29,6 @@ files = [
 ]
 
 [[pattern]]
-slug = "telemetry-kinds"
-analyze = ["the [telemetry] section and the [[telemetry.kinds]] already declared, to add harness_invocation beside them", "which [[kinds]] hold skills or sub-agents", "existing hook entries on PostToolUse and PostToolUseFailure, beside which the `Skill|Task|Agent` ones go"]
-files = [
-  { template = "telemetry-kinds.md", destination = ".claude/rules/telemetry-kinds.md" },
-  { template = "telemetry-emit.sh", destination = "hooks/telemetry-emit.sh" },
-]
-
-[[pattern]]
 slug = "enforcement-floor"
 analyze = ["evidence that an agent weakened a gate to get a change through, and whether editing the gate files is ordinary work here", "the files that define the project's gates: git hooks, secret-scan, linter and formatter configuration, sources of the checks a hook runs"]
 files = [

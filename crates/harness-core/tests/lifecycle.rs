@@ -1,15 +1,13 @@
 //! Integration tests for the lifecycle module.
 
-use harness_core::config::{Config, TelemetryConfig, TelemetryKindDecl};
 use harness_core::config::{
-    ConsumerDetectorDecl, KindDecl, LifecycleConfig, RetirementConfig, RetirementExemptDecl,
+    Config, ConsumerDetectorDecl, KindDecl, LifecycleConfig, RetirementConfig, RetirementExemptDecl,
 };
 use harness_core::error::Error;
 use harness_core::lifecycle::{
     ConsumerAsk, ConsumerDetector, LastChange, RetirementClassifier, RetirementSignal,
-    RetirementSweeper, SilenceState, last_changes,
+    RetirementSweeper, last_changes,
 };
-use harness_core::telemetry::{Event, JsonlStorage, TelemetryAppender, TelemetryQuery};
 use jiff::{SignedDuration, Timestamp};
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -40,7 +38,6 @@ fn consumers_of(dir: &std::path::Path, decl: &ConsumerDetectorDecl, slug: &str) 
 fn default_lifecycle() -> LifecycleConfig {
     LifecycleConfig {
         stale_days: 30,
-        silence_window_days: 90,
         grace_period_days: 0,
         consumer_detectors: vec![ConsumerDetectorDecl {
             kind: "rule".into(),
@@ -361,19 +358,13 @@ fn a_directory_that_is_not_a_repository_is_refused_rather_than_walked() {
     let rules = tmp.path().join(".claude/rules");
     std::fs::create_dir_all(&rules).unwrap();
     std::fs::write(rules.join("naming.md"), "a rule").unwrap();
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: None,
-        }],
-    );
+    let mut cfg = build_sweep_config(vec![KindDecl {
+        name: "rule".into(),
+        glob: ".claude/rules/*.md".into(),
+        foundation: false,
+    }]);
     cfg.lifecycle.as_mut().unwrap().consumer_detectors = vec![decl];
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -405,15 +396,11 @@ fn a_link_whose_target_is_gone_is_declared_and_the_rest_is_swept() {
         name: name.into(),
         glob: glob.into(),
         foundation: false,
-        invocation_kind: None,
     };
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            kind("rule", ".claude/rules/*.md"),
-            kind("skill", ".claude/skills/*"),
-        ],
-    );
+    let mut cfg = build_sweep_config(vec![
+        kind("rule", ".claude/rules/*.md"),
+        kind("skill", ".claude/skills/*"),
+    ]);
     cfg.lifecycle
         .as_mut()
         .unwrap()
@@ -423,8 +410,7 @@ fn a_link_whose_target_is_gone_is_declared_and_the_rest_is_swept() {
             pattern: "{slug}".into(),
             exclude_globs: vec![],
         });
-    let query = TelemetryQuery::new(JsonlStorage::new(tmp.path().join("tele"), 10));
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -469,15 +455,11 @@ fn each_swept_artifact_is_counted_by_its_own_consumers() {
         name: name.into(),
         glob: glob.into(),
         foundation: false,
-        invocation_kind: None,
     };
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            kind("rule", ".claude/rules/*.md"),
-            kind("skill", ".claude/skills/*"),
-        ],
-    );
+    let mut cfg = build_sweep_config(vec![
+        kind("rule", ".claude/rules/*.md"),
+        kind("skill", ".claude/skills/*"),
+    ]);
     cfg.lifecycle
         .as_mut()
         .unwrap()
@@ -487,8 +469,7 @@ fn each_swept_artifact_is_counted_by_its_own_consumers() {
             pattern: "/{slug}".into(),
             exclude_globs: vec![".claude/skills/{slug}/**".into()],
         });
-    let query = TelemetryQuery::new(JsonlStorage::new(tmp.path().join("tele"), 10));
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -522,16 +503,12 @@ fn a_foundation_kind_carves_out_a_link_whose_target_is_gone() {
         name: name.into(),
         glob: glob.into(),
         foundation,
-        invocation_kind: None,
     };
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            kind("rule", ".claude/rules/*.md", false),
-            kind("skill", ".claude/skills/*", false),
-            kind("shared", ".claude/skills/shared-*", true),
-        ],
-    );
+    let mut cfg = build_sweep_config(vec![
+        kind("rule", ".claude/rules/*.md", false),
+        kind("skill", ".claude/skills/*", false),
+        kind("shared", ".claude/skills/shared-*", true),
+    ]);
     cfg.lifecycle
         .as_mut()
         .unwrap()
@@ -541,8 +518,7 @@ fn a_foundation_kind_carves_out_a_link_whose_target_is_gone() {
             pattern: "{slug}".into(),
             exclude_globs: vec![],
         });
-    let query = TelemetryQuery::new(JsonlStorage::new(tmp.path().join("tele"), 10));
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -561,7 +537,7 @@ fn a_foundation_kind_carves_out_a_link_whose_target_is_gone() {
 }
 
 #[test]
-fn retirement_classifier_marks_no_consumers_silent() {
+fn retirement_classifier_marks_no_consumers() {
     let tmp = repo();
     let rule_dir = tmp.path().join(".claude/rules");
     std::fs::create_dir_all(&rule_dir).unwrap();
@@ -570,16 +546,9 @@ fn retirement_classifier_marks_no_consumers_silent() {
     let cfg = default_lifecycle();
     let classifier = RetirementClassifier::new(&cfg, None, Timestamp::now());
     let verdict = classifier
-        .classify(
-            "rule",
-            &rule_path,
-            0,
-            SilenceState::Silent,
-            LastChange::Uncommitted,
-        )
+        .classify("rule", &rule_path, 0, LastChange::Uncommitted)
         .unwrap();
     assert!(verdict.signals.contains(&RetirementSignal::NoConsumers));
-    assert!(verdict.signals.contains(&RetirementSignal::Silent));
 }
 
 #[test]
@@ -598,13 +567,7 @@ fn retirement_classifier_honors_exempt_list() {
     };
     let classifier = RetirementClassifier::new(&cfg, Some(&retire_cfg), Timestamp::now());
     let verdict = classifier
-        .classify(
-            "rule",
-            &rule_path,
-            0,
-            SilenceState::Silent,
-            LastChange::Uncommitted,
-        )
+        .classify("rule", &rule_path, 0, LastChange::Uncommitted)
         .unwrap();
     assert!(verdict.exempt);
 }
@@ -620,13 +583,7 @@ fn an_artifact_no_history_records_is_neither_stale_nor_new() {
     let mut cfg = default_lifecycle();
     cfg.grace_period_days = 30;
     let verdict = RetirementClassifier::new(&cfg, None, Timestamp::now())
-        .classify(
-            "rule",
-            &rule_path,
-            0,
-            SilenceState::Silent,
-            LastChange::Unrecorded,
-        )
+        .classify("rule", &rule_path, 0, LastChange::Unrecorded)
         .unwrap();
     assert_eq!(verdict.age_days, None);
     assert!(!verdict.signals.contains(&RetirementSignal::Stale));
@@ -644,13 +601,7 @@ fn an_age_is_counted_back_from_the_instant_the_verdicts_are_as_of() {
     let changed: Timestamp = "2020-01-01T00:00:00Z".parse().unwrap();
     let as_of = changed + SignedDuration::from_hours(24 * 31);
     let verdict = RetirementClassifier::new(&cfg, None, as_of)
-        .classify(
-            "rule",
-            &rule_path,
-            1,
-            SilenceState::Unmeasured,
-            LastChange::Committed(changed),
-        )
+        .classify("rule", &rule_path, 1, LastChange::Committed(changed))
         .unwrap();
     assert_eq!(verdict.age_days, Some(31));
     assert_eq!(verdict.signals, [RetirementSignal::Stale]);
@@ -658,33 +609,13 @@ fn an_age_is_counted_back_from_the_instant_the_verdicts_are_as_of() {
 
 // ---------- RetirementSweeper ----------
 
-fn telemetry_cfg(dir: PathBuf) -> TelemetryConfig {
-    TelemetryConfig {
-        storage: "jsonl".into(),
-        storage_dir: dir,
-        rotate_at_mb: 10,
-        kinds: vec![TelemetryKindDecl {
-            name: "skill-invoked".into(),
-            payload_schema: serde_json::json!({
-                "type": "object",
-                "required": ["skill", "outcome"],
-                "properties": {
-                    "skill": {"type": "string"},
-                    "outcome": {"type": "string", "enum": ["ok", "warn", "fail"]}
-                }
-            }),
-        }],
-    }
-}
-
-fn build_sweep_config(tmp_path: &std::path::Path, extra_kinds: Vec<KindDecl>) -> Config {
+fn build_sweep_config(extra_kinds: Vec<KindDecl>) -> Config {
     let cfg = harness_core::config::Config {
         meta: harness_core::config::MetaConfig {
             harnex_version: common::FIXTURE_PIN.into(),
         },
         kinds: extra_kinds,
         evidence: None,
-        telemetry: Some(telemetry_cfg(tmp_path.join("tele"))),
         policy: None,
         validate: None,
         lifecycle: Some(default_lifecycle()),
@@ -712,28 +643,18 @@ fn sweep_walks_every_kind_with_consumer_detector() {
     )
     .unwrap();
 
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: Some("skill-invoked".into()),
-        }],
-    );
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
+    let cfg = build_sweep_config(vec![KindDecl {
+        name: "rule".into(),
+        glob: ".claude/rules/*.md".into(),
+        foundation: false,
+    }]);
 
-    let sweep = RetirementSweeper::new(&cfg, tmp.path(), &query).unwrap();
+    let sweep = RetirementSweeper::new(&cfg, tmp.path()).unwrap();
     let outcome = sweep.run().unwrap();
     assert_eq!(outcome.files_classified, 2);
     assert!(outcome.kinds_processed.contains(&"rule".to_string()));
-    // No telemetry ledger exists, so silence is Unmeasured — never a fabricated
-    // Silent. NoConsumers fires; the telemetry-derived signal does not.
     for v in &outcome.verdicts {
-        assert!(v.signals.contains(&RetirementSignal::NoConsumers));
-        assert_eq!(v.silence, SilenceState::Unmeasured);
-        assert!(!v.signals.contains(&RetirementSignal::Silent));
+        assert_eq!(v.signals, [RetirementSignal::NoConsumers]);
     }
 }
 
@@ -779,17 +700,12 @@ fn the_sweep_dates_each_artifact_by_its_history_not_its_checkout() {
     std::fs::write(rules.join("edited.md"), "a rule, mid-edit").unwrap();
     std::fs::write(rules.join("new.md"), "a rule").unwrap();
 
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: None,
-        }],
-    );
-    let query = TelemetryQuery::new(JsonlStorage::new(tmp.path().join("tele"), 10));
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let cfg = build_sweep_config(vec![KindDecl {
+        name: "rule".into(),
+        glob: ".claude/rules/*.md".into(),
+        foundation: false,
+    }]);
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -1607,26 +1523,19 @@ fn sweep_skips_foundation_kinds_and_every_path_they_name() {
     std::fs::create_dir_all(&rules).unwrap();
     std::fs::write(rules.join("constitution.md"), "the laws").unwrap();
     std::fs::write(rules.join("naming.md"), "a rule").unwrap();
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            KindDecl {
-                name: "rule".into(),
-                glob: ".claude/rules/*.md".into(),
-                foundation: false,
-                invocation_kind: None,
-            },
-            KindDecl {
-                name: "constitution".into(),
-                glob: ".claude/rules/constitution.md".into(),
-                foundation: true,
-                invocation_kind: None,
-            },
-        ],
-    );
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let cfg = build_sweep_config(vec![
+        KindDecl {
+            name: "rule".into(),
+            glob: ".claude/rules/*.md".into(),
+            foundation: false,
+        },
+        KindDecl {
+            name: "constitution".into(),
+            glob: ".claude/rules/constitution.md".into(),
+            foundation: true,
+        },
+    ]);
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -1655,26 +1564,19 @@ fn a_foundation_glob_that_names_nothing_says_so_and_protects_nothing() {
     let rules = tmp.path().join(".claude/rules");
     std::fs::create_dir_all(&rules).unwrap();
     std::fs::write(rules.join("constitution.md"), "the laws").unwrap();
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            KindDecl {
-                name: "constitution".into(),
-                glob: ".claude/rules/no-such-file.md".into(),
-                foundation: true,
-                invocation_kind: None,
-            },
-            KindDecl {
-                name: "rule".into(),
-                glob: ".claude/rules/*.md".into(),
-                foundation: false,
-                invocation_kind: None,
-            },
-        ],
-    );
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let cfg = build_sweep_config(vec![
+        KindDecl {
+            name: "constitution".into(),
+            glob: ".claude/rules/no-such-file.md".into(),
+            foundation: true,
+        },
+        KindDecl {
+            name: "rule".into(),
+            glob: ".claude/rules/*.md".into(),
+            foundation: false,
+        },
+    ]);
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -1702,26 +1604,19 @@ fn a_foundation_glob_that_names_nothing_says_so_and_protects_nothing() {
 #[test]
 fn sweep_skips_kind_without_consumer_detector() {
     let tmp = repo();
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            KindDecl {
-                name: "rule".into(),
-                glob: ".claude/rules/*.md".into(),
-                foundation: false,
-                invocation_kind: None,
-            },
-            KindDecl {
-                name: "skill".into(),
-                glob: ".claude/skills/*/SKILL.md".into(),
-                foundation: false,
-                invocation_kind: None,
-            },
-        ],
-    );
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
+    let cfg = build_sweep_config(vec![
+        KindDecl {
+            name: "rule".into(),
+            glob: ".claude/rules/*.md".into(),
+            foundation: false,
+        },
+        KindDecl {
+            name: "skill".into(),
+            glob: ".claude/skills/*/SKILL.md".into(),
+            foundation: false,
+        },
+    ]);
+    let outcome = RetirementSweeper::new(&cfg, tmp.path())
         .unwrap()
         .run()
         .unwrap();
@@ -1730,328 +1625,20 @@ fn sweep_skips_kind_without_consumer_detector() {
 }
 
 #[test]
-fn sweep_derives_silent_from_telemetry_payload() {
-    let tmp = repo();
-    let rule_dir = tmp.path().join(".claude/rules");
-    std::fs::create_dir_all(&rule_dir).unwrap();
-    std::fs::write(rule_dir.join("active-rule.md"), "x").unwrap();
-    std::fs::write(rule_dir.join("silent-rule.md"), "x").unwrap();
-
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: Some("skill-invoked".into()),
-        }],
-    );
-
-    // Seed telemetry: an event with "active-rule" in payload
-    {
-        let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-        let mut appender =
-            TelemetryAppender::new(cfg.telemetry.as_ref().unwrap(), storage).unwrap();
-        appender
-            .append(
-                "skill-invoked",
-                serde_json::json!({"skill": "active-rule", "outcome": "ok"}),
-            )
-            .unwrap();
-    }
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
-        .unwrap()
-        .run()
-        .unwrap();
-
-    let active = outcome
-        .verdicts
-        .iter()
-        .find(|v| v.slug == "active-rule")
-        .unwrap();
-    let silent_rule = outcome
-        .verdicts
-        .iter()
-        .find(|v| v.slug == "silent-rule")
-        .unwrap();
-    assert_eq!(
-        active.silence,
-        SilenceState::Active,
-        "active-rule must be Active (an in-window event references it)"
-    );
-    assert_eq!(
-        silent_rule.silence,
-        SilenceState::Silent,
-        "silent-rule must be Silent (the ledger is live but no event references it)"
-    );
-}
-
-#[test]
-fn sweep_reads_only_the_declared_invocation_kind() {
-    // A domain Kind's payload may carry any string, including one that happens
-    // to equal a slug. Read as an invocation it would both revive `orphan-rule`
-    // and convict `other-rule` of silence — a verdict decided by a coincidence.
-    // Only the declared invocation Kind is the record, so both stay Unmeasured.
-    let tmp = repo();
-    let rule_dir = tmp.path().join(".claude/rules");
-    std::fs::create_dir_all(&rule_dir).unwrap();
-    std::fs::write(rule_dir.join("orphan-rule.md"), "body").unwrap();
-    std::fs::write(rule_dir.join("other-rule.md"), "body").unwrap();
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: Some("skill-invoked".into()),
-        }],
-    );
-    {
-        let mut storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-        storage
-            .append(&Event {
-                kind: "deploy".into(),
-                timestamp: Timestamp::now(),
-                payload: serde_json::json!({"area": "orphan-rule", "status": "ok"}),
-            })
-            .unwrap();
-    }
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
-        .unwrap()
-        .run()
-        .unwrap();
-    assert_eq!(outcome.verdicts.len(), 2);
-    for v in &outcome.verdicts {
-        assert_eq!(v.silence, SilenceState::Unmeasured, "{}", v.slug);
-        assert!(!v.signals.contains(&RetirementSignal::Silent));
-    }
-}
-
-#[test]
-fn a_live_record_convicts_only_the_kinds_that_declared_it() {
-    // An invocation record names one class of artifact. A rule is loaded, not
-    // invoked, so it is never in one — reading its absence there would retire
-    // every rule in the project the moment one skill runs. The rule kind
-    // declares no record and stays unmeasured while the skill kind measures.
-    let tmp = repo();
-    std::fs::create_dir_all(tmp.path().join(".claude/rules")).unwrap();
-    std::fs::create_dir_all(tmp.path().join(".claude/skills")).unwrap();
-    std::fs::write(tmp.path().join(".claude/rules/jiff-time.md"), "body").unwrap();
-    std::fs::create_dir_all(tmp.path().join(".claude/skills/review-lenses")).unwrap();
-    std::fs::create_dir_all(tmp.path().join(".claude/skills/unused-skill")).unwrap();
-
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![
-            KindDecl {
-                name: "rule".into(),
-                glob: ".claude/rules/*.md".into(),
-                foundation: false,
-                invocation_kind: None,
-            },
-            KindDecl {
-                name: "skill".into(),
-                glob: ".claude/skills/*".into(),
-                foundation: false,
-                invocation_kind: Some("skill-invoked".into()),
-            },
-        ],
-    );
-    cfg.lifecycle
-        .as_mut()
-        .unwrap()
-        .consumer_detectors
-        .push(ConsumerDetectorDecl {
-            kind: "skill".into(),
-            pattern: "{slug}".into(),
-            exclude_globs: vec![],
-        });
-    cfg.validate().unwrap();
-
-    {
-        let mut appender = TelemetryAppender::new(
-            cfg.telemetry.as_ref().unwrap(),
-            JsonlStorage::new(tmp.path().join("tele"), 10),
-        )
-        .unwrap();
-        appender
-            .append(
-                "skill-invoked",
-                serde_json::json!({"skill": "review-lenses", "outcome": "ok"}),
-            )
-            .unwrap();
-    }
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
-        .unwrap()
-        .run()
-        .unwrap();
-
-    let find = |slug: &str| {
-        outcome
-            .verdicts
-            .iter()
-            .find(|v| v.slug == slug)
-            .unwrap_or_else(|| panic!("no verdict for {slug}"))
-            .silence
-    };
-    assert_eq!(find("jiff-time"), SilenceState::Unmeasured);
-    assert_eq!(find("review-lenses"), SilenceState::Active);
-    assert_eq!(find("unused-skill"), SilenceState::Silent);
-}
-
-#[test]
-fn sweep_leaves_every_slug_unmeasured_without_a_declared_invocation_kind() {
-    // Nothing declares where invocations are recorded, so silence has no
-    // oracle to be read from — never a Silent inferred from the ledger at large.
-    let tmp = repo();
-    let rule_dir = tmp.path().join(".claude/rules");
-    std::fs::create_dir_all(&rule_dir).unwrap();
-    std::fs::write(rule_dir.join("orphan-rule.md"), "body").unwrap();
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: None,
-        }],
-    );
-    {
-        let mut appender = TelemetryAppender::new(
-            cfg.telemetry.as_ref().unwrap(),
-            JsonlStorage::new(tmp.path().join("tele"), 10),
-        )
-        .unwrap();
-        appender
-            .append(
-                "skill-invoked",
-                serde_json::json!({"skill": "orphan-rule", "outcome": "ok"}),
-            )
-            .unwrap();
-    }
-    let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-    let query = TelemetryQuery::new(storage);
-    let outcome = RetirementSweeper::new(&cfg, tmp.path(), &query)
-        .unwrap()
-        .run()
-        .unwrap();
-    assert_eq!(outcome.verdicts[0].silence, SilenceState::Unmeasured);
-}
-
-#[test]
-fn config_rejects_a_measured_kind_whose_glob_collapses_every_slug() {
-    // `*/SKILL.md` gives every match the stem `SKILL`, so N artifacts share
-    // one identity the record names individually — including the one whose
-    // invocation is in the ledger. Rejected at load, per Article IV.
-    let tmp = TempDir::new().unwrap();
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: None,
-        }],
-    );
-    cfg.kinds.push(KindDecl {
-        name: "skill".into(),
-        glob: ".claude/skills/*/SKILL.md".into(),
-        foundation: false,
-        invocation_kind: Some("skill-invoked".into()),
-    });
-    let err = cfg.validate().unwrap_err();
-    assert_eq!(err.code(), harness_core::error::ErrorCode::ConfigInvalid);
-
-    // No false positive: a varying final component, and a wholly literal glob
-    // (which matches at most one file), both stand.
-    for glob in [".claude/skills/*", ".claude/rules/constitution.md"] {
-        cfg.kinds.last_mut().unwrap().glob = glob.into();
-        cfg.validate()
-            .unwrap_or_else(|e| panic!("glob '{glob}' must validate: {e}"));
-    }
-}
-
-#[test]
 fn config_rejects_an_unknown_key_on_a_kind() {
-    // A misspelled `invocation_kind` would otherwise load clean and drop the
-    // kind's whole silence measurement with no error (Article V).
+    // A misspelled `foundation` would otherwise load clean and put a
+    // load-bearing artifact in the sweep (Article V).
     let toml = common::pinned(
         r#"
         [[kinds]]
-        name = "skill"
-        glob = ".claude/skills/*"
-        invokation_kind = "harness_invocation"
+        name = "constitution"
+        glob = ".claude/rules/constitution.md"
+        foundatoin = true
     "#,
     );
     let err = toml::from_str::<Config>(&toml).unwrap_err();
     assert!(
-        err.to_string().contains("invokation_kind"),
+        err.to_string().contains("foundatoin"),
         "the unknown key must be named: {err}"
     );
-}
-
-#[test]
-fn config_rejects_an_invocation_kind_no_telemetry_kind_declares() {
-    let tmp = TempDir::new().unwrap();
-    let mut cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: None,
-        }],
-    );
-    cfg.kinds[0].invocation_kind = Some("never-declared".into());
-    let err = cfg.validate().unwrap_err();
-    assert_eq!(err.code(), harness_core::error::ErrorCode::ConfigInvalid);
-}
-
-#[test]
-fn sweep_window_override_changes_silent_horizon() {
-    let tmp = repo();
-    let rule_dir = tmp.path().join(".claude/rules");
-    std::fs::create_dir_all(&rule_dir).unwrap();
-    std::fs::write(rule_dir.join("x.md"), "body").unwrap();
-    let cfg = build_sweep_config(
-        tmp.path(),
-        vec![KindDecl {
-            name: "rule".into(),
-            glob: ".claude/rules/*.md".into(),
-            foundation: false,
-            invocation_kind: Some("skill-invoked".into()),
-        }],
-    );
-    // One event five days old naming the slug. The window decides whether it
-    // is in view: a wide window sees it (Active); a narrow one leaves the
-    // ledger empty within the horizon (Unmeasured) — never a fabricated Silent.
-    {
-        let mut storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-        storage
-            .append(&Event {
-                kind: "skill-invoked".into(),
-                timestamp: Timestamp::now() - SignedDuration::from_hours(5 * 24),
-                payload: serde_json::json!({"skill": "x", "outcome": "ok"}),
-            })
-            .unwrap();
-    }
-    let silence_at = |window: u32| {
-        let storage = JsonlStorage::new(tmp.path().join("tele"), 10);
-        let query = TelemetryQuery::new(storage);
-        RetirementSweeper::new(&cfg, tmp.path(), &query)
-            .unwrap()
-            .with_silence_window(window)
-            .run()
-            .unwrap()
-            .verdicts[0]
-            .silence
-    };
-    assert_eq!(silence_at(10), SilenceState::Active);
-    assert_eq!(silence_at(1), SilenceState::Unmeasured);
 }
