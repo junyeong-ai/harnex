@@ -23,6 +23,7 @@ pub mod envelope;
 pub mod error;
 pub mod evidence;
 pub mod export;
+mod first_read;
 mod git;
 pub mod glob_root;
 pub mod governs;

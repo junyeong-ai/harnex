@@ -48,6 +48,17 @@ and one `always-loaded-import-punctuated` (Info) per import counted under both
 of its readings, located at the file that writes it.
 It ignores `--since`, because every member is part of one sum.
 
+The `first-read` arm runs only where `[validate.rules] max_first_read_chars`
+is set, and reports a single `first-read-over-budget` covering all the project
+files whose read puts more than that in a session: the always-loaded set plus what
+`context::read_loads` names for the file, each counted as
+`always_loaded::resolve_with_reads` counts a member. `first_read` owns why it
+is one finding and how contributors rank. It reads the project's files as
+`paths-reading` does, declares itself unmeasured in `skipped` where git cannot
+list them or an instruction a read loads cannot be resolved, ignores `--since`
+— a change to one rule moves the load of every file it reaches — and counts
+nothing into `files_scanned`.
+
 The `agent-preload` arm shares the agent validator's gate (`[validate.agents]`)
 and glob, and reports `agent-skill-not-preloadable` from
 `validate::agents::audit_preload`. It reads a second file — the project skill

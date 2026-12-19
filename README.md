@@ -400,6 +400,11 @@ patterns covered out of the box:
   where it is silent (`[validate.always_loaded] max_chars`); an import
   ending in `.` or `,`, which the documentation does not place, counts under
   both readings and is named with a spelling both take alike
+- A character budget over what one read of a project file puts in a session
+  — the always-loaded set plus the path-scoped rules and nested memory files
+  the read brings in, counted alike (`[validate.rules] max_first_read_chars`)
+  — one finding for all the files over it, naming the heaviest read, the
+  largest contributors and how many project files each one reaches
 - A path-scoped rule longer, counted whole as `wc -m` counts it, than a
   200K-token session delivers whole
 - Hook wiring integrity (`harnex audit --plugin-root`) — every

@@ -54,7 +54,10 @@ fn check_runs_every_enabled_validator() {
         &tmp,
         &format!(
             "{}\n[validate.always_loaded]\nmax_chars = 100000\n",
-            floor_config_toml()
+            floor_config_toml().replace(
+                "[validate.rules]\n",
+                "[validate.rules]\nmax_first_read_chars = 100000\n"
+            )
         ),
     );
 
@@ -95,6 +98,7 @@ fn check_runs_every_enabled_validator() {
         "policy.permissions",
         "guard.floor",
         "validate.always_loaded",
+        "first-read",
     ] {
         assert!(outcome.run.contains(&v.to_string()), "missing {v}");
     }
@@ -118,6 +122,7 @@ fn check_skips_validators_with_no_config_section() {
         "advisory",
         "agent-preload",
         "evidence",
+        "first-read",
         "governs",
         "guard.floor",
         "paths-reach",
@@ -270,6 +275,133 @@ fn a_set_past_its_budget_is_one_finding_at_its_largest_member_beside_each_punctu
     let punctuated = at("always-loaded-import-punctuated");
     assert_eq!(punctuated.len(), 1, "{:?}", outcome.findings);
     assert_eq!(*punctuated[0].0, tmp.path().join(".claude/CLAUDE.md"));
+}
+
+/// A project whose reads load three loads: only what every session holds at
+/// the root; a broad rule and `src/CLAUDE.md` under `src`; and beside them a
+/// narrower rule and `src/web/CLAUDE.md` under `src/web`, whose import
+/// `src/CLAUDE.md` imports too and whose other import every session holds.
+fn first_read_project(budget: Option<usize>) -> (TempDir, Config) {
+    let tmp = project();
+    let key = budget.map_or(String::new(), |chars| {
+        format!("max_first_read_chars = {chars}\n")
+    });
+    let cfg = load_cfg(&tmp, &common::pinned(&format!("[validate.rules]\n{key}")));
+    for (path, text) in [
+        ("CLAUDE.md", "root\n@docs/shared.md\n".to_string()),
+        ("docs/shared.md", "S".repeat(10)),
+        (
+            ".claude/rules/broad.md",
+            format!("---\npaths: [\"src/**\"]\n---\n{}\n", "B".repeat(100)),
+        ),
+        (
+            ".claude/rules/web.md",
+            format!("---\npaths: [\"src/web/**\"]\n---\n{}\n", "W".repeat(50)),
+        ),
+        ("src/CLAUDE.md", "@web/notes.md\n".into()),
+        (
+            "src/web/CLAUDE.md",
+            "@notes.md\n@../../docs/shared.md\n".into(),
+        ),
+        ("src/web/notes.md", "N".repeat(20)),
+        ("src/web/CLAUDE.local.md", "L".repeat(1000)),
+        (".gitignore", "CLAUDE.local.md\n".into()),
+        ("src/a.rs", String::new()),
+        ("src/b.rs", String::new()),
+        ("src/web/c.ts", String::new()),
+    ] {
+        write(&tmp.path().join(path), &text);
+    }
+    (tmp, cfg)
+}
+
+fn over_first_read(outcome: &harness_core::check::CheckOutcome) -> Vec<(String, String, String)> {
+    outcome
+        .findings
+        .iter()
+        .filter(|f| f.slug == "first-read-over-budget")
+        .map(|f| {
+            (
+                f.location.path.to_str().unwrap().to_string(),
+                f.message.clone(),
+                f.hint.clone().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// Every file over the budget is one finding, located at the heaviest read:
+/// a load counted as the always-loaded budget counts a member — imports
+/// followed, a file already in every session or already brought in by the
+/// read counted once, a developer's `CLAUDE.local.md` not at all — and each
+/// contributor named with how many project files load it.
+#[test]
+fn first_read_budget_reports_the_files_over_it_with_their_contributors() {
+    let (tmp, cfg) = first_read_project(Some(200));
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    assert!(outcome.run.contains(&"first-read".to_string()));
+    let over = over_first_read(&outcome);
+    assert_eq!(over.len(), 1, "{over:#?}");
+    let (at, message, hint) = &over[0];
+    assert_eq!(*at, tmp.path().join("src/web/CLAUDE.md").to_str().unwrap());
+    assert_eq!(
+        message,
+        "a first read of 3 of 12 project files puts more than max_first_read_chars=200 \
+         characters in the session, up to 244 for `src/web/CLAUDE.md`: 30 from every session \
+         and 214 the read brings in"
+    );
+    assert_eq!(
+        hint,
+        "largest contributors to the reads over it: `.claude/rules/broad.md` 100, in 3 of \
+         them, reaching 6 of 12 project files (50%); `src/web/CLAUDE.md` 51, in 3 of them, \
+         reaching 3 of 12 project files (25%); `.claude/rules/web.md` 50, in 3 of them, \
+         reaching 3 of 12 project files (25%); `src/CLAUDE.md` 33, in 3 of them, reaching 6 of \
+         12 project files (50%); the always-loaded set 30, in every one (`harnex validate \
+         always-loaded` lists it). Narrow the `paths:` of a rule that reaches most files to \
+         the files it governs, split a large rule or memory file so a read brings in only what \
+         applies, or cut what loads in every session"
+    );
+
+    let (tmp, cfg) = first_read_project(Some(162));
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    let over = over_first_read(&outcome);
+    assert_eq!(over.len(), 1, "{over:#?}");
+    assert!(
+        over[0]
+            .1
+            .starts_with("a first read of 6 of 12 project files"),
+        "{over:#?}"
+    );
+    // Ranked by what each adds across the reads over the budget: the six
+    // under `src` carry `src/CLAUDE.md`, only the three under `src/web` the
+    // larger `src/web/CLAUDE.md`.
+    assert!(
+        over[0].2.starts_with(
+            "largest contributors to the reads over it: `.claude/rules/broad.md` 100, in 6 of \
+             them, reaching 6 of 12 project files (50%); `src/CLAUDE.md` 33, in 6 of them"
+        ),
+        "{over:#?}"
+    );
+
+    let (tmp, cfg) = first_read_project(Some(244));
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    assert!(outcome.run.contains(&"first-read".to_string()));
+    assert!(over_first_read(&outcome).is_empty(), "{outcome:#?}");
+}
+
+#[test]
+fn first_read_budget_measures_nothing_without_its_key() {
+    let (tmp, cfg) = first_read_project(None);
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    assert!(over_first_read(&outcome).is_empty());
+    assert!(
+        outcome
+            .skipped
+            .iter()
+            .any(|s| s.slug == "first-read" && s.reason.contains("max_first_read_chars")),
+        "{:#?}",
+        outcome.skipped
+    );
 }
 
 #[test]

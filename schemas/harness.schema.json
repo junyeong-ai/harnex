@@ -442,6 +442,16 @@
           "minimum": 0,
           "default": null
         },
+        "max_first_read_chars": {
+          "description": "Opt-in character budget for what one read of a project file puts in\na session: the always-loaded set plus the path-scoped rules and nested\nmemory files the read brings in, each counted as the always-loaded\nbudget counts a member (`harness_core::first_read`). `None` (the\ndefault) measures nothing. One number covers a broad glob too: a rule\nreaching most files raises the load of every one of them.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "default": null
+        },
         "always_loaded_slugs": {
           "description": "Rule slugs that may omit `paths:` frontmatter (always-loaded).",
           "type": "array",

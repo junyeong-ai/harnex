@@ -17,6 +17,7 @@ fn rule_validator_flags_missing_paths_frontmatter() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["constitution".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -35,6 +36,7 @@ fn rule_validator_accepts_constitution_without_paths() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["constitution".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -56,6 +58,7 @@ fn rule_validator_flags_overlong_always_loaded_rule() {
         require_governs: false,
         max_lines: 5,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["constitution".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -73,6 +76,7 @@ fn rule_validator_accepts_long_path_scoped_rule_by_default() {
         require_governs: false,
         max_lines: 5,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let v = RuleValidator::new(&policy);
@@ -90,6 +94,7 @@ fn rule_validator_flags_overlong_path_scoped_rule_when_opted_in() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: Some(5),
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let v = RuleValidator::new(&policy);
@@ -108,6 +113,7 @@ fn a_rule_loaded_on_demand_is_counted_whole_as_wc_counts_it() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["always".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -1900,6 +1906,7 @@ fn rule_validator_treats_paths_that_scope_nothing_as_always_loaded() {
         require_governs: false,
         max_lines: 5,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let v = RuleValidator::new(&policy);
@@ -1931,6 +1938,7 @@ fn a_double_star_beside_a_real_glob_still_scopes_the_rule() {
         require_governs: false,
         max_lines: 5,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let md = format!("---\npaths: [\"**\", \"src/**\"]\n---\n{}", long_body(10));
@@ -1944,6 +1952,7 @@ fn rule_validator_flags_a_paths_value_that_is_not_globs() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let v = RuleValidator::new(&policy);
@@ -1976,6 +1985,7 @@ fn rule_validator_flags_a_paths_glob_that_does_not_compile() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let v = RuleValidator::new(&policy);
@@ -1995,6 +2005,7 @@ fn rule_validator_slug_distinguishes_rules_in_different_directories() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["style".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -2015,6 +2026,7 @@ fn rule_validator_slug_distinguishes_rules_in_different_directories() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["vendor/style".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -2031,6 +2043,7 @@ fn rule_validator_requires_governs_on_path_scoped_rules_only() {
         require_governs: true,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec!["constitution".into()],
     };
     let v = RuleValidator::new(&policy);
@@ -2062,6 +2075,7 @@ fn rule_validator_shape_checks_a_declared_governs_regardless_of_opt_in() {
         require_governs: false,
         max_lines: 200,
         max_scoped_lines: None,
+        max_first_read_chars: None,
         always_loaded_slugs: vec![],
     };
     let v = RuleValidator::new(&policy);

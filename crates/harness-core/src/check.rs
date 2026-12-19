@@ -144,6 +144,7 @@ impl<'a> ProjectChecker<'a> {
         self.run_permissions_audit(&changed, &mut findings, &mut run, &mut skipped)?;
         self.run_floor_sandbox(&mut findings, &mut run, &mut skipped);
         self.run_always_loaded(&mut findings, &mut run, &mut skipped)?;
+        self.run_first_read(&mut findings, &mut run, &mut skipped)?;
 
         findings.sort_by(|a, b| {
             a.severity
@@ -582,6 +583,61 @@ impl<'a> ProjectChecker<'a> {
             findings.extend(scoped.iter().flat_map(|paths| auditor.audit(paths)));
         }
         run.push("paths-reach".into());
+        Ok(())
+    }
+
+    /// What a first read of each project file puts in a session within
+    /// `[validate.rules] max_first_read_chars` (`first_read`). Where git
+    /// cannot list the project, or an instruction a read loads cannot be
+    /// read — a rule's scope the validators report, a memory file linking out
+    /// of the repository or to nothing — the arm is declared unmeasured in
+    /// `skipped`. Ignores `--since`: a change to one rule moves the load of
+    /// every file it reaches. Counts nothing into `files_scanned`.
+    fn run_first_read(
+        &self,
+        findings: &mut Vec<Finding>,
+        run: &mut Vec<String>,
+        skipped: &mut Vec<SkippedRule>,
+    ) -> Result<()> {
+        let Some(max_chars) = self
+            .config
+            .validate
+            .as_ref()
+            .and_then(|v| v.rules.as_ref())
+            .and_then(|rules| rules.max_first_read_chars)
+        else {
+            skipped.push(SkippedRule {
+                slug: "first-read".into(),
+                reason: "no max_first_read_chars in [validate.rules]".into(),
+            });
+            return Ok(());
+        };
+        let files = match self.project_files() {
+            Ok(files) => files,
+            Err(git::Failure(message)) => {
+                skipped.push(SkippedRule {
+                    slug: "first-read".into(),
+                    reason: format!("the project's files are unlisted: {message}"),
+                });
+                return Ok(());
+            }
+        };
+        match crate::first_read::over_budget(self.working_dir, &files, max_chars) {
+            Ok(over) => findings.extend(over),
+            Err(
+                e @ (Error::ConfigInvalid { .. }
+                | Error::ValidateFrontmatterMalformed { .. }
+                | Error::IoFailure { .. }),
+            ) => {
+                skipped.push(SkippedRule {
+                    slug: "first-read".into(),
+                    reason: format!("the instructions a read loads are unresolved: {e}"),
+                });
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        }
+        run.push("first-read".into());
         Ok(())
     }
 

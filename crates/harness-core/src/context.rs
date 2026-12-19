@@ -14,13 +14,18 @@
 //! target. The memory page does not say whether a trailing `/**` reaches
 //! the matcher or whether case is folded, and a rule named that does not load
 //! costs a reader less than one left out that does.
+//!
+//! [`resolve`] answers for this machine's sessions, a developer's own
+//! `CLAUDE.local.md` included. [`read_loads`] answers what a read of each of
+//! a repository's files loads beyond launch for every clone of it, which is
+//! what a gate holds to a budget.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::always_loaded;
+use crate::always_loaded::{self, MemberKind};
 use crate::config::{self, Config};
 use crate::error::{Error, Result, with_causes};
 use crate::validate::{frontmatter, path_globs, rules};
@@ -320,11 +325,8 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
         .iter()
         .flat_map(|query| [&query.logical, &query.real])
         .collect();
-    // This machine's answer: its own `CLAUDE.local.md` keeps `AGENTS.md` out
-    // of its sessions as a committed `CLAUDE.md` would, and so does a CLAUDE
-    // file above the repository, the filesystem root's excepted.
-    let home = always_loaded::home();
-    let reads_agents_md = always_loaded::machine_reads_agents_md(root, home.as_deref());
+    let sessions = Sessions::ThisMachine;
+    let reads_agents_md = sessions.read_agents_md(root);
     for name in always_loaded::SESSION_CLAUDE_NAMES {
         memory(root, Path::new(name), output)?;
     }
@@ -333,7 +335,117 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
             memory(root, Path::new(name), output)?;
         }
     }
+    for rule in rules(root)? {
+        let covered = match &rule.scope {
+            None => true,
+            Some(scopes) => scope
+                .iter()
+                .any(|target| scopes.iter().any(|paths| paths.matches(target))),
+        };
+        if covered {
+            memory(root, &rule.path, output)?;
+        }
+    }
+    let mut directories = BTreeSet::new();
+    for target in scope {
+        for parent in Path::new(target).ancestors().skip(1) {
+            if !parent.as_os_str().is_empty() {
+                let real = contained(root, &root.join(parent))?;
+                directories.insert(
+                    real.strip_prefix(root)
+                        .expect("contained ancestor")
+                        .to_path_buf(),
+                );
+            }
+        }
+    }
+    for directory in directories {
+        nested_memory(root, &directory, sessions, reads_agents_md, output)?;
+    }
+    Ok(())
+}
 
+/// Whose sessions an answer holds for.
+#[derive(Debug, Clone, Copy)]
+enum Sessions {
+    /// This machine's: its developer's own `CLAUDE.local.md` loads, and keeps
+    /// `AGENTS.md` out of its sessions as a committed `CLAUDE.md` would, and
+    /// so does a CLAUDE file above the repository, the filesystem root's
+    /// excepted.
+    ThisMachine,
+    /// Every clone's, as a gate answers: only what the repository commits
+    /// decides, as `always_loaded` reads it.
+    EveryClone,
+}
+
+impl Sessions {
+    /// Whether these sessions read `AGENTS.md` in the repository at `root`.
+    fn read_agents_md(self, root: &Path) -> bool {
+        match self {
+            Self::ThisMachine => {
+                always_loaded::machine_reads_agents_md(root, always_loaded::home().as_deref())
+            }
+            Self::EveryClone => always_loaded::project_reads_agents_md(root),
+        }
+    }
+
+    /// The memory files a directory below the repository's top loads with a
+    /// file under it.
+    fn nested_names(self) -> &'static [&'static str] {
+        match self {
+            Self::ThisMachine => &["CLAUDE.md", "CLAUDE.local.md"],
+            Self::EveryClone => &["CLAUDE.md"],
+        }
+    }
+
+    /// The CLAUDE files that keep their directory's `AGENTS.md` out.
+    fn claude_names(self) -> &'static [&'static str] {
+        match self {
+            Self::ThisMachine => always_loaded::SESSION_CLAUDE_NAMES,
+            Self::EveryClone => always_loaded::CLAUDE_MEMORY_NAMES,
+        }
+    }
+}
+
+/// The memory files `directory`, below the repository's top at `root`, loads
+/// with a file under it as `sessions` read them, appended to `output`.
+fn nested_memory(
+    root: &Path,
+    directory: &Path,
+    sessions: Sessions,
+    reads_agents_md: bool,
+    output: &mut Vec<PathBuf>,
+) -> Result<()> {
+    for name in sessions.nested_names() {
+        memory(root, &directory.join(name), output)?;
+    }
+    // A directory's `AGENTS.md` loads with a file under it unless the
+    // directory holds a CLAUDE file of its own.
+    let claude_here = sessions
+        .claude_names()
+        .iter()
+        .any(|name| root.join(directory).join(name).is_file());
+    if reads_agents_md && !claude_here {
+        for name in always_loaded::AGENTS_MEMORY_NAMES {
+            memory(root, &directory.join(name), output)?;
+        }
+    }
+    Ok(())
+}
+
+/// A rule under `.claude/rules/`, read once.
+struct Rule {
+    /// Where discovery found it, below the repository's top.
+    path: PathBuf,
+    /// The scopes that together cover what any [`path_globs::Reading`] of its
+    /// `paths:` covers, or `None` for a rule whose `paths:` scopes nothing,
+    /// which loads at launch.
+    scope: Option<Vec<path_globs::PathScope>>,
+}
+
+/// Every rule the repository at `root` holds, in path order, or the failure
+/// of the first whose scope cannot be read as the runtime reads it.
+fn rules(root: &Path) -> Result<Vec<Rule>> {
     let mut rule_paths = Vec::new();
     let directory = root.join(rules::RULE_DIRECTORY);
     let rule_directory = contained(root, &directory)?;
@@ -356,67 +468,147 @@ fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Re
         }
     }
     rule_paths.sort();
-    for path in rule_paths {
-        contained(root, &path)?;
-        let text = std::fs::read_to_string(&path).map_err(|e| io(&path, e))?;
-        let parsed = frontmatter::parse(&text, &path)?
-            .map(|fm| {
-                yaml_serde::from_str::<rules::RuleFrontmatter>(&fm.yaml_text).map_err(|e| {
-                    Error::ValidateFrontmatterMalformed {
-                        path: path.clone(),
-                        message: e.to_string(),
-                    }
+    rule_paths
+        .into_iter()
+        .map(|path| {
+            contained(root, &path)?;
+            let text = std::fs::read_to_string(&path).map_err(|e| io(&path, e))?;
+            let parsed = frontmatter::parse(&text, &path)?
+                .map(|fm| {
+                    yaml_serde::from_str::<rules::RuleFrontmatter>(&fm.yaml_text).map_err(|e| {
+                        Error::ValidateFrontmatterMalformed {
+                            path: path.clone(),
+                            message: e.to_string(),
+                        }
+                    })
                 })
+                .transpose()?;
+            let value = parsed.as_ref().and_then(|fm| fm.paths.as_ref());
+            let mut scope = None;
+            if let Some(value) = value {
+                if !path_globs::is_glob_shaped(value) {
+                    return Err(invalid(
+                        &path,
+                        "paths must be a glob string or a list of strings",
+                    ));
+                }
+                let declared = path_globs::DeclaredPaths::read(value).map_err(|defects| {
+                    invalid(&path, format!("invalid paths glob {}", defects[0]))
+                })?;
+                scope = path_globs::declares_scope(Some(value)).then(|| declared.covering_scopes());
+            }
+            Ok(Rule {
+                path: path.strip_prefix(root).expect("rooted rule").to_path_buf(),
+                scope,
             })
-            .transpose()?;
-        let value = parsed.as_ref().and_then(|fm| fm.paths.as_ref());
-        let mut matches = !path_globs::declares_scope(value);
-        if let Some(value) = value {
-            if !path_globs::is_glob_shaped(value) {
-                return Err(invalid(
-                    &path,
-                    "paths must be a glob string or a list of strings",
-                ));
-            }
-            let declared = path_globs::DeclaredPaths::read(value)
-                .map_err(|defects| invalid(&path, format!("invalid paths glob {}", defects[0])))?;
-            let scopes = declared.covering_scopes();
-            matches |= scope
-                .iter()
-                .any(|target| scopes.iter().any(|paths| paths.matches(target)));
+        })
+        .collect()
+}
+
+/// What a read of each of a repository's files loads beyond what every
+/// session holds from launch, as every clone of it loads them.
+pub(crate) struct ReadLoads {
+    /// Each instruction some read loads, canonical, with the kind of memory
+    /// file the runtime reads it as.
+    pub(crate) instructions: Vec<(PathBuf, MemberKind)>,
+    /// For each file, in the order given, the indices into `instructions` of
+    /// what its read loads, ascending.
+    pub(crate) loads: Vec<Vec<usize>>,
+}
+
+/// [`ReadLoads`] for `files`, project-relative under the repository top
+/// `root`, written with `/`, each one the readings answer for
+/// ([`path_globs::is_answerable`]): every rule whose `paths:` any reading lets
+/// cover the file — under the name it is listed by, or a link's within the
+/// repository — and the memory files each directory above it loads with it,
+/// as [`resolve`] names them, without what one developer's own files decide.
+/// The rules are read once, each scope judged over every file at once, and
+/// each directory's memory files found once.
+pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
+    let root = root.canonicalize().map_err(|e| io(root, e))?;
+    // Each name a file is read by, and the file it names: a link that
+    // resolves to a file is read by that file's name too.
+    let mut names = files.to_vec();
+    let mut named: Vec<usize> = (0..files.len()).collect();
+    for (file, listed) in files.iter().enumerate() {
+        let path = root.join(listed);
+        if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_symlink()) {
+            continue;
         }
-        if matches {
-            memory(root, path.strip_prefix(root).expect("rooted rule"), output)?;
+        let Ok(real) = path.canonicalize() else {
+            continue;
+        };
+        let resolved = real
+            .strip_prefix(&root)
+            .ok()
+            .and_then(Path::to_str)
+            .filter(|resolved| {
+                resolved != listed && path_globs::is_answerable(resolved) && real.is_file()
+            });
+        if let Some(resolved) = resolved {
+            names.push(resolved.to_owned());
+            named.push(file);
         }
     }
-    let mut directories = BTreeSet::new();
-    for target in scope {
-        for parent in Path::new(target).ancestors().skip(1) {
-            if !parent.as_os_str().is_empty() {
-                let real = contained(root, &root.join(parent))?;
-                directories.insert(
-                    real.strip_prefix(root)
-                        .expect("contained ancestor")
-                        .to_path_buf(),
-                );
+    let mut instructions = Vec::new();
+    let mut indices: HashMap<PathBuf, usize> = HashMap::new();
+    let mut index = |path: PathBuf, kind: MemberKind| {
+        *indices.entry(path.clone()).or_insert_with(|| {
+            instructions.push((path, kind));
+            instructions.len() - 1
+        })
+    };
+    let mut loads = vec![BTreeSet::new(); files.len()];
+    let corpus = path_globs::ProjectFiles::new(&names);
+    for rule in rules(&root)? {
+        let Some(scopes) = rule.scope else {
+            continue;
+        };
+        let mut covered = vec![false; names.len()];
+        for scope in &scopes {
+            for (name, hit) in scope.covers_each_file(&corpus).into_iter().enumerate() {
+                covered[name] |= hit;
+            }
+        }
+        if !covered.contains(&true) {
+            continue;
+        }
+        let mut found = Vec::new();
+        memory(&root, &rule.path, &mut found)?;
+        for path in found {
+            let at = index(path, MemberKind::Rule);
+            for name in (0..names.len()).filter(|&name| covered[name]) {
+                loads[named[name]].insert(at);
             }
         }
     }
-    for directory in directories {
-        memory(root, &directory.join("CLAUDE.md"), output)?;
-        memory(root, &directory.join("CLAUDE.local.md"), output)?;
-        // A directory's `AGENTS.md` loads with a file under it unless the
-        // directory holds a CLAUDE file of its own.
-        let claude_here = always_loaded::SESSION_CLAUDE_NAMES
-            .iter()
-            .any(|name| root.join(&directory).join(name).is_file());
-        if reads_agents_md && !claude_here {
-            for name in always_loaded::AGENTS_MEMORY_NAMES {
-                memory(root, &directory.join(name), output)?;
+    let sessions = Sessions::EveryClone;
+    let reads_agents_md = sessions.read_agents_md(&root);
+    let mut by_directory: HashMap<&Path, Vec<usize>> = HashMap::new();
+    for (name, path) in names.iter().enumerate() {
+        for directory in Path::new(path).ancestors().skip(1) {
+            if directory.as_os_str().is_empty() {
+                continue;
             }
+            if !by_directory.contains_key(directory) {
+                let mut found = Vec::new();
+                nested_memory(&root, directory, sessions, reads_agents_md, &mut found)?;
+                let found = found
+                    .into_iter()
+                    .map(|path| index(path, MemberKind::Memory))
+                    .collect();
+                by_directory.insert(directory, found);
+            }
+            loads[named[name]].extend(&by_directory[directory]);
         }
     }
-    Ok(())
+    Ok(ReadLoads {
+        instructions,
+        loads: loads
+            .into_iter()
+            .map(|load| load.into_iter().collect())
+            .collect(),
+    })
 }
 
 #[cfg(test)]

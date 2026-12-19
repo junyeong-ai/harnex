@@ -6,7 +6,8 @@
 //! skill, command and agent. [`resolve`] reads that set as the Claude Code
 //! documentation describes it and counts what each member contributes, so a
 //! budget can be held over the whole set rather than over one rule file at a
-//! time ([`over_budget`]).
+//! time ([`over_budget`]). [`resolve_with_reads`] counts, the same way, what
+//! each instruction a read of a file loads adds on top of it.
 //!
 //! The reading mirrors what the pages state. Where a page is silent it takes
 //! the reading that counts what may load, since an under-count is the false
@@ -242,8 +243,31 @@ pub fn resolve(project: &Path) -> Result<AlwaysLoaded> {
     resolve_under(project, home.as_deref())
 }
 
+/// The set [`resolve`] reads for `project`, and what each of `reads` adds to
+/// it: an instruction that loads once a session reads a file it governs — a
+/// rule, whatever its `paths:` scopes, or a memory file — counted as a member
+/// is, with every file its imports reach, less each file the set already
+/// counts.
+pub(crate) fn resolve_with_reads(
+    project: &Path,
+    reads: &[(PathBuf, MemberKind)],
+) -> Result<(AlwaysLoaded, Vec<Vec<Member>>)> {
+    let home = home();
+    walk_under(project, home.as_deref(), reads)
+}
+
 /// [`resolve`] for a user whose home directory is `home`, canonical.
 fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
+    Ok(walk_under(project, home, &[])?.0)
+}
+
+/// [`resolve_with_reads`] for a user whose home directory is `home`,
+/// canonical.
+fn walk_under(
+    project: &Path,
+    home: Option<&Path>,
+    reads: &[(PathBuf, MemberKind)],
+) -> Result<(AlwaysLoaded, Vec<Vec<Member>>)> {
     let project = canonical_root(project)?;
     let levels = levels(&project);
     // The home directory's `.claude/` is the user's: its memory, rules,
@@ -255,21 +279,8 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         .filter(|level| Some(*level) != home)
         .collect();
     let settings = ProjectSettings::read(&project)?;
-    let mut walk = Walk {
-        top: levels.last().expect("a project is its own first level"),
-        project: &project,
-        excludes: &settings.excludes,
-        listing_cap: settings.listing_cap,
-        overrides: &settings.skill_overrides,
-        seen: HashMap::new(),
-        counted: HashSet::new(),
-        examined: BTreeSet::new(),
-        listed: HashSet::new(),
-        agents: HashSet::new(),
-        members: Vec::new(),
-        unmeasured: BTreeSet::new(),
-        punctuated: BTreeSet::new(),
-    };
+    let top = levels.last().expect("a project is its own first level");
+    let mut walk = Walk::new(top, &project, &settings);
 
     let own = |path: &PathBuf| user_dir.as_ref().is_none_or(|dir| !path.starts_with(dir));
     let names = memory_names(reads_agents_md(&levels, CLAUDE_MEMORY_NAMES, home));
@@ -307,6 +318,19 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         }
     }
 
+    // Each read is walked on its own from what launch counted, so what one
+    // read adds never hides what another adds.
+    let added = reads
+        .iter()
+        .map(|(path, kind)| {
+            let mut read = Walk::new(top, &project, &settings);
+            read.counted = walk.counted.clone();
+            read.on_read = true;
+            read.memory_file(path, *kind, 0);
+            read.members
+        })
+        .collect();
+
     let Walk {
         mut members,
         unmeasured,
@@ -314,13 +338,14 @@ fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
         ..
     } = walk;
     members.sort_by(|a, b| b.chars.cmp(&a.chars).then_with(|| a.path.cmp(&b.path)));
-    Ok(AlwaysLoaded {
+    let set = AlwaysLoaded {
         total_chars: members.iter().map(|m| m.chars).sum(),
         members,
         unmeasured: unmeasured.into_iter().collect(),
         unread_excludes: settings.excludes.unread.clone(),
         punctuated_imports: punctuated.into_iter().collect(),
-    })
+    };
+    Ok((set, added))
 }
 
 /// Whether `dir` is the top of a repository: it holds `.git` — the directory,
@@ -703,6 +728,30 @@ struct Walk<'a> {
     /// lookup rather than a scan of everything named so far.
     unmeasured: BTreeSet<Unmeasured>,
     punctuated: BTreeSet<PunctuatedImport>,
+    /// Whether a rule loads whatever its `paths:` scopes: the walk counts what
+    /// a read of a file the rule covers brings in.
+    on_read: bool,
+}
+
+impl<'a> Walk<'a> {
+    fn new(top: &'a Path, project: &'a Path, settings: &'a ProjectSettings) -> Self {
+        Self {
+            top,
+            project,
+            excludes: &settings.excludes,
+            listing_cap: settings.listing_cap,
+            overrides: &settings.skill_overrides,
+            seen: HashMap::new(),
+            counted: HashSet::new(),
+            examined: BTreeSet::new(),
+            listed: HashSet::new(),
+            agents: HashSet::new(),
+            members: Vec::new(),
+            unmeasured: BTreeSet::new(),
+            punctuated: BTreeSet::new(),
+            on_read: false,
+        }
+    }
 }
 
 impl Walk<'_> {
@@ -752,12 +801,12 @@ impl Walk<'_> {
 
     /// A memory file and what it imports, and whether the runtime reads it:
     /// not excluded, and for a `CLAUDE.md` or the project instructions,
-    /// within [`CLAUDE_MD_LIMIT`]. It counts once, on the first
-    /// route that may load it: a rule only where its `paths:` scopes nothing,
-    /// `CLAUDE.md` and an import always. Its imports resolve against the
-    /// directory its content lives in, and are followed whether or not the
-    /// file itself loads; reached again at a shallower hop than before, they
-    /// are followed again from there.
+    /// within [`CLAUDE_MD_LIMIT`]. It counts once, on the first route that
+    /// may load it: a rule only where its `paths:` scopes nothing or the walk
+    /// is a read's, `CLAUDE.md` and an import always. Its imports resolve
+    /// against the directory its content lives in, and are followed whether
+    /// or not the file itself loads; reached again at a shallower hop than
+    /// before, they are followed again from there.
     fn memory_file(&mut self, path: &Path, kind: MemberKind, depth: usize) -> bool {
         if self.excludes.matches(path, kind) {
             return false;
@@ -781,8 +830,9 @@ impl Walk<'_> {
         self.examined.insert((target.clone(), kind));
         let read = read_memory(&source.body, kind == MemberKind::Memory);
         let text = runtime_trim(&read.text);
-        let loads =
-            kind != MemberKind::Rule || !path_globs::declares_scope(source.fields.get("paths"));
+        let loads = kind != MemberKind::Rule
+            || self.on_read
+            || !path_globs::declares_scope(source.fields.get("paths"));
         if loads && !text.is_empty() && self.counted.insert(target.clone()) {
             self.admit(kind, path, &target, text);
         }

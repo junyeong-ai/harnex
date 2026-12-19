@@ -382,6 +382,14 @@ pub struct RulesPolicy {
     /// review-for-domain-mixing prompt; the finding is advisory either way.
     #[serde(default)]
     pub max_scoped_lines: Option<usize>,
+    /// Opt-in character budget for what one read of a project file puts in
+    /// a session: the always-loaded set plus the path-scoped rules and nested
+    /// memory files the read brings in, each counted as the always-loaded
+    /// budget counts a member (`harness_core::first_read`). `None` (the
+    /// default) measures nothing. One number covers a broad glob too: a rule
+    /// reaching most files raises the load of every one of them.
+    #[serde(default)]
+    pub max_first_read_chars: Option<usize>,
     /// Rule slugs that may omit `paths:` frontmatter (always-loaded).
     #[serde(default)]
     pub always_loaded_slugs: Vec<String>,
@@ -561,6 +569,42 @@ impl Config {
         self.validate_lifecycle()?;
         self.validate_guard()?;
         self.validate_session()?;
+        self.validate_first_read()?;
+        Ok(())
+    }
+
+    /// A first-read budget holds every read, so it is positive and no
+    /// smaller than the always-loaded budget: each read carries that whole
+    /// set, and a smaller first-read budget would refuse a set the
+    /// always-loaded budget accepts.
+    fn validate_first_read(&self) -> Result<()> {
+        let Some(validate) = &self.validate else {
+            return Ok(());
+        };
+        let Some(budget) = validate.rules.as_ref().and_then(|r| r.max_first_read_chars) else {
+            return Ok(());
+        };
+        if budget == 0 {
+            return Err(Error::ConfigInvalid {
+                message: "[validate.rules] max_first_read_chars must be at least 1: a read of \
+                          any file carries what every session holds"
+                    .into(),
+                location: None,
+            });
+        }
+        if let Some(always) = &validate.always_loaded
+            && budget < always.max_chars
+        {
+            return Err(Error::ConfigInvalid {
+                message: format!(
+                    "[validate.rules] max_first_read_chars={budget} is below \
+                     [validate.always_loaded] max_chars={}: every read carries the whole \
+                     always-loaded set, so the two budgets disagree about how large it may be",
+                    always.max_chars
+                ),
+                location: None,
+            });
+        }
         Ok(())
     }
 
@@ -1221,6 +1265,33 @@ mod tests {
                 parse(&with(bad)).unwrap_err().code(),
                 ErrorCode::ConfigInvalid,
                 "`{bad}` must be rejected — a budget that silently fails to parse holds nothing"
+            );
+        }
+    }
+
+    #[test]
+    fn first_read_budget_rejects_zero_and_a_number_below_the_always_loaded_budget() {
+        let with = |body: &str| format!("[validate.rules]\n{body}\n");
+        assert!(parse(&with("max_first_read_chars = 60000")).is_ok());
+        assert!(
+            parse(&format!(
+                "{}[validate.always_loaded]\nmax_chars = 40000\n",
+                with("max_first_read_chars = 40000")
+            ))
+            .is_ok()
+        );
+        for bad in [
+            with("max_first_read_chars = 0"),
+            with("max_first_read_chars = -1"),
+            format!(
+                "{}[validate.always_loaded]\nmax_chars = 40000\n",
+                with("max_first_read_chars = 39999")
+            ),
+        ] {
+            assert_eq!(
+                parse(&bad).unwrap_err().code(),
+                ErrorCode::ConfigInvalid,
+                "`{bad}` must be rejected"
             );
         }
     }

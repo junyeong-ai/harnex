@@ -528,6 +528,24 @@ impl PathScope {
         covered
     }
 
+    /// Whether the scope covers each of the project's files, in their order,
+    /// each directory judged once.
+    pub(crate) fn covers_each_file(&self, files: &ProjectFiles) -> Vec<bool> {
+        let mut covered: Vec<bool> = Vec::with_capacity(files.directories.len());
+        for directory in &files.directories {
+            let above = directory.parent.is_some_and(|at| covered[at]);
+            covered.push(above || self.ignores_segments(&directory.segments, true));
+        }
+        files
+            .files
+            .iter()
+            .map(|file| {
+                file.parent.is_some_and(|at| covered[at])
+                    || self.ignores_segments(&file.segments, false)
+            })
+            .collect()
+    }
+
     fn ignores(&self, path: &str, directory: bool) -> bool {
         self.ignores_segments(&units(path), directory)
     }
@@ -545,16 +563,20 @@ impl PathScope {
 }
 
 /// The project's files as the readings match them: each file and each
-/// directory above one split into segments once.
+/// directory above one split into segments once, so a scope judged over every
+/// file judges each directory once rather than once per file under it.
 pub(crate) struct ProjectFiles {
     files: Vec<Node>,
-    /// Every directory above a file.
+    /// Every directory above a file, each after the one it lies in.
     directories: Vec<Node>,
 }
 
-/// A file or a directory, its segments in UTF-16 code units.
+/// A file or a directory: its segments in UTF-16 code units, and the index
+/// in [`ProjectFiles::directories`] of the directory it lies in, `None` at the
+/// project's root.
 struct Node {
     segments: Vec<Vec<u16>>,
+    parent: Option<usize>,
 }
 
 impl ProjectFiles {
@@ -569,8 +591,15 @@ impl ProjectFiles {
                 directory = parent(directory);
             }
         }
+        // In path order a directory sorts before every path below it.
+        let at: HashMap<&str, usize> = above
+            .iter()
+            .enumerate()
+            .map(|(index, directory)| (*directory, index))
+            .collect();
         let node = |path: &str| Node {
             segments: units(path),
+            parent: at.get(parent(path)).copied(),
         };
         Self {
             directories: above.iter().map(|directory| node(directory)).collect(),
