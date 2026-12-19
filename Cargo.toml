@@ -39,6 +39,10 @@ httparse = "1"
 percent-encoding = "2"
 getrandom = "0.4"
 schemars = { version = "1.2.3", features = ["preserve_order", "semver1"] }
+# Whether the pipe `ask serve` was told to end with has closed, asked without
+# waiting. The standard library has no such question short of a thread blocked
+# on the read, and tempfile already brings this crate in.
+rustix = { version = "1", default-features = false, features = ["std", "event"] }
 # git on macOS lists names composed and the file system may not; this is
 # what compares the two.
 unicode-normalization = "0.1"

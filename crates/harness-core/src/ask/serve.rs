@@ -1,14 +1,17 @@
 //! One decision page served on 127.0.0.1 until an answer set arrives, taken
-//! or refused whole because a source changed since the page was served, or
-//! the time given runs out.
+//! or refused whole because a source changed since the page was served, the
+//! time given runs out, or the input it was told to end with closes.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 
 use super::answers::{self, Named, Outcome};
 use super::asks::Asks;
@@ -87,6 +90,13 @@ pub struct Serving<'a> {
     /// What the asks file's `sources` resolve against.
     pub base: &'a Path,
     pub within: Duration,
+    /// An input whose other end a program holds open for as long as it wants
+    /// the page: serving ends when it closes. The system closes it however
+    /// that program ends, so a page never outlives the one reading its
+    /// answers. Asked for rather than read off the parent process or standard
+    /// input, since a person who leaves the command in the background, or
+    /// gives it no input, still means to answer.
+    pub until: Option<BorrowedFd<'a>>,
 }
 
 /// Serve the page until it settles, then stop. `announce` hears the address
@@ -155,7 +165,11 @@ fn serve_under(
     let mut open: Vec<Connection> = Vec::new();
     let mut settled: Option<Outcome> = None;
     loop {
-        if Instant::now() >= deadline {
+        let ended = match serving.until {
+            Some(input) => closed(input)?,
+            None => false,
+        };
+        if ended || Instant::now() >= deadline {
             return Ok(settled.unwrap_or(Outcome::Unanswered { url }));
         }
         let mut moved = settled.is_none() && admit(&listener, &mut open, limits)?;
@@ -253,6 +267,31 @@ fn admit(listener: &TcpListener, open: &mut Vec<Connection>, limits: &Limits) ->
         }
     }
     Ok(moved)
+}
+
+/// Whether nothing holds the other end of `input`, without waiting for it.
+/// What is written there meanwhile is dropped.
+fn closed(input: BorrowedFd<'_>) -> Result<bool> {
+    let failed = |errno: Errno| Error::IoFailure {
+        path: PathBuf::from("(the input serving ends with)"),
+        source: errno.into(),
+    };
+    let mut polled = [PollFd::new(&input, PollFlags::IN)];
+    match poll(&mut polled, Some(&Timespec::default())) {
+        Ok(0) | Err(Errno::INTR) => return Ok(false),
+        Ok(_) => {}
+        Err(errno) => return Err(failed(errno)),
+    }
+    // What macOS cannot poll, the null device for one, holds nothing open, and
+    // a read of it could wait.
+    if polled[0].revents().contains(PollFlags::NVAL) {
+        return Ok(true);
+    }
+    match rustix::io::read(input, &mut [0u8; 4096]) {
+        Ok(read) => Ok(read == 0),
+        Err(Errno::INTR | Errno::AGAIN) => Ok(false),
+        Err(errno) => Err(failed(errno)),
+    }
 }
 
 fn read_sources(asks: &Asks, base: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>> {
@@ -527,6 +566,8 @@ fn send(stream: &mut TcpStream, reply: &[u8], sent: &mut usize) -> Sent {
 
 #[cfg(test)]
 mod tests {
+    use std::io::PipeReader;
+    use std::os::fd::AsFd;
     use std::sync::mpsc;
     use std::thread::JoinHandle;
 
@@ -545,6 +586,10 @@ mod tests {
     /// A page beside a file larger than any socket buffer holds, served under
     /// `limits` for `within`.
     fn start(within: Duration, limits: Limits) -> Served {
+        start_until(within, limits, None)
+    }
+
+    fn start_until(within: Duration, limits: Limits, until: Option<PipeReader>) -> Served {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("page.html"), "<p>x</p>").unwrap();
         std::fs::write(dir.path().join("large.bin"), vec![0u8; 32 << 20]).unwrap();
@@ -557,6 +602,7 @@ mod tests {
                 asks: &asks,
                 base: &root,
                 within,
+                until: until.as_ref().map(AsFd::as_fd),
             };
             serve_under(
                 &serving,
@@ -642,6 +688,20 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn a_page_ends_when_the_input_it_was_given_closes_and_not_before() {
+        let (input, mut held) = std::io::pipe().unwrap();
+        let served = start_until(Duration::from_secs(60), LIMITS, Some(input));
+        held.write_all(b"not an answer\n").unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(served.status("page/page.html"), "HTTP/1.1 200");
+        let closed = Instant::now();
+        drop(held);
+        let outcome = served.ended.join().unwrap().unwrap();
+        assert!(matches!(outcome, Outcome::Unanswered { .. }), "{outcome:?}");
+        assert!(closed.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

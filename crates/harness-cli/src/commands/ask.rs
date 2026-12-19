@@ -1,5 +1,6 @@
 use std::io::Write;
 use std::num::NonZeroU32;
+use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -32,6 +33,13 @@ pub enum AskCommand {
         /// opened there as `localhost` or `127.0.0.1` on any port
         #[arg(long)]
         no_open: bool,
+        /// End unanswered once standard input closes. For a program that
+        /// starts this command with a pipe as its input and holds the other
+        /// end: the system closes it however that program ends, so no page
+        /// stays up taking answers nothing reads. What is written to the pipe
+        /// is ignored
+        #[arg(long)]
+        until_stdin_closes: bool,
     },
     /// Whether answers taken earlier still hold against the asks as they read
     /// now. Exits 0 when every one does, 1 otherwise
@@ -66,14 +74,17 @@ pub fn run<W: Write>(cmd: AskCommand, out: &mut W) -> Result<ExitCode> {
             asks,
             within,
             no_open,
+            until_stdin_closes,
         } => {
             let base = working_dir()?;
             let asks = Asks::read(&asks)?;
+            let stdin = std::io::stdin();
             let serving = Serving {
                 page: &page,
                 asks: &asks,
                 base: &base,
                 within: Duration::from_secs(u64::from(within.get()) * 60),
+                until: until_stdin_closes.then(|| stdin.as_fd()),
             };
             let browser: Option<&dyn Browser> = (!no_open).then_some(&SystemBrowser);
             let outcome = serve(&serving, browser, &mut |url| {

@@ -220,6 +220,7 @@ dependencies = [
  "percent-encoding",
  "pulldown-cmark",
  "regex",
+ "rustix",
  "schemars",
  "semver",
  "serde",

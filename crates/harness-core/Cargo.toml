@@ -24,6 +24,7 @@ walkdir.workspace = true
 httparse.workspace = true
 percent-encoding.workspace = true
 getrandom.workspace = true
+rustix.workspace = true
 schemars.workspace = true
 unicode-normalization.workspace = true
 

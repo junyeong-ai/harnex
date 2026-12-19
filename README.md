@@ -239,7 +239,7 @@ harnex guard telemetry-emit                           # PostToolUse: record a ha
                                                       # invocation (silent, never blocks)
 
 harnex ask serve <page> <asks.json> [--within <min>]  # a decision page on 127.0.0.1: ends on
-                 [--no-open]                          # an answer set, taken or stale, or time
+                 [--no-open] [--until-stdin-closes]   # an answer set, taken or stale, or time
 harnex ask current <answered.json> <asks.json>        # which earlier answers still hold now
 harnex ask words <locale>                             # every sentence serve may put on a page
 
@@ -372,7 +372,10 @@ made from, read from the working directory.
 The page's directory, apart from anything under a dot-name, is served on
 127.0.0.1 under a random path, the address goes to stderr and the browser, and
 the command ends on one answer set (exit 0), an answer set sent after a source
-changed (`stale`, exit 1), or `--within` minutes (`unanswered`, exit 1). Each
+changed (`stale`, exit 1), or `--within` minutes (`unanswered`, exit 1). A
+program that serves the page for its own use starts it with a pipe as standard
+input and `--until-stdin-closes`: the page then ends `unanswered` with that
+program, however it ends, rather than taking an answer nothing reads. Each
 answer returns with the version, label and answers its ask showed, so
 `ask current` can tell, when the answers are recorded, which still hold
 against the asks as they read then. `serve` takes a set asked together whole

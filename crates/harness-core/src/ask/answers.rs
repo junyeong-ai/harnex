@@ -44,7 +44,7 @@ pub enum Outcome {
     Stale {
         url: String,
     },
-    /// No answer set arrived in time.
+    /// No answer set arrived before serving ended.
     Unanswered {
         url: String,
     },

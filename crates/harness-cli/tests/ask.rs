@@ -249,6 +249,43 @@ fn the_deadline_is_the_minutes_given_from_now() {
     assert_eq!(served.finish().0, 0);
 }
 
+/// A page ends with the program that holds its input, and only when asked to:
+/// a person who starts it with no input at all still has it to answer.
+#[test]
+fn a_page_told_to_ends_when_its_standard_input_closes() {
+    let dir = project();
+    let mut served = Served::start(
+        serve(dir.path())
+            .args(["--no-open", "--until-stdin-closes"])
+            .stdin(Stdio::piped()),
+    );
+    assert!(
+        served
+            .request("GET", "page/page.html", "")
+            .contains(" 200 ")
+    );
+    drop(served.child.0.stdin.take());
+    let (code, envelope) = served.finish();
+    assert_eq!(code, 1, "{envelope}");
+    assert_eq!(envelope["data"]["outcome"], "unanswered");
+
+    let out = serve(dir.path())
+        .args(["--no-open", "--until-stdin-closes"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "no input is a closed one");
+
+    let served = Served::start(serve(dir.path()).arg("--no-open").stdin(Stdio::null()));
+    std::thread::sleep(Duration::from_millis(100));
+    served.request(
+        "POST",
+        "answers",
+        r#"{"answers": [{"id": "approved:기준", "answer": "승인"}]}"#,
+    );
+    assert_eq!(served.finish().0, 0);
+}
+
 #[test]
 fn the_words_printed_for_a_locale_are_the_words_its_page_is_served() {
     let dir = project();
