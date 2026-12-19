@@ -1,101 +1,59 @@
 ---
-description: "Periodic harness hygiene pass: gather what recurred since the last pass — the repeated instructions and gaps `/harnex:measure` reports, and the lessons commit bodies carry — judge each candidate against the governance rubric, land the promotions as rule edits, and run the retirement sweep. Reads `git log`, `harnex telemetry report` and `harnex lifecycle retire`; writes rules and deletes retired artifacts."
-when_to_use: "Run on the team's own cadence — a retro, a release, the landing of a large change — or when the corpus has visibly drifted: a rule cites a symbol that no longer exists, two rules state the same contract, the same retirement candidate keeps reappearing. Manual only, because it edits rules and deletes artifacts and an unintended pass is not undone by re-running it. Distinct from `harnex check` (the gate, run every commit) and `harnex audit` (spec drift in generated wiring, read-only) — this is the corpus, and it writes."
-argument-hint: "[--since <date>]  — omit to read from the last pass"
+description: "Harness hygiene pass: gathers the lessons that recurred since the last pass and the artifacts that may have outlived their use, puts each to the operator, and commits what they decide as rule edits and deletions."
+argument-hint: "[--since <date>]  — omit to start at the last pass"
 disable-model-invocation: true
-allowed-tools: Read Edit Write Glob Grep AskUserQuestion Bash(harnex *) Bash(git log *) Bash(git show *) Bash(git diff *) Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git rm *)
+allowed-tools: Read Edit Write Glob Grep AskUserQuestion Bash(harnex *) Bash(git add *) Bash(git commit *) Bash(git rm *)
 ---
 
 # harness-curate
 
-The promotion-and-retirement loop `.claude/rules/governance.md` describes,
-executed. That rule owns the rubric; this skill gathers the candidates, drives
-the commands and lands the results, and never restates a bar the rule already
-sets.
+Read `.claude/rules/governance.md` first. It sets the bar for a promotion and
+for a retirement; this skill gathers the candidates, takes the operator's
+decision on each and lands it.
 
 ## 1. Gather
 
-Candidates are read where the work left them, since the last pass — the date
-the invocation names, the commit that last moved the curate routine's `when:`
-where the routines pattern schedules one, or else the date the operator gives:
+The pass starts at the date the invocation gives, or at the commit that last
+moved the `when:` of the routine that schedules this pass. With neither, ask the
+operator for a date.
 
-- **What the operator repeats.** The candidates the latest `/harnex:measure`
-  report names: instructions retyped across sessions and gaps the operator
-  filled by hand, read from the transcripts Claude Code keeps. It is a command
-  the operator runs — ask for its report, or for a run over the window with
-  `--project` on this project, rather than reading transcripts by hand. Count
-  only a report whose window section names that scope: an unscoped one spans
-  every project on the machine, so it gives no sightings here.
-- **What the work taught.** Commit bodies over the window,
-  `git log --since <date>`, hold the new sightings: a lesson seen once is
-  written there by the change that met it. For each, search the whole
-  history's commit bodies for an earlier sighting of the same lesson —
-  `git log --grep <term>` on its key terms, or `git log` read without
-  `--since` — because a first sighting committed before the last pass pairs
-  with one after it, and one lesson in two wordings is still one lesson. The
-  same lesson in another commit, or in a measure candidate, is a second
-  sighting.
+- **What the operator repeats.** Take the candidates of the latest
+  `/harnex:measure` report that was run with `--project` on this project. Only
+  the operator can run that command, so ask for the report, or for a run. A
+  report without that scope covers every project on the machine and gives no
+  sighting here.
+- **What the work taught.** Read the commit bodies since the start with
+  `git log --since <date>`. For each lesson, search the whole history for an
+  earlier sighting with `git log --grep <term>`: the first one may be older than
+  the last pass and worded differently.
+- **What may go.** Run `harnex lifecycle retire`. It judges only the kinds in
+  `kinds_processed`. Judge by hand, as the rule's retirement section says, every
+  artifact no such kind covers and every one of a kind in `kinds_skipped`, and
+  give that entry's reason as the limit of the judgment. With the
+  `retire-no-kinds` warning it judged nothing, which does not say that nothing
+  is ready to go.
 
-Then the retirement side, deterministic, and none of it invents text:
+When the start leaves nothing to read, say so and promote nothing. A lesson seen
+once stays in its commit body, unless the damage could not be undone.
 
-```
-harnex telemetry report        # per-Kind counts; never a retirement verdict
-harnex lifecycle retire        # Stale / NoConsumers / Silent verdicts
-```
+## 2. Decide
 
-Silence is reported only for a kind that declares the record naming its
-artifacts; any other reads as unmeasured, which is not a candidate. The sweep
-judges only what it classifies. Apply the retirement conditions in
-`.claude/rules/governance.md` by hand to every other artifact: each one no
-glob of a kind in `kinds_processed` covers — all of them when the sweep
-carries the `retire-no-kinds` warning, which also means reporting that it did
-not run, never that nothing is ready to retire — and each one of a
-non-foundation kind in `kinds_skipped`, with that entry's reason stated as the
-limit of the judgment.
+Count the sessions and commits a lesson was seen in, not how often it was said.
 
-No report scoped to this project and no commit over the window is a pass with
-nothing to read — say so, with the window. A lesson seen once is not a candidate yet; it waits in
-its commit body for a second sighting. A pass that always finds something to
-promote is a pass that has started inventing.
-
-## 2. Judge
-
-Read `.claude/rules/governance.md` and apply its promotion gate to each
-candidate, and its retirement section to each retirement verdict and each
-artifact step 1 sent to be judged by hand. Two failure modes to name out loud rather than resolve silently:
-
-- **A candidate that only the model wants.** The rubric's bar is evidence
-  across independent contexts. Count the sessions and commits a candidate was
-  seen in, not how often it was said: one vivid session quoted twice is one
-  sighting.
-- **A retirement verdict on a foundation artifact.** Those are exempt. If the
-  sweep keeps proposing one, the exemption list is what needs the edit.
-
-Bring the operator each candidate with its sightings and your reading of it.
-The decision and its reason are theirs, not yours — carry what they said, not
-a paraphrase that improves it. What they decline needs no record: a candidate
-that recurs is cheap to judge again.
+Show the operator each candidate with its sightings, your reading of it and where
+it would go, and each retirement with its signals and what they cannot show. Ask
+for the decision and the reason. When they give no reason, the commit body says
+that none was given.
 
 ## 3. Land
 
-**Promoting**: write the artifact in the tier the rubric assigns —
-enforced-vs-advisory decides between a hook, a `permissions.deny` rule, and a
-path-scoped rule. A promotion that lands in the wrong tier is worse than none:
-guidance in a blocking gate produces false positives, and an invariant in prose
-produces nothing. The body of its commit carries the sightings — where each
-was seen — and the operator's reason, verbatim.
+Make one commit per decision, so that a wrong one reverts alone. Its body names
+where each sighting was, by commit or by session date, and the operator's reason.
+Leave out what the operator typed in a session unless they agree to it: the
+history is shared.
 
-**Retiring**: delete the artifact as the retirement section of
-`.claude/rules/governance.md` says, then remove every reference to it —
-`CLAUDE.md`, `.claude/settings.json`, other rules, hook wiring. Grep the slug
-before you claim it is gone. An artifact that is deleted but still cited is
-worse than one that was left alone, because the citation now leads nowhere.
-The commit body records the retirement and its reason.
-
-One commit per decision, so a promotion that turns out wrong is revertible
-without unpicking the rest of the pass.
+After a removal, grep for the slug. A reference that is left leads nowhere.
 
 ## 4. Verify
 
-`harnex check` must pass on the result. A pass that leaves the harness failing
-its own gate has not finished.
+`harnex check` passes on the result.
