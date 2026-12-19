@@ -272,10 +272,9 @@ impl Authorship {
 
 /// A tool call the runtime refused to run.
 ///
-/// `kind` stays a string. The runtime's two observed values separate the
-/// harness refusing (`permission-rule`) from the operator refusing
-/// (`user-rejected`), and a third value shipped upstream should appear as its
-/// own row rather than be dropped by an enum that has not heard of it.
+/// `kind` stays a string, because the vocabulary is upstream: a value this
+/// build has not seen appears as its own row rather than being dropped by an
+/// enum. [`super::harness::DenialGroup::kind`] says what the observed ones cover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Denial {
     pub kind: String,

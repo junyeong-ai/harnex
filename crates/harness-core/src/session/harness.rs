@@ -135,8 +135,10 @@ pub struct Span {
 /// Tool calls the runtime refused, by who refused and what was called.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DenialGroup {
-    /// The runtime's own denial kind — `permission-rule` when the harness
-    /// refused, `user-rejected` when the operator did.
+    /// The runtime's own denial kind: `permission-rule` when a rule refused,
+    /// and `user-rejected` both when the operator did and when a call only
+    /// lacked an approval, which the message text alone tells apart. None names
+    /// the rule behind a refusal.
     pub kind: String,
     /// `None` when the call that was denied is not in the same transcript.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -208,12 +210,13 @@ pub struct HarnessFacts {
     pub invocations: Vec<AssetInvocation>,
     /// Most characters first — the cost of having the rule, not its rank.
     pub rule_loads: Vec<RuleLoadGroup>,
-    /// Most milliseconds first.
+    /// Hooks that ran at a Stop event, most milliseconds first. A hook on any
+    /// other event has no row, however often it ran.
     pub hooks: Vec<HookCost>,
     pub stops: usize,
     pub hook_errors: usize,
-    /// Stops these hooks held the agent through. A hook spending wall-clock
-    /// with this at zero bought nothing it was installed to buy.
+    /// Stops these hooks held the agent through. Zero is also what a hook that
+    /// reports rather than blocks leaves, so it says nothing of what one bought.
     pub prevented_continuations: usize,
 }
 

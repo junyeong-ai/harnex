@@ -108,9 +108,9 @@ pub struct PromptFacts {
     pub within_sessions: Repetition,
     /// Paragraphs written again in a session that did not yet hold them.
     ///
-    /// A second session received text a first one already had. Whether any
-    /// harness held it is not observable here — project memory loaded on every
-    /// turn is never attached to one, so it appears nowhere in a transcript.
+    /// A second session received text a first one already had. Whether a
+    /// harness already held it is not counted here: `harness.rule_loads` lists
+    /// the memory the transcript records the runtime attaching.
     ///
     /// `None` where the window holds instructions from fewer than two
     /// sessions: a paragraph cannot be written again in a session the window
