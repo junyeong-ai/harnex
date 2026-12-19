@@ -16,16 +16,10 @@ use std::path::{Path, PathBuf};
 use harness_core::audit::AuditFindingSlug;
 
 /// The documents that must explain every slug, and what each is for.
-const SLUG_DOCS: &[(&str, &str)] = &[
-    (
-        "plugins/harnex/SKILL.md",
-        "the plugin's audit mode presents these findings to an operator",
-    ),
-    (
-        ".claude/rules/audit.md",
-        "the editing contract for the audit module",
-    ),
-];
+const SLUG_DOCS: &[(&str, &str)] = &[(
+    "plugins/harnex/SKILL.md",
+    "the plugin's audit mode presents these findings to an operator",
+)];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")

@@ -17,7 +17,7 @@
 //!   loader can read.
 //! - [`audit_preload`]: a project skill listed under `skills` can be preloaded.
 //!   It reads a second file, so `check` runs it outside this validator.
-//! - `hooks` keys are in `KNOWN_HOOK_EVENTS`.
+//! - `hooks` is a mapping whose keys are in `KNOWN_HOOK_EVENTS`.
 //! - Opt-in via `AgentsPolicy.reject_unknown_keys`: a key outside
 //!   `KNOWN_AGENT_KEYS`.
 //!

@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/harness-core/src/**/mod.rs"
+  - ".claude/rules/*.md"
 governs:
   concept: the module doc contract
   live_truth:
@@ -28,3 +29,7 @@ declares modules, with no behavior to document):
 
 The negative-space section is non-optional. It defines the module's
 contract by what it deliberately excludes.
+
+A module's doc argues its behaviour; a rule in `.claude/rules/` holds only what
+crosses files and the steps no compiler or test forces, so neither restates the
+other.

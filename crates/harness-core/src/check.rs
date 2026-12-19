@@ -1,9 +1,8 @@
 //! # check — unified validation gate
 //!
-//! Runs every enabled validator (rules, skills, settings, evidence,
-//! permission audit, the floor's sandbox projection) over the
-//! configured surfaces and emits a single aggregated `CheckOutcome`
-//! envelope. Each finding's `slug` attributes it to the producing validator.
+//! Runs every validator and cross-file arm the config enables and emits a
+//! single aggregated `CheckOutcome` envelope. Each finding's `slug` attributes
+//! it to the arm that produced it.
 //!
 //! `--since <git-ref>` restricts file-local checks to changed files. A changed
 //! configuration revalidates every surface; cross-file checks run in full.
@@ -359,6 +358,9 @@ impl<'a> ProjectChecker<'a> {
         Ok(())
     }
 
+    /// Every claim the surfaces and the memory files make about the project
+    /// still holds. Ignores `--since`: a change to a cited file is what breaks a
+    /// claim in an unchanged document.
     fn run_evidence(
         &self,
         findings: &mut Vec<Finding>,

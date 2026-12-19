@@ -2,7 +2,7 @@
 //!
 //! Constitution IX: the runtime owns the pair (`OPERATOR_CHANNEL_KEY`,
 //! `SUPPRESS_OUTPUT_KEY`) — which of Claude Code's channels these commands
-//! choose — and the two rule files recording that exception restate it.
+//! choose — and the rule file recording that exception restates it.
 //!
 //! The list of restatements is itself the thing that goes stale, so it is not
 //! only declared: every tracked file naming either key is classified here, and
@@ -25,10 +25,9 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
-/// Files that restate which channel these commands write on. A body
-/// restatement names both keys, so it is not listed again as a channel one.
-const BODY_RESTATEMENTS: [&str; 1] = [".claude/rules/envelope.md"];
-const CHANNEL_RESTATEMENTS: [&str; 1] = [".claude/rules/guard.md"];
+/// The file that restates which channel these commands write on, naming both
+/// keys.
+const RESTATEMENT: &str = ".claude/rules/envelope.md";
 
 /// The source that owns the choice, the sites that write it, and the cases
 /// that run one and read the key back off its stdout. The hook arms are among
@@ -104,35 +103,20 @@ fn files_naming_a_key() -> BTreeSet<String> {
 
 #[test]
 fn every_key_of_the_body_is_named_where_the_exception_is_recorded() {
-    for rel in BODY_RESTATEMENTS {
-        let content = read(rel);
-        for key in [OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY] {
-            assert!(
-                content.contains(key),
-                "{rel} records the envelope exception without naming `{key}`"
-            );
-        }
-    }
-}
-
-#[test]
-fn the_operators_channel_is_named_wherever_the_outcome_is_explained() {
-    for rel in CHANNEL_RESTATEMENTS {
-        let content = read(rel);
+    let content = read(RESTATEMENT);
+    for key in [OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY] {
         assert!(
-            content.contains(OPERATOR_CHANNEL_KEY),
-            "{rel} explains which reader a guard's outcome reaches without naming \
-             `{OPERATOR_CHANNEL_KEY}`"
+            content.contains(key),
+            "{RESTATEMENT} records the envelope exception without naming `{key}`"
         );
     }
 }
 
 #[test]
 fn every_file_naming_the_channel_is_classified() {
-    let classified: BTreeSet<String> = BODY_RESTATEMENTS
+    let classified: BTreeSet<String> = OWNER
         .iter()
-        .chain(CHANNEL_RESTATEMENTS.iter())
-        .chain(OWNER.iter())
+        .chain([&RESTATEMENT])
         .map(|rel| (*rel).to_string())
         .chain(NOT_RESTATEMENTS.iter().map(|(rel, _)| (*rel).to_string()))
         .collect();

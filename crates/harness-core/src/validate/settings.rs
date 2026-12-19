@@ -6,6 +6,8 @@
 //!   <https://code.claude.com/docs/en/hooks>. The known set is a
 //!   permissive superset whose job is catching typo'd event names —
 //!   not asserting an exact spec count (the surface evolves upstream).
+//! - Every alternative a `SessionStart` matcher names is a way a session
+//!   starts ([`KNOWN_SESSION_START_SOURCES`]).
 //! - `permissions.deny` is present and non-empty (warn-only — small projects
 //!   may legitimately have no denies, but the absence is worth surfacing).
 //! - `permissions.defaultMode` is in the closed enum
@@ -265,7 +267,9 @@ wire_enum! {
 wire_enum! {
     /// The files a key takes effect from, as the Scope column of
     /// `/en/settings-reference` names them. A key the reference lists as
-    /// `Any file` belongs to no class.
+    /// `Any file` belongs to no class, and neither does a restriction it states
+    /// under a condition: a limit that holds only under an admin-required
+    /// sandbox turns on managed state no repository shows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ScopeClass {
         Managed => "managed",

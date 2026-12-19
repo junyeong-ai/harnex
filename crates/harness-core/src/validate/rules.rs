@@ -13,6 +13,10 @@
 //! - `paths:` is a glob string or a list of glob strings.
 //! - A `paths:` that scopes the rule, unless its slug is declared in
 //!   `always_loaded_slugs` (e.g., constitution).
+//! - A `governs:` declaration, wherever one is made, has the shape
+//!   `harness_core::governs` reads; `require_governs` demands one of a
+//!   path-scoped rule. Whether a declared truth exists is `check`'s to ask,
+//!   which has the tree.
 //! - Always-loaded rules stay within `max_lines` — the spec's target for a
 //!   file that enters every session's context.
 //! - Path-scoped rules stay within `max_scoped_lines` when the project opts

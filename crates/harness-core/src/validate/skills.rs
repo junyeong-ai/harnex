@@ -2,7 +2,8 @@
 //!
 //! Checks per Claude Code skills spec (<https://code.claude.com/docs/en/skills>):
 //! - Frontmatter present and parses as YAML.
-//! - Effective `name` (frontmatter or directory) has no documented forbidden characters.
+//! - The frontmatter `name`, and the directory name outside a plugin, each hold
+//!   no character the page forbids. The two may differ.
 //! - The listing text `description - when_to_use`, `<` and `>` escaped as the
 //!   listing shows them, ≤ `max_description_chars`, counted in UTF-16 code
 //!   units (`always_loaded::utf16_len`), never fewer than its characters; the
@@ -21,6 +22,8 @@
 //! - `paths` is a string OR an array of valid glob patterns (spec accepts both).
 //! - `hooks` keys must be in `KNOWN_HOOK_EVENTS` if present.
 //! - `effort` must be one of `low|medium|high|xhigh|max` if present.
+//! - Opt-in via `SkillsPolicy.reject_unknown_keys`: a key outside
+//!   `KNOWN_SKILL_KEYS`.
 //! - `metadata` must be a mapping if present — Claude Code silently drops
 //!   any other value, so the wrong shape reaches no consumer.
 //!

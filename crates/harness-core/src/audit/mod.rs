@@ -114,8 +114,8 @@ wire_enum! {
     /// A slug is a wire contract — CI greps it, the plugin's audit mode explains
     /// it to an operator — so it is a vocabulary, not a string literal at the emit
     /// site. The literals had no owner, and the check added most recently reached
-    /// two shipped documents in neither: an operator saw a finding the skill could
-    /// not name. `audit_slug_sync` holds this list against those documents.
+    /// no shipped document: an operator saw a finding the skill could not name.
+    /// `audit_slug_sync` holds this list against the plugin's audit mode.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum AuditFindingSlug {
         MsTimeout => "audit-ms-timeout",

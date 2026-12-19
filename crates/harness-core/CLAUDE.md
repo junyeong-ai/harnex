@@ -93,6 +93,13 @@ visible at code review time.
 
 No 1-impl trait exists outside of a documented process/test boundary.
 
+### Time
+
+`jiff` only, never raw `SystemTime` arithmetic. Today is
+`Timestamp::now().to_zoned_datetime(TimeZone::UTC).date()`, and a span of days
+on a `Timestamp` is `SignedDuration::from_hours(days * 24)`, because `Timestamp`
+arithmetic refuses calendar units.
+
 ## Testing
 
 - Unit tests colocated in `#[cfg(test)] mod tests` per file.

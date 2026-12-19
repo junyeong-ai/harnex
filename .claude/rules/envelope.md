@@ -18,15 +18,18 @@ Error:   `{"ok": false, "error": {"code", "message", "hint?", "location?"}}`
 List:    `data = {"items": [...], "total": N}`
 
 A CLI handler writes success through `commands::write_envelope_success`, or
-`write_envelope_success_warned` for a command with warnings of its own. An
-error goes through `envelope::write_error(out, &error)`. Never write prose to
-stdout.
+`write_envelope_success_warned` where the command succeeded and the operator is
+owed something anyway — a result that is correct and cannot yet be used. An
+error flows up as the typed `Error` and `main` writes it with
+`envelope::write_error(out, &error)`; arguments clap refuses take the same path
+(exit 2), except under `guard`, and `--help` / `--version` stay clap-native
+(exit 0). Never write prose to stdout.
+
 Stderr carries no contract but one line: `ask serve` writes `serving <url> for
 <n> minutes` the moment it serves, since its envelope arrives only when the
 wait ends and a `--no-open` caller reads the address there;
-`crates/harness-cli/tests/ask.rs` holds its shape. The `guard` hook commands
-also write to stderr, where the runtime reads a hook's notices
-(`.claude/rules/guard.md`).
+`crates/harness-cli/tests/ask.rs` holds its shape. `guard floor` also writes the
+reason of a Block there, where the runtime reads it.
 
 Severity enum (kebab-case in JSON): `blocker | major | minor | info`.
 
@@ -47,15 +50,14 @@ without extending this list:
 - `guard floor`: speaks the PreToolUse hook contract instead of the envelope —
   a Block exits 2 with its reason on stderr (the documented feedback channel),
   a skip or grant emits one `{systemMessage, suppressOutput}` object, and a
-  plain allow emits nothing. See guard.md.
+  plain allow emits nothing.
 - `guard deliver`: speaks the PreToolUse hook contract and always exits 0 —
   a delivery emits one `{hookSpecificOutput: {hookEventName,
   additionalContext}}` object, a skip the operator can act on emits one
   `{systemMessage, suppressOutput}` object, and anything else emits nothing.
-  See guard.md.
 - `guard telemetry-emit`: emits nothing on stdout and always exits 0 — it
   records a harness-invocation event as a side effect and must never block or
-  interrupt the tool call that triggered it. See guard.md.
+  interrupt the tool call that triggered it.
 - A `guard` invocation that does not parse: one `{systemMessage,
   suppressOutput}` skip notice and exit 0, never the exit-2 error envelope —
   the runtime reads a hook's exit 2 as a Block, so an arm and a binary that

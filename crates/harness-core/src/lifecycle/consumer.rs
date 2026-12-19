@@ -20,7 +20,9 @@ use crate::git;
 /// consumer, and the count would differ between two clones of one commit;
 /// a project that is not a repository is refused rather than walked. What
 /// the project owns but reads no rule from — a lockfile, a ledger — is
-/// `exclude_globs`' to name; no extension list stands in for it.
+/// `exclude_globs`' to name; no extension list stands in for it, because a
+/// consumer left out reads as `NoConsumers`, which recommends retiring an
+/// artifact something still uses.
 pub struct ConsumerDetector {
     working_dir: PathBuf,
     files: Vec<PathBuf>,

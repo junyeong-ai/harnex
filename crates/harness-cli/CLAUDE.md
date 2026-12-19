@@ -1,25 +1,8 @@
 # harness-cli
 
-Thin clap binary over `harness-core`. Every command produces exactly one
-JSON envelope on stdout and exits with a documented code, except the
-`guard` commands that speak a hook contract instead — `.claude/rules/envelope.md`
-enumerates them, and a copy of that list here is the one that goes stale.
-
-## The envelope contract
-
-- Success: `write_envelope_success(out, data)` — wraps in
-  `{"ok":true,"data":<data>,"warnings":[]}`. Use
-  `write_envelope_success_warned(out, data, warnings)` when a command
-  succeeded and the operator is owed something anyway — a result that is
-  correct and cannot yet be used.
-- Error: harness-core `Error` flows up; main converts via the typed
-  ErrorCode to `{"ok":false,"error":{...}}`. Invalid CLI arguments are
-  caught via `Cli::try_parse()` and mapped to an error envelope (exit 2),
-  except under `guard`, which `.claude/rules/envelope.md` records;
-  `--help` / `--version` stay clap-native (exit 0).
-- The sanctioned non-envelope stdout exceptions are enumerated in
-  `.claude/rules/envelope.md`, each with the contract it speaks instead — do
-  not add others, and do not restate that list.
+Thin clap binary over `harness-core`: clap dispatch and envelope wrapping, no
+business logic. `.claude/rules/envelope.md` owns what a command writes and the
+commands that write something else.
 
 ## Exit codes
 
@@ -57,13 +40,3 @@ never hand-maintain the shell list.
 
    Backed by a free fn returning `Vec<&'static str>` derived from the
    enum's `ALL`. Hardcoded string lists drift; this pattern doesn't.
-
-## What this crate refuses to do
-
-- No business logic. Pure clap dispatch + envelope wrapping.
-- No prose on stdout, and on stderr only where `.claude/rules/envelope.md`
-  names the writer. The envelope is the only output (per `constitution.md`
-  Article II).
-- No direct `std::fs::write` — route through
-  `harness_core::path_guard` (`write_atomic` or `append_line`) if a CLI
-  handler must mutate state (rare; most state mutation lives in core).

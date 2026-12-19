@@ -1,10 +1,10 @@
 //! harnex runs the harness it ships (the adopted-scaffold test's charter),
-//! and two of this repo's own `governs:` declarations are hand-maintained
-//! mirrors of sets the tree owns. Deletion is already guarded — a vanished
+//! and one of this repo's own `governs:` declarations is a hand-maintained
+//! mirror of a set the tree owns. Deletion is already guarded — a vanished
 //! truth fires `governs-truth-missing` — but an ADDITION escapes governance
-//! in silence: a twelfth module directory, or a new workspace crate, would
-//! simply not be declared. Constitution IX: the tree is the owner, the
-//! declaration is the projection, and this test is the drift guard.
+//! in silence: a twelfth module directory would simply not be declared.
+//! Constitution IX: the tree is the owner, the declaration is the projection,
+//! and this test is the drift guard.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -47,26 +47,5 @@ fn module_doc_declares_every_module_directory() {
         live_truth_of("module-doc.md"),
         dirs,
         "module-doc.md live_truth drifted from the module directories on disk"
-    );
-}
-
-/// `jiff-time.md` is truth about every manifest that could pull a time crate.
-#[test]
-fn jiff_time_declares_every_workspace_manifest() {
-    let root = repo_root();
-    let mut manifests: BTreeSet<String> = ["Cargo.toml".to_string()].into();
-    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
-        let entry = entry.unwrap();
-        if entry.path().join("Cargo.toml").is_file() {
-            manifests.insert(format!(
-                "crates/{}/Cargo.toml",
-                entry.file_name().to_string_lossy()
-            ));
-        }
-    }
-    assert_eq!(
-        live_truth_of("jiff-time.md"),
-        manifests,
-        "jiff-time.md live_truth drifted from the workspace manifests on disk"
     );
 }

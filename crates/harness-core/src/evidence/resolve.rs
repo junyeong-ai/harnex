@@ -5,7 +5,9 @@ use std::path::Path;
 use super::{Anchor, Claim, VerifyOutcome};
 use crate::markdown::Document;
 
-/// Whether `claim` still holds against the project at `working_dir`.
+/// Whether `claim` still holds against the project at `working_dir`. The path
+/// is project-relative whichever file writes it, a nested `CLAUDE.md` included:
+/// the frame Claude Code's own tools resolve in.
 pub(crate) fn resolve(claim: &Claim, working_dir: &Path) -> VerifyOutcome {
     let (path, anchor) = (&claim.path, &claim.anchor);
 

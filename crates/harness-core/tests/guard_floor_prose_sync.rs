@@ -28,10 +28,8 @@ const BUILT_IN_RESTATEMENTS: [&str; 1] =
 
 /// Files that name the break-glass grant key verbatim (the CLI message reads
 /// it from the const and is not a restatement).
-const GRANT_KEY_RESTATEMENTS: [&str; 2] = [
-    "plugins/harnex/templates/patterns/enforcement-floor/enforcement-floor.md",
-    ".claude/rules/guard.md",
-];
+const GRANT_KEY_RESTATEMENTS: [&str; 1] =
+    ["plugins/harnex/templates/patterns/enforcement-floor/enforcement-floor.md"];
 
 #[test]
 fn every_built_in_protected_path_is_named_in_the_prose_that_restates_it() {

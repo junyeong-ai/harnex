@@ -7,7 +7,8 @@
 //! ([`super::is_true_or_false`]): a skill's wider spellings are its own page's,
 //! and a value a build reads as unset leaves the flag at `false` with no error
 //! anywhere. For `keep-coding-instructions` on the full system prompt, that
-//! drops Claude Code's built-in engineering instructions for the whole session.
+//! drops Claude Code's built-in engineering instructions for the whole session;
+//! the shorter prompt carries no such section, so the flag does nothing there.
 //!
 //! Checks:
 //! - Frontmatter, where present, parses as YAML.
