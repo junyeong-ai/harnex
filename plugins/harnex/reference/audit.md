@@ -34,8 +34,9 @@ Report each of these as an observation, with the text or file it rests on:
 
 - **A guarantee the harness does not hold**: a foundation artifact, or a
   language-tier one for a detected stack, that `coverage` gives as absent. Name
-  the guarantee and the file that would hold it. CI, a server-side hook or
-  managed settings may already hold it.
+  the guarantee and the file that would hold it. A contribution to
+  `.claude/settings.json` is absent when any one of its entries is, so name the
+  entry. CI, a server-side hook or managed settings may already hold it.
 - **A control no computer holds**: a limit, a threshold or a "must" in the
   project's rules, skills and documents that no hook, test or validator
   computes. Name where its computer would live.

@@ -7,7 +7,8 @@ before a guard rests on a fact from it.
 
 ## Hooks (/en/hooks)
 
-- **Events.** Claude Code ignores a name it does not know:
+- **Events.** Claude Code ignores a name it does not know, as one before 2.1.335
+  does `Interrupt`:
   <!-- harnex-managed:start spec-facts-hook-events -->
   SessionStart, SessionEnd, Setup, UserPromptSubmit, UserPromptExpansion,
   PreSkillShellCommand, PreToolUse, PostToolUse, PostToolUseFailure,
@@ -26,8 +27,9 @@ before a guard rests on a fact from it.
   on others, such as `Interrupt`, it does nothing: the page's table of exit code
   2 per event says which. What a hook that exits 0 writes to stderr goes to the
   debug log alone.
-- **A hook that reaches its timeout blocks nothing.** The call goes ahead, so a
-  guard that becomes slow enough stops guarding. `onFailure: "block"` (2.1.295)
+- **A hook that reaches its timeout blocks nothing**, except on
+  `PreModelSwitch`, where it blocks the switch. The call goes ahead, so a guard
+  that becomes slow enough stops guarding. `onFailure: "block"` (2.1.295)
   makes a failure or a timeout act as exit 2. It does nothing on `Stop`,
   `SubagentStop`, `TaskCompleted` and `TeammateIdle`, nor on an `async` hook,
   whose `timeout` Claude Code does not enforce.

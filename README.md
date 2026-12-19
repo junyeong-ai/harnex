@@ -36,7 +36,7 @@ at `.claude-plugin/marketplace.json`. Install, then drive it by mode:
 /harnex extend        # add one guardrail in the incumbent idiom
 /harnex retire        # evidence for removing one, with the limit stated
 /harnex audit         # read-only: gap report (drift, over-constraint, prose-only musts)
-/harnex regenerate    # re-derive against the current Claude Code spec
+/harnex regenerate    # bring the managed regions to the current templates
 
 /harnex:measure       # read your own transcripts: what you delegated, what leaks,
                       # whether the harness earns its place
@@ -117,8 +117,9 @@ the plugin reports the oracle as missing rather than fetching it.
 `harness.toml` names the oldest release that reads the harness as it was
 written, `[meta] harnex_version = ">=0.43.1"`. An older binary refuses every
 command that loads the file, except the `guard` hooks, which skip rather than
-block a session; a newer one runs, and reports as findings what it reads
-differently. Raise the bound when the harness starts using what a later
+block a session; a newer one runs and reports as findings what it reads
+differently, or refuses the file and names the section where a minor removed
+one the file holds. Raise the bound when the harness starts using what a later
 release added.
 
 A break ships only in a new minor; a patch changes a gate's verdict on an
@@ -327,6 +328,8 @@ PreToolUse hook on `Read|Edit|Write|MultiEdit`, it resolves the file as
 context already holds, and adds each path-scoped rule and nested memory file
 that has not entered it, as Claude Code would load it. It arrives next to the
 call's result, so a file read before it is edited is edited under its rules.
+The runtime loads some subagents' rules itself and the event does not say which,
+so a rule can arrive twice.
 One hook message carries 10,000 characters, so rules longer than that arrive in
 parts: each message goes on from what the earlier ones carried, names what is
 still missing, and names `context read`, which prints it at once. The main
@@ -486,7 +489,7 @@ patterns covered out of the box:
   page served on 127.0.0.1 takes one answer set; each answer comes back with
   what its ask showed, and `ask current` tells, when it is recorded, whether
   it still holds and what a set asked together still waits on
-- Retirement sweep for harness artifacts — stale, uncited, never invoked
+- Retirement sweep for harness artifacts — stale, uncited
 - Settings.json hook adapter (the documented hook events)
 - Single-command CI gate
 
