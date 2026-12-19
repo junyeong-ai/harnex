@@ -28,11 +28,10 @@ quoted:
   session reads both.
 - **A command the project tells the agent to run that a `permissions.deny` rule
   refuses.**
-- **An `AGENTS.md` with no `CLAUDE.md`.** Claude Code reads `AGENTS.md` only
-  where no `CLAUDE.md` exists, so writing one turns the project's instructions
-  off. Start the new `CLAUDE.md` with an import of it, `@AGENTS.md` on a line of
-  its own and without backticks, which would make it plain text. Write below it
-  only what `AGENTS.md` does not say.
+- **An `AGENTS.md` with no `CLAUDE.md`.** Claude Code reads `AGENTS.md` files
+  only where no `CLAUDE.md` exists, so writing one turns off every one of them,
+  those in subdirectories included. Leave `CLAUDE.md` out, and report what it
+  would say that `AGENTS.md` does not, for the operator to add there.
 - **A project hook that does what a template's entry does**, such as a
   formatter on the same files. Both would run on every edit.
 - **Project rules the seeded `harness.toml` refuses**: one without `paths:`
@@ -40,10 +39,12 @@ quoted:
   `governs:` under `require_governs`. Each fails the first `harnex check`. List
   the first in `always_loaded_slugs`, and set `require_governs = false` while
   the project's rules declare none.
-- **Git hooks that already run from elsewhere**: a hook manager, or a
-  `core.hooksPath` set to another directory. Git runs hooks from one directory,
-  so pointing it at `hooks/` turns the others off. Offer two ways: their checks
-  move into `hooks/pre-commit.d/`, or `hooks/pre-commit` and `hooks/commit-msg`
+- **Git hooks that already run from elsewhere**: a hook manager, a
+  `core.hooksPath` set to another directory, or hooks in `.git/hooks`, where Git
+  LFS installs its own. Git runs hooks from one directory,
+  so pointing it at `hooks/` turns the others off. Offer two ways: a
+  pre-commit check of theirs moves into `hooks/pre-commit.d/` and any other hook
+  into `hooks/` under its own name, or `hooks/pre-commit` and `hooks/commit-msg`
   are left out, and with them the session-start notice that asks to arm them.
 
 The operator settles each: theirs stands, theirs changes, or both stay. Until
@@ -88,8 +89,8 @@ is. Beyond what was written, tell the operator:
 
 - each conflict still open, and each destination left alone with the template to
   merge from by hand;
-- `git config core.hooksPath hooks`, without which the git hooks written here
-  never run;
+- where `hooks/pre-commit` was written, `git config core.hooksPath hooks`,
+  without which it never runs, and each hook elsewhere that this turns off;
 - each stack with no profile, and the language-tier files it goes without;
 - each program a written hook calls that this machine lacks, such as `ruff`,
   `jq` or `gitleaks`, because the hook passes without it;

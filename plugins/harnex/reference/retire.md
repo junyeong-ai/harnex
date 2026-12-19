@@ -15,9 +15,9 @@ show and leave the edit to the operator.
 3. Stop until the operator says to remove it. Evidence alone removes nothing,
    and the reason is theirs to give.
 4. Find the one entry. With none, or more than one, report that and stop.
-5. Remove only what harnex owns
-   ([file: SKILL.md § Invariants (every mode)]). For anything else, say where it
-   lives; a hook in `~/.claude/settings.json` is always the operator's to edit.
+5. Remove it where this project holds it, whoever wrote it. For an entry from a
+   plugin or from `~/.claude/settings.json`, say where it lives and change
+   nothing.
 6. Commit the removal alone, with the evidence and the operator's reason, in
    their words, in the body.
 
