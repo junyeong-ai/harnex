@@ -57,6 +57,39 @@ impl PermissionProfile {
     }
 }
 
+/// Git commands that discard work no commit holds, so no reflog gives it back.
+///
+/// Each is written for the command itself and once more after a global option,
+/// which is how another work tree is named (`git -C <dir>`). `git -*` rather
+/// than `git *`, which would also refuse a commit whose message names the
+/// command. A `*` stands for any text or none, so one covers the options
+/// between a command and what makes it irrecoverable.
+///
+/// `clean` is refused wherever an `f` follows its first option, because the
+/// force flag is clustered in any order; a dry run naming a path that holds an
+/// `f` is refused with it. `restore --staged .` only unstages, so the forms of
+/// `restore` are the ones that write the work tree.
+const IRRECOVERABLE_GIT: [&str; 18] = [
+    "Bash(git reset *--hard*)",
+    "Bash(git -* reset *--hard*)",
+    "Bash(git clean -*f*)",
+    "Bash(git -* clean -*f*)",
+    "Bash(git checkout .)",
+    "Bash(git checkout * .)",
+    "Bash(git -* checkout .)",
+    "Bash(git -* checkout * .)",
+    "Bash(git restore .)",
+    "Bash(git restore -- .)",
+    "Bash(git restore *--worktree* .)",
+    "Bash(git -* restore .)",
+    "Bash(git -* restore -- .)",
+    "Bash(git -* restore *--worktree* .)",
+    "Bash(git stash clear *)",
+    "Bash(git stash drop *)",
+    "Bash(git -* stash clear*)",
+    "Bash(git -* stash drop*)",
+];
+
 /// OS-universal hazards: secrets access, arbitrary code execution,
 /// destructive git, filesystem destruction. Every project should include
 /// this profile.
@@ -90,7 +123,7 @@ impl PermissionProfile {
 /// commands (`ls`, `grep`, `find`, read-only `git`, …) never prompt, so they
 /// never appear in an allow list.
 fn baseline() -> ProfileRules {
-    ProfileRules {
+    let mut rules = ProfileRules {
         allow: vec![],
         ask: vec![],
         deny: vec![
@@ -140,16 +173,8 @@ fn baseline() -> ProfileRules {
             // --- destructive git ---
             "Bash(git push --force *)",
             "Bash(git push -f *)",
-            "Bash(git reset --hard *)",
-            "Bash(git checkout .)",
-            "Bash(git checkout -- .)",
-            "Bash(git restore .)",
-            "Bash(git restore -- .)",
             "Bash(git branch -D main)",
             "Bash(git branch -D master)",
-            "Bash(git clean -fd *)",
-            "Bash(git clean -fdx *)",
-            "Bash(git rebase -i *)",
             // Blanket staging, enumerated rather than approximated: `git add`
             // has exactly these spellings for "everything", and a deny that
             // covers three of five leaves `workspace`'s `Bash(git add *)`
@@ -161,11 +186,6 @@ fn baseline() -> ProfileRules {
             "Bash(git add -u *)",
             "Bash(git add --update *)",
             "Bash(git add :/ *)",
-            // Irreversible stash subcommands. `git stash` itself is a save and
-            // stays allowed; these two discard work with no reflog to recover
-            // it, which is the property that earns a deny.
-            "Bash(git stash clear *)",
-            "Bash(git stash drop *)",
             // --- filesystem destruction ---
             "Bash(rm -rf /)",
             "Bash(rm -rf /*)",
@@ -185,32 +205,27 @@ fn baseline() -> ProfileRules {
             "Bash(find * -exec *)",
             "Bash(find * -delete)",
         ],
-    }
+    };
+    rules.deny.extend(IRRECOVERABLE_GIT);
+    rules
 }
 
 fn git_strict() -> ProfileRules {
-    ProfileRules {
+    let mut rules = ProfileRules {
         allow: vec![],
         ask: vec!["Bash(git push *)", "Bash(git rebase *)"],
         deny: vec![
             "Bash(git push --force *)",
             "Bash(git push -f *)",
             "Bash(git push --force-with-lease *)",
-            "Bash(git reset --hard *)",
-            "Bash(git checkout .)",
-            "Bash(git checkout -- .)",
-            "Bash(git restore .)",
-            "Bash(git restore -- .)",
             "Bash(git branch -D main)",
             "Bash(git branch -D master)",
             "Bash(git branch -D prd)",
             "Bash(git branch -D production)",
-            "Bash(git rebase -i *)",
-            "Bash(git rebase --interactive *)",
-            "Bash(git clean -fd *)",
-            "Bash(git clean -fdx *)",
         ],
-    }
+    };
+    rules.deny.extend(IRRECOVERABLE_GIT);
+    rules
 }
 
 /// GCP destruction patterns: project/IAM/KMS/Run/SQL/Secrets deletion,
@@ -445,8 +460,6 @@ mod tests {
         let p = baseline();
         assert!(p.deny.contains(&"Bash(git push --force *)"));
         assert!(p.deny.contains(&"Bash(git push -f *)"));
-        assert!(p.deny.contains(&"Bash(git reset --hard *)"));
-        assert!(p.deny.contains(&"Bash(git checkout .)"));
         // Every spelling of "stage everything", because `workspace` grants
         // `Bash(git add *)` to every scaffolded repo and a partial deny leaves
         // the rest auto-approved.
@@ -460,11 +473,74 @@ mod tests {
         ] {
             assert!(p.deny.contains(&blanket), "missing deny {blanket}");
         }
-        assert!(p.deny.contains(&"Bash(git stash clear *)"));
-        assert!(p.deny.contains(&"Bash(git stash drop *)"));
-        assert!(p.deny.contains(&"Bash(git clean -fd *)"));
-        assert!(p.deny.contains(&"Bash(git rebase -i *)"));
         assert!(p.deny.contains(&"Bash(rm -rf .git*)"));
+    }
+
+    /// Whether a Bash rule's body matches one simple command, as the
+    /// permissions page states it: a `*` is any text, and a lone trailing one
+    /// after a space also matches the command without arguments.
+    fn refuses(rule: &str, command: &str) -> bool {
+        let body = &rule["Bash(".len()..rule.len() - 1];
+        let pattern = match body.strip_suffix(" *") {
+            Some(bare) if !bare.contains('*') => format!("{}( .*)?", regex::escape(bare)),
+            _ => regex::escape(body).replace(r"\*", ".*"),
+        };
+        regex::Regex::new(&format!("(?s)^{pattern}$"))
+            .unwrap()
+            .is_match(command)
+    }
+
+    #[test]
+    fn irrecoverable_git_is_refused_however_its_options_are_written() {
+        let refused = |command: &str| IRRECOVERABLE_GIT.iter().any(|rule| refuses(rule, command));
+        for command in [
+            "git reset --hard",
+            "git reset --hard HEAD~1",
+            "git reset -q --hard",
+            "git reset HEAD~1 --hard",
+            "git -C ../tree reset -q --hard origin/main",
+            "git clean -fd",
+            "git clean -xdf build",
+            "git clean -d --force",
+            "git -C ../tree clean -q -f",
+            "git checkout .",
+            "git checkout -q -- .",
+            "git checkout HEAD~1 -- .",
+            "git -C ../tree checkout .",
+            "git -C ../tree checkout -- .",
+            "git restore .",
+            "git restore -- .",
+            "git restore --staged --worktree .",
+            "git -C ../tree restore .",
+            "git --no-pager restore -- .",
+            "git -C ../tree restore --staged --worktree .",
+            "git stash clear",
+            "git stash drop stash@{0}",
+            "git -C ../tree stash clear",
+            "git -C ../tree stash drop",
+        ] {
+            assert!(refused(command), "{command}");
+        }
+        for command in [
+            "git reset",
+            "git reset --soft HEAD~1",
+            "git reset HEAD -- src/hard.rs",
+            "git clean -nd",
+            "git checkout main",
+            "git checkout -b topic",
+            "git checkout -- src/lib.rs",
+            "git restore --staged .",
+            "git restore src/lib.rs",
+            "git stash",
+            "git stash push -u -m wip",
+            "git stash apply",
+            "git rebase -i --autosquash main",
+            "git -C ../tree status",
+            "git log --grep=reset -- .",
+            "git commit -m 'stop calling git reset --hard here'",
+        ] {
+            assert!(!refused(command), "{command}");
+        }
     }
 
     #[test]
