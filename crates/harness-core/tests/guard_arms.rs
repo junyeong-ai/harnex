@@ -119,6 +119,14 @@ fn an_oracle_without_this_subcommand_leaves_the_tool_call_alone() {
              state this arm exists for, not a fault to report on every tool call"
         );
     }
+    // A later one answers a `guard` call it cannot parse with a skip notice and
+    // exit 0. Every release that does carries `floor`, so only `deliver` meets it.
+    let (dir, path) = with_oracle(
+        "printf '%s\\n' '{\"systemMessage\":\"[harnex guard skipped: unrecognized subcommand]\"}'",
+    );
+    let output = run("deliver-instructions.sh", &path, dir.path());
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stdout.is_empty() && output.stderr.is_empty());
 }
 
 /// The state `command -v` cannot tell from a working oracle: a version
@@ -200,7 +208,7 @@ fn the_probes_leave_stdin_for_the_oracle() {
     // trailing newline, so `read` reports the end of input having filled the
     // variable, and a status test here would fail on a stdin that arrived.
     let (dir, path) = with_oracle(
-        "case \"${1:-} ${3:-}\" in *--help*) exit 0 ;; esac\n\
+        "case \"${1:-} ${3:-}\" in *--help*) echo \"harnex $1 $2\"; exit 0 ;; esac\n\
          read -r line\n\
          case \"$line\" in *--no-verify*) exit 2 ;; \"\") exit 3 ;; *) exit 4 ;; esac",
     );
@@ -221,7 +229,7 @@ fn the_probes_leave_stdin_for_the_oracle() {
 #[test]
 fn the_oracle_s_answer_reaches_the_runtime_intact() {
     let (dir, path) = with_oracle(
-        "if [ \"${3:-}\" = --help ]; then exit 0; fi\n\
+        "if [ \"${3:-}\" = --help ]; then echo \"harnex $1 $2\"; exit 0; fi\n\
          echo '{\"answer\":1}'\necho '✗ the reason' >&2\nexit 2",
     );
     for (name, _) in ARMS {
@@ -245,7 +253,8 @@ fn the_oracle_s_answer_reaches_the_runtime_intact() {
 
 #[test]
 fn an_allowance_from_the_oracle_passes_through_silently() {
-    let (dir, path) = with_oracle("exit 0");
+    let (dir, path) =
+        with_oracle("if [ \"${3:-}\" = --help ]; then echo \"harnex $1 $2\"; fi; exit 0");
     for (name, _) in ARMS {
         let output = run(name, &path, dir.path());
         assert_eq!(output.status.code(), Some(0), "{name}");

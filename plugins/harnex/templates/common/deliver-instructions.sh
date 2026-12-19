@@ -7,9 +7,12 @@
 # `check-floor.sh` gives: a hook `command` is exec form with no shell around
 # it, so an absent oracle would fail this hook on every call; and an exit of 2
 # blocks the agent's action, which is also what an argument parser exits on,
-# so an oracle too old to carry this subcommand would block every call. The
+# so an oracle too old to carry this subcommand could block every call. The
 # probes below leave the call alone in both cases, and separate out the third:
-# an oracle on PATH that does not run at all.
+# an oracle on PATH that does not run at all. One too old for the subcommand can
+# also answer it with a skip notice and exit 0, which would reach the operator on
+# every file opened, so the first probe reads the usage it prints and not its
+# status.
 #
 # The binary speaks the hook contract itself and always exits 0. `exec` hands
 # it this process, so its stdout and stdin are the arm's, and neither probe may
@@ -24,7 +27,7 @@ command -v harnex >/dev/null 2>&1 || exit 0
 # notice takes the channel the binary's own skips take, its path cleared of
 # every control character and escaped for a JSON string as `check-floor.sh`
 # explains.
-harnex guard deliver --help >/dev/null 2>&1 || {
+[[ "$(harnex guard deliver --help 2>/dev/null </dev/null)" == *"harnex guard deliver"* ]] || {
   if ! harnex --help >/dev/null 2>&1; then
     where=$(command -v harnex)
     where=${where//[[:cntrl:]]/ }
