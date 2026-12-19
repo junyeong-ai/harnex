@@ -61,14 +61,18 @@ pub use baseline::{
     Baseline, BaselineDiff, BaselineLedger, BaselineTrend, HarnessChange, Measured, Measurement,
     MetricDelta, MetricPoint, MetricSeries, SessionMetric,
 };
-pub use context::{ContextSource, ContextSourceKind};
+pub use context::{
+    ContextSource, ContextSourceKind, DeliveryFacts, EnteredContext, Instruction,
+    InstructionDelivery, governing,
+};
 pub use harness::{
     AssetInvocation, BlockedCall, DenialGroup, HarnessFacts, HookCost, RuleLoadGroup,
 };
 pub use intervention::{Intervention, InterventionFacts, InterventionKind};
 pub use prompt::{PromptFacts, RepeatedBlock, Repetition};
 pub use record::{
-    ASSET_TOOL_KEYS, Authorship, Citation, Compaction, Coverage, TokenUse, ToolUse, asset_of,
+    ASSET_TOOL_KEYS, Authorship, Citation, Compaction, Coverage, EDIT_TOOLS, TokenUse, ToolUse,
+    asset_of,
 };
 pub use repository::{CommitFate, CommitOutcome, HarnessState, RepositoryFacts};
 pub use rework::{PostCommitReedit, ReworkFacts};
@@ -201,6 +205,10 @@ pub struct SessionFacts {
     /// What entered a context window, by what carried it there, most
     /// characters first. `agent_chars` is the main thread's `agent-prose` row.
     pub context: Vec<ContextSource>,
+    /// The path-scoped rules and nested memory files that load with what each
+    /// window edited, and how many had entered it before the edit, for the main
+    /// thread and subagents apart.
+    pub delivery: DeliveryFacts,
     /// What became of the commits the window produced. Present only for a
     /// window scoped to a project, and only when that project is a git work
     /// tree — nothing else can be asked what survived.
@@ -272,6 +280,7 @@ pub fn collect(config: &SessionConfig, options: &CollectOptions) -> Result<Sessi
     let mut rework = rework::ReworkAnalyzer::new();
     let mut harness = harness::HarnessAnalyzer::new();
     let mut context = context::ContextAnalyzer::new();
+    let mut delivery = context::DeliveryAnalyzer::new();
     // A uuid is one event. The runtime replays a session's records into other
     // files — into a fork's transcript, into each subagent dispatched at once,
     // and into a resumed session under a new id — so the same event reaches
@@ -416,6 +425,7 @@ pub fn collect(config: &SessionConfig, options: &CollectOptions) -> Result<Sessi
             submissions.observe(rec, assigned);
             harness.observe(rec);
             context.observe(rec);
+            delivery.observe(rec);
         }
         rework.observe(&records);
         // After the loop, because this sorts the slice `resuming` held
@@ -472,6 +482,7 @@ pub fn collect(config: &SessionConfig, options: &CollectOptions) -> Result<Sessi
         agent_chars,
         tools,
         context: context.finish(),
+        delivery: delivery.finish(),
         repository,
         rework: rework.finish(),
         harness: harness.finish(options.with_text),

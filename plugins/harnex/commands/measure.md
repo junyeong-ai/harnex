@@ -371,6 +371,16 @@ nothing into context; the record does not say. Compare carriers within a window 
 a token holds more characters of English prose than of code or Korean, so a
 character share is not a token share.
 
+**Say whether what governs an edit was in the window that wrote it.**
+`delivery` counts, for `main` and `subagents` apart, the `edited_files` — each
+file once per window that edited it — the `governing` path-scoped rules and
+nested memory files that load with them, and how many had `entered` that window
+before its first edit of the file; `unresolved_files` are files the tree no
+longer holds, a removed worktree's among them, counted and never resolved. Give `entered`
+over `governing` per side beside `rule_loads`, which says what the runtime
+attached but not whether before the edit. Instructions are read as they stand
+now, so a window older than an instruction's last edit reads low.
+
 **Report what a compaction cost only as a pair.** `recovery.after_compaction`
 counts the main-thread turns a summary had to carry alone and the corrections
 the operator made inside them; `recovery.elsewhere` counts the same two things

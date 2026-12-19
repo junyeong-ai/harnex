@@ -812,6 +812,7 @@ mod tests {
             sidechain: false,
             chars: 0,
             thinking: 0,
+            edits: Vec::new(),
         })
     }
 

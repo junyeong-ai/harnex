@@ -41,7 +41,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use super::context::{EnteredContext, Entry};
 use crate::wire_enum::wire_enum;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -77,6 +79,24 @@ const NESTED_MEMORY_ATTACHMENT: &str = "nested_memory";
 /// `paths:`. It usually arrives before the first answer of a session or of a
 /// compacted window, and can also arrive inside one.
 const INSTRUCTIONS_ATTACHMENT: &str = "instructions";
+
+/// The attachment carrying what hooks added to a window, one string per hook
+/// output in `content` — a PreToolUse hook's `additionalContext` among them,
+/// recorded in the transcript of the window it reached, a subagent's own.
+const HOOK_CONTEXT_ATTACHMENT: &str = "hook_additional_context";
+
+/// The tool that reads a file into the window, naming it under
+/// [`FILE_PATH_KEY`].
+const READ_TOOL: &str = "Read";
+
+/// The input keys a `Read` asks for part of its file with.
+const PARTIAL_READ_KEYS: &[&str] = &["offset", "limit", "pages"];
+
+/// The input key the file tools name their file under, always absolute.
+const FILE_PATH_KEY: &str = "file_path";
+
+/// The tools that write a file, each naming it under [`FILE_PATH_KEY`].
+pub const EDIT_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
 
 /// The system record carrying one Stop event's hook accounting.
 const STOP_SUMMARY_SUBTYPE: &str = "stop_hook_summary";
@@ -289,9 +309,10 @@ pub struct ToolUse {
 ///
 /// The arguments do not survive the record beyond their size: a Bash input
 /// carries the operator's command text, and what a call did is read from the
-/// tool it named. [`ASSET_TOOL_KEYS`] is the one place a tool's argument
-/// vocabulary enters this crate, and it is one because a harness element's
-/// name is not operator text.
+/// tool it named. [`ASSET_TOOL_KEYS`] and the file tools' [`FILE_PATH_KEY`] are
+/// the only places a tool's argument vocabulary enters this crate, because a
+/// harness element's name and a file's path are not operator prose; a path is
+/// held only to resolve it, and leaves as a count.
 #[derive(Debug, Clone)]
 pub struct ToolAction {
     pub tool: String,
@@ -397,6 +418,23 @@ pub struct AssistantTurn {
     /// Thinking blocks this record carried — counted, never sized, for the
     /// reason [`super::context::ContextSourceKind::AgentThinking`] gives.
     pub thinking: usize,
+    /// The files this record's [`EDIT_TOOLS`] calls named.
+    pub edits: Vec<EditCall>,
+}
+
+/// A file an edit tool call named, and what the window making the call held
+/// before it.
+#[derive(Debug, Clone)]
+pub struct EditCall {
+    pub path: PathBuf,
+    /// The directory the call was made in.
+    pub cwd: Option<PathBuf>,
+    /// Which window of its transcript made the call: the compactions before it.
+    pub window: usize,
+    /// What that window held before this record — read off the whole
+    /// transcript in its own order, records outside the caller's window
+    /// included, as everything [`Thread`] holds is.
+    pub held: Arc<EnteredContext>,
 }
 
 /// Where a session's context was compacted, and what it cost.
@@ -866,27 +904,29 @@ fn rendered_chars(rendered: &serde_json::Value) -> Option<usize> {
 }
 
 /// A memory file from its path and its content.
-fn loaded_file(
-    path: Option<&serde_json::Value>,
-    content: Option<&serde_json::Value>,
-) -> Option<LoadedFile> {
-    let text = content?.as_str()?;
+fn loaded_file(path: &str, text: &str) -> LoadedFile {
     let mut hasher = std::hash::DefaultHasher::new();
     text.hash(&mut hasher);
-    Some(LoadedFile {
-        path: PathBuf::from(path?.as_str()?),
+    LoadedFile {
+        path: PathBuf::from(path),
         chars: text.chars().count(),
         fingerprint: hasher.finish(),
         reload: false,
-    })
+    }
 }
 
-/// The memory files an attachment carried: `Some(empty)` for an attachment
-/// that is not memory, `None` for a memory attachment missing a file's path or
-/// content.
-fn memory_files(name: &str, attachment: &serde_json::Value) -> Option<Vec<LoadedFile>> {
+/// Each memory file an attachment carried, as its path and its text:
+/// `Some(empty)` for an attachment that is not memory, `None` for a memory
+/// attachment missing a file's path or content.
+fn memory_texts<'a>(
+    name: &str,
+    attachment: &'a serde_json::Value,
+) -> Option<Vec<(&'a str, &'a str)>> {
+    let file = |path: Option<&'a serde_json::Value>, text: Option<&'a serde_json::Value>| {
+        Some((path?.as_str()?, text?.as_str()?))
+    };
     match name {
-        NESTED_MEMORY_ATTACHMENT => Some(vec![loaded_file(
+        NESTED_MEMORY_ATTACHMENT => Some(vec![file(
             attachment.get("path"),
             attachment.get("content").and_then(|c| c.get("content")),
         )?]),
@@ -894,10 +934,78 @@ fn memory_files(name: &str, attachment: &serde_json::Value) -> Option<Vec<Loaded
             .get("files")?
             .as_array()?
             .iter()
-            .map(|file| loaded_file(file.get("path"), file.get("content")))
+            .map(|entry| file(entry.get("path"), entry.get("content")))
             .collect(),
         _ => Some(Vec::new()),
     }
+}
+
+/// The memory files an attachment carried, as [`memory_texts`] reads them.
+fn memory_files(name: &str, attachment: &serde_json::Value) -> Option<Vec<LoadedFile>> {
+    Some(
+        memory_texts(name, attachment)?
+            .into_iter()
+            .map(|(path, text)| loaded_file(path, text))
+            .collect(),
+    )
+}
+
+/// The tool calls a record's message carries, as `(name, input)`.
+fn tool_calls(raw: &RawRecord) -> impl Iterator<Item = (&str, &serde_json::Value)> {
+    blocks_of(raw.message.as_ref().and_then(|m| m.content.as_ref()))
+        .iter()
+        .filter(|b| b.get("type").and_then(serde_json::Value::as_str) == Some("tool_use"))
+        .filter_map(|b| {
+            Some((
+                b.get("name")?.as_str()?,
+                b.get("input").unwrap_or(&serde_json::Value::Null),
+            ))
+        })
+}
+
+/// The file a file tool's call names.
+fn file_path_of(input: &serde_json::Value) -> Option<&str> {
+    input.get(FILE_PATH_KEY)?.as_str()
+}
+
+/// What a record says entered its window, in record order.
+fn entries(raw: &RawRecord) -> Vec<Entry<'_>> {
+    match raw.kind.as_deref().and_then(ConsumedType::from_str) {
+        Some(ConsumedType::Attachment) => {
+            let Some(attachment) = raw.attachment.as_ref() else {
+                return Vec::new();
+            };
+            let Some(name) = attachment.get("type").and_then(serde_json::Value::as_str) else {
+                return Vec::new();
+            };
+            if name == HOOK_CONTEXT_ATTACHMENT {
+                return blocks_of(attachment.get("content"))
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(Entry::HookContext)
+                    .collect();
+            }
+            memory_texts(name, attachment)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(_, text)| Entry::Memory(text))
+                .collect()
+        }
+        Some(ConsumedType::Assistant) => tool_calls(raw)
+            .filter(|(tool, input)| {
+                *tool == READ_TOOL && PARTIAL_READ_KEYS.iter().all(|key| input.get(key).is_none())
+            })
+            .filter_map(|(_, input)| file_path_of(input).map(Entry::Read))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a record marks where its window was compacted. The subtype says
+/// so; the metadata only carries its figures.
+fn is_compaction(raw: &RawRecord) -> bool {
+    raw.kind.as_deref().and_then(ConsumedType::from_str) == Some(ConsumedType::System)
+        && raw.subtype.as_deref() == Some(COMPACT_BOUNDARY_SUBTYPE)
 }
 
 fn blocks_of(content: Option<&serde_json::Value>) -> &[serde_json::Value] {
@@ -963,6 +1071,11 @@ struct Thread {
     calls: HashMap<String, (String, serde_json::Value)>,
     /// Memory texts loaded since the last compaction.
     held: HashSet<u64>,
+    /// What has entered the current window. Shared with every edit call that
+    /// read it, and copied only when a later record adds to it.
+    entered: Arc<EnteredContext>,
+    /// Compactions so far: which window of the transcript is current.
+    window: usize,
     /// Whether the agent produced anything since the last turn a person was
     /// behind.
     spoke: bool,
@@ -978,6 +1091,10 @@ struct Arrival {
     /// attachment carrying a type, and for a memory attachment missing a file's
     /// path or content.
     memory: Option<Vec<LoadedFile>>,
+    /// The files the record's edit calls named, each with what the window held
+    /// before the record — a `Read` in the same record had not returned when
+    /// the edit was written.
+    edits: Vec<EditCall>,
 }
 
 impl Thread {
@@ -985,6 +1102,23 @@ impl Thread {
     fn take(&mut self, raw: &RawRecord) -> Arrival {
         let spoke = self.spoke;
         let mut memory = None;
+        let edits = tool_calls(raw)
+            .filter(|(tool, _)| EDIT_TOOLS.contains(tool))
+            .filter_map(|(_, input)| file_path_of(input))
+            .map(|path| EditCall {
+                path: PathBuf::from(path),
+                cwd: raw.cwd.clone(),
+                window: self.window,
+                held: Arc::clone(&self.entered),
+            })
+            .collect();
+        let entered = entries(raw);
+        if !entered.is_empty() {
+            let window = Arc::make_mut(&mut self.entered);
+            for entry in entered {
+                window.take(entry);
+            }
+        }
         match raw.kind.as_deref().and_then(ConsumedType::from_str) {
             // Only a turn the runtime attributed to a person closes the
             // interval. A tool result is also a `user` record, and letting one
@@ -1011,17 +1145,18 @@ impl Thread {
                     self.hold(files);
                 }
             }
-            // The subtype says the context was compacted; the metadata only
-            // carries its figures, so a boundary missing them still ends what
-            // the thread held.
-            Some(ConsumedType::System)
-                if raw.subtype.as_deref() == Some(COMPACT_BOUNDARY_SUBTYPE) =>
-            {
+            Some(ConsumedType::System) if is_compaction(raw) => {
                 self.held.clear();
+                self.entered = Arc::default();
+                self.window += 1;
             }
             Some(ConsumedType::System) | None => {}
         }
-        Arrival { spoke, memory }
+        Arrival {
+            spoke,
+            memory,
+            edits,
+        }
     }
 
     /// Keep a tool call so the result that answers it can name its tool.
@@ -1246,6 +1381,7 @@ pub fn read_transcript(
                     sidechain: raw.is_sidechain.unwrap_or(false),
                     chars,
                     thinking,
+                    edits: arrival.edits,
                 }));
                 // The latest record of a message holds it, and the two counts
                 // reach it differently. `usage` is the message's running total

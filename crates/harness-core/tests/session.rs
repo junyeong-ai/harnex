@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use harness_core::config::SessionConfig;
 use harness_core::error::ErrorCode;
@@ -3230,5 +3230,132 @@ fn a_subagents_turns_are_not_the_work_a_summary_had_to_carry() {
         facts.interventions.interventions.len(),
         1,
         "the window still records the interruption where interruptions are recorded"
+    );
+}
+
+/// One `Edit` call naming `path`, from the main thread or a subagent.
+fn edit_call(uuid: &str, ts: &str, path: &Path, sidechain: bool) -> String {
+    serde_json::json!({
+        "type": "assistant", "uuid": uuid, "timestamp": ts, "sessionId": "s1",
+        "isSidechain": sidechain,
+        "message": {"id": format!("m_{uuid}"), "content": [{
+            "type": "tool_use", "id": format!("t_{uuid}"), "name": "Edit",
+            "input": {"file_path": path, "old_string": "a", "new_string": "b"},
+        }]},
+    })
+    .to_string()
+}
+
+/// What the runtime attaches up front, for the main thread or a subagent.
+fn up_front(uuid: &str, ts: &str, path: &Path, text: &str, sidechain: bool) -> String {
+    serde_json::json!({
+        "type": "attachment", "uuid": uuid, "timestamp": ts, "sessionId": "s1",
+        "isSidechain": sidechain,
+        "attachment": {"type": "instructions", "files": [{"path": path, "content": text}]},
+    })
+    .to_string()
+}
+
+/// Delivery is read per window, each side apart: the main thread held what it
+/// edited under until a compaction emptied its window, the subagent in an
+/// isolation worktree was given only the up-front set, and a file whose
+/// worktree has since been removed is counted without being resolved against
+/// whatever lies above it now.
+#[test]
+fn delivery_counts_what_each_editing_window_held_main_thread_and_subagents_apart() {
+    let repo = TempDir::new().unwrap();
+    let main = repo.path().canonicalize().unwrap();
+    let worktree = main.join(".claude/worktrees/wt");
+    let claude_md = "# Project\n\nThe project's own instructions.";
+    let style = "---\npaths:\n  - \"src/**\"\n---\n\n# Style\n\nThe style holds.\n";
+    for checkout in [&main, &worktree] {
+        for (rel, text) in [
+            ("CLAUDE.md", claude_md),
+            (".claude/rules/style.md", style),
+            ("src/lib.rs", ""),
+        ] {
+            let path = checkout.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+    }
+    std::fs::create_dir_all(main.join(".git")).unwrap();
+    std::fs::write(
+        worktree.join(".git"),
+        "gitdir: ../../../.git/worktrees/wt\n",
+    )
+    .unwrap();
+    let edited = main.join("src/lib.rs");
+    let gone = main.join(".claude/worktrees/removed/src/lib.rs");
+
+    let (_dir, config) = corpus(&[
+        (
+            "-repo/s1.jsonl",
+            vec![
+                typed("s1", "a1", "2026-08-01T09:00:00Z", STANDING),
+                up_front(
+                    "i1",
+                    "2026-08-01T09:00:01Z",
+                    &main.join("CLAUDE.md"),
+                    claude_md,
+                    false,
+                ),
+                rule_load(
+                    "s1",
+                    "n1",
+                    "2026-08-01T09:00:02Z",
+                    &main.join(".claude/rules/style.md").display().to_string(),
+                    "# Style\n\nThe style holds.\n",
+                ),
+                edit_call("e1", "2026-08-01T09:00:03Z", &edited, false),
+                edit_call("e2", "2026-08-01T09:00:04Z", &edited, false),
+                boundary("s1", "b1", "2026-08-01T09:00:05Z", "auto"),
+                edit_call("e3", "2026-08-01T09:00:06Z", &edited, false),
+            ],
+        ),
+        (
+            "-repo/s1/subagents/agent-a1.jsonl",
+            vec![
+                up_front(
+                    "i2",
+                    "2026-08-01T09:00:10Z",
+                    &main.join("CLAUDE.md"),
+                    claude_md,
+                    true,
+                ),
+                edit_call(
+                    "g1",
+                    "2026-08-01T09:00:11Z",
+                    &worktree.join("src/lib.rs"),
+                    true,
+                ),
+                edit_call("g2", "2026-08-01T09:00:12Z", &gone, true),
+            ],
+        ),
+    ]);
+
+    let facts = session::collect(&config, &CollectOptions::default()).unwrap();
+
+    let main_side = facts.delivery.main;
+    assert_eq!(
+        (main_side.edited_files, main_side.unresolved_files),
+        (2, 0),
+        "one file, edited by two windows; the second edit in a window is not a first"
+    );
+    assert_eq!(
+        (main_side.governing, main_side.entered),
+        (2, 1),
+        "the first window held the rule, the compacted one did not"
+    );
+    let subagents = facts.delivery.subagents;
+    assert_eq!(
+        (subagents.edited_files, subagents.unresolved_files),
+        (2, 1),
+        "the removed worktree's file is counted and not resolved"
+    );
+    assert_eq!(
+        (subagents.governing, subagents.entered),
+        (1, 0),
+        "the worktree's rule never loaded, and its CLAUDE.md is the session's from launch"
     );
 }

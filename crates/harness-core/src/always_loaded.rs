@@ -1126,6 +1126,24 @@ impl Written {
     }
 }
 
+/// A memory file's text as the runtime injects it into a context window: the
+/// body past its frontmatter, trimmed, with the top-level comment blocks of a
+/// file named as a `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` removed. It
+/// is what a transcript records a window receiving for that file — the text a
+/// rule's attachment carries is its body, and a `CLAUDE.md`'s has lost those
+/// comments — so where the reading here departs from the runtime's, a file
+/// that entered reads as one that did not, and never the other way round.
+pub(crate) fn injected_text(path: &Path, content: &str) -> String {
+    let (_, body) = frontmatter::split(content);
+    let memory = path.file_name().is_some_and(|name| {
+        SESSION_CLAUDE_NAMES
+            .iter()
+            .chain(AGENTS_MEMORY_NAMES)
+            .any(|known| Path::new(known).file_name() == Some(name))
+    });
+    runtime_trim(&read_memory(body, memory).text).to_string()
+}
+
 /// `body` as the runtime injects it, and the imports it names. With
 /// `strip_comments`, each top-level HTML block that opens with a comment
 /// loses its comments ([`without_comments`]), and one that held nothing else
@@ -1988,6 +2006,28 @@ mod tests {
         assert_eq!(chars_of(&set, "docs/imported.md"), "<!-- note -->".len());
         let agents = loaded(&[("AGENTS.md", "a\n\n<!-- note -->\n")]);
         assert_eq!(chars_of(&agents, "AGENTS.md"), "a".len());
+    }
+
+    /// The shapes a transcript records for each: a rule's body from the line
+    /// after its frontmatter's blank line, and a nested `CLAUDE.md` without
+    /// the comment blocks its file holds.
+    #[test]
+    fn injected_text_is_what_a_window_records_receiving_trimmed() {
+        assert_eq!(
+            injected_text(
+                Path::new("/r/.claude/rules/x.md"),
+                "---\npaths:\n  - src/**\n---\n\n# X\n\n<!-- kept -->\nbody\n"
+            ),
+            "# X\n\n<!-- kept -->\nbody"
+        );
+        assert_eq!(
+            injected_text(
+                Path::new("/r/apps/CLAUDE.md"),
+                "# <!-- name -->\n\n<!-- para -->\n\n## Layout\n\n<!-- m:start -->\n## E\n\n\
+                 text.\n<!-- m:end -->\n"
+            ),
+            "# <!-- name -->\n\n## Layout\n\n## E\n\ntext."
+        );
     }
 
     #[test]

@@ -270,11 +270,13 @@ fn shown(root: Option<&Path>, path: &Path) -> Result<String> {
         .ok_or_else(|| invalid(path, "instruction path is not UTF-8"))
 }
 
-/// The instructions each target names, read by the repository holding it,
-/// and the project's always-loaded foundation when no target is named. A
-/// `harness.toml` at another owner's top is validated here; the project's own
-/// was validated by [`Project::find`].
-pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
+/// Each target by the repository holding it.
+type Owners = BTreeMap<PathBuf, Vec<Query>>;
+
+/// The project's canonical directory, where there is one, and `inputs` by the
+/// repository holding each. A `harness.toml` at another owner's top is
+/// validated here; the project's own was validated by [`Project::find`].
+fn owners(project: &Project, inputs: &[String]) -> Result<(Option<PathBuf>, Owners)> {
     let needs_project =
         inputs.is_empty() || inputs.iter().any(|input| Path::new(input).is_relative());
     let root = match project {
@@ -286,28 +288,35 @@ pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
         }
         Project::Missing { .. } => None,
     };
-    let root = root.as_deref();
-    let mut owners: BTreeMap<PathBuf, Vec<Query>> = BTreeMap::new();
+    let mut owners = Owners::new();
     for input in inputs {
-        let query = query(root, input)?;
+        let query = query(root.as_deref(), input)?;
         owners.entry(query.owner.clone()).or_default().push(query);
     }
+    for owner in owners.keys().filter(|owner| Some(*owner) != root.as_ref()) {
+        let config = owner.join(config::CONFIG_FILE_NAME);
+        if optional_metadata(&config)?.is_some() {
+            Config::load_from(&config)?;
+        }
+    }
+    Ok((root, owners))
+}
+
+/// The instructions each target names, read by the repository holding it,
+/// and the project's always-loaded foundation when no target is named.
+pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
+    let (root, mut owners) = owners(project, inputs)?;
+    let root = root.as_deref();
     if let (Some(root), true) = (root, inputs.is_empty()) {
         owners.insert(root.to_path_buf(), Vec::new());
     }
     let mut targets = BTreeSet::new();
     let mut required = Vec::new();
     for (owner, queries) in &owners {
-        if Some(owner.as_path()) != root {
-            let config = owner.join(config::CONFIG_FILE_NAME);
-            if optional_metadata(&config)?.is_some() {
-                Config::load_from(&config)?;
-            }
-        }
         for query in queries {
             targets.insert(shown(root, &owner.join(&query.logical))?);
         }
-        instructions(owner, queries, &mut required)?;
+        instructions(owner, queries, Extent::Whole, &mut required)?;
     }
     Ok(Resolution {
         targets: targets.into_iter().collect(),
@@ -318,26 +327,55 @@ pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
     })
 }
 
+/// The instructions that load with `file` on this machine, canonical: of what
+/// [`resolve`] names for it, the rules whose `paths:` cover it and the memory
+/// files of the directories above it, without what a session holds from
+/// launch.
+pub(crate) fn on_read(project: &Project, file: &str) -> Result<Vec<PathBuf>> {
+    let (_, owners) = owners(project, &[file.to_owned()])?;
+    let mut output = Vec::new();
+    for (owner, queries) in &owners {
+        instructions(owner, queries, Extent::OnRead, &mut output)?;
+    }
+    Ok(output)
+}
+
+/// How much of what governs a target an answer holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Extent {
+    /// What every session holds from launch, and what a read of it adds.
+    Whole,
+    /// What a read of it adds.
+    OnRead,
+}
+
 /// What the repository at `root` asks a reader of `queries` to read, appended
 /// to `output` canonical and at first occurrence.
-fn instructions(root: &Path, queries: &[Query], output: &mut Vec<PathBuf>) -> Result<()> {
+fn instructions(
+    root: &Path,
+    queries: &[Query],
+    extent: Extent,
+    output: &mut Vec<PathBuf>,
+) -> Result<()> {
     let scope: BTreeSet<&String> = queries
         .iter()
         .flat_map(|query| [&query.logical, &query.real])
         .collect();
     let sessions = Sessions::ThisMachine;
     let reads_agents_md = sessions.read_agents_md(root);
-    for name in always_loaded::SESSION_CLAUDE_NAMES {
-        memory(root, Path::new(name), output)?;
-    }
-    if reads_agents_md {
-        for name in always_loaded::AGENTS_MEMORY_NAMES {
+    if extent == Extent::Whole {
+        for name in always_loaded::SESSION_CLAUDE_NAMES {
             memory(root, Path::new(name), output)?;
+        }
+        if reads_agents_md {
+            for name in always_loaded::AGENTS_MEMORY_NAMES {
+                memory(root, Path::new(name), output)?;
+            }
         }
     }
     for rule in rules(root)? {
         let covered = match &rule.scope {
-            None => true,
+            None => extent == Extent::Whole,
             Some(scopes) => scope
                 .iter()
                 .any(|target| scopes.iter().any(|paths| paths.matches(target))),
@@ -997,6 +1035,21 @@ mod tests {
         assert_eq!(
             out.required_instructions,
             ["CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/always.md"]
+        );
+    }
+
+    #[test]
+    fn on_read_names_what_loads_with_a_file_and_not_what_a_session_starts_with() {
+        let temp = fixture();
+        let root = temp.path().canonicalize().unwrap();
+        assert_eq!(
+            on_read(&at(&root), "apps/web/page.ts").unwrap(),
+            [
+                ".claude/rules/web/style.md",
+                "apps/CLAUDE.md",
+                "apps/web/CLAUDE.md",
+            ]
+            .map(|path| root.join(path))
         );
     }
 

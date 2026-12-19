@@ -10,6 +10,14 @@
 //! which every request rebuilds; [`super::Compaction::resumed_tokens`] bounds
 //! them.
 //!
+//! [`EnteredContext`] answers the same question for one window and one
+//! instruction file: whether the file's current text is in it. A memory
+//! attachment carries one file, so it holds the file where its text equals
+//! the file's [`Instruction::text`]; a hook's string can carry several, so it
+//! holds every one whose text it contains; and a `Read` of a whole file holds
+//! the path it named. A compaction starts the window over.
+//! [`DeliveryAnalyzer`] asks it of every window that edited.
+//!
 //! ## What this module refuses to do
 //!
 //! - Never size what the record does not size. An entry whose size the record
@@ -18,12 +26,24 @@
 //! - Never identify a carrier by wording. A user turn is grouped by the
 //!   runtime's own authorship, a compaction summary by the mark the runtime
 //!   sets on it, an attachment by the type it names.
+//! - Never take a read through the shell for a read. A command's text says
+//!   what it runs, not what reached the window, and reading it would be the
+//!   wording match above.
+//! - Never resolve a file the tree no longer holds. A window's edits are
+//!   resolved against the tree as it is now, so a file gone since — a removed
+//!   worktree's — is counted apart rather than resolved against whatever
+//!   repository now lies above its path.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::record::{Authorship, Record};
+use super::record::{Authorship, EditCall, Record};
+use crate::always_loaded;
+use crate::context::Project;
+use crate::error::{Error, Result};
 use crate::wire_enum::wire_enum;
 
 wire_enum! {
@@ -200,6 +220,194 @@ impl ContextAnalyzer {
     }
 }
 
+/// An instruction file and the text it puts into a window.
+#[derive(Debug, Clone)]
+pub struct Instruction {
+    /// Canonical.
+    pub path: PathBuf,
+    /// Its current content as the runtime injects it
+    /// ([`always_loaded::injected_text`]).
+    pub text: String,
+}
+
+/// The instructions that load with `file` — of what `context resolve` names
+/// for it, all but what a session holds from launch — each read now.
+pub fn governing(project: &Project, file: &str) -> Result<Vec<Instruction>> {
+    crate::context::on_read(project, file)?
+        .into_iter()
+        .map(|path| {
+            let content = std::fs::read(&path).map_err(|source| Error::IoFailure {
+                path: path.clone(),
+                source,
+            })?;
+            Ok(Instruction {
+                text: always_loaded::injected_text(&path, &String::from_utf8_lossy(&content)),
+                path,
+            })
+        })
+        .collect()
+}
+
+/// One thing a transcript record says entered its window.
+#[derive(Debug, Clone, Copy)]
+pub enum Entry<'a> {
+    /// A memory file's text, as the runtime attached it.
+    Memory(&'a str),
+    /// One string a hook added to the window.
+    HookContext(&'a str),
+    /// The path a `Read` call named and asked for whole.
+    Read(&'a str),
+}
+
+/// What has entered one window since it began or was last compacted, as far
+/// as its transcript records it.
+///
+/// Cheap to clone: every text is shared, so a reader can keep what a window
+/// held at each edit without copying what it held.
+#[derive(Debug, Clone, Default)]
+pub struct EnteredContext {
+    /// Each memory text, trimmed as [`Instruction::text`] is, so a file's
+    /// attachment and its current text compare whole.
+    memory: HashSet<Arc<str>>,
+    /// Each string a hook added.
+    hooks: Vec<Arc<str>>,
+    /// Each path read whole, `.` and `..` resolved and links left as
+    /// written: a read through a link to an instruction reads as one that did
+    /// not happen, which costs a second delivery and never a missed one.
+    reads: HashSet<PathBuf>,
+}
+
+impl EnteredContext {
+    pub fn take(&mut self, entry: Entry<'_>) {
+        match entry {
+            Entry::Memory(text) => {
+                self.memory.insert(always_loaded::runtime_trim(text).into());
+            }
+            Entry::HookContext(text) => self.hooks.push(text.into()),
+            Entry::Read(path) => {
+                if let Some(path) = always_loaded::normalize(Path::new(path)) {
+                    self.reads.insert(path);
+                }
+            }
+        }
+    }
+
+    /// Whether `instruction`'s current text is in the window. An instruction
+    /// with no text has nothing to enter.
+    pub fn holds(&self, instruction: &Instruction) -> bool {
+        instruction.text.is_empty()
+            || self.memory.contains(instruction.text.as_str())
+            || self
+                .hooks
+                .iter()
+                .any(|carried| carried.contains(instruction.text.as_str()))
+            || self.reads.contains(&instruction.path)
+    }
+}
+
+/// What one side's windows edited, the instructions that load with it, and
+/// how many of those the editing window held.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct InstructionDelivery {
+    /// Files edited, once per window and file: the first `Edit`, `Write` or
+    /// `MultiEdit` call naming each. A file edited again after a compaction
+    /// is edited by another window and counts again.
+    pub edited_files: usize,
+    /// Of `edited_files`, those the resolver cannot answer for now — gone
+    /// since, as a removed worktree's files are, or outside any repository —
+    /// and left out of the two counts below.
+    pub unresolved_files: usize,
+    /// Path-scoped rules and nested memory files that load with the files
+    /// resolved, one per file and instruction, read as they stand now. An
+    /// instruction edited since the window ran is held to its current text,
+    /// which that window never saw.
+    pub governing: usize,
+    /// Of `governing`, those the editing window held before its first edit of
+    /// the file ([`EnteredContext::holds`]).
+    pub entered: usize,
+}
+
+/// Instruction delivery for the main thread and for subagents, apart: the
+/// runtime delivers to the two differently, and a total would hide which one
+/// a gap is in.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DeliveryFacts {
+    pub main: InstructionDelivery,
+    /// Every subagent's windows together.
+    pub subagents: InstructionDelivery,
+}
+
+/// Counts, for every window that edited, the instructions that load with each
+/// file it edited and how many it held.
+#[derive(Default)]
+pub struct DeliveryAnalyzer {
+    /// The transcript, the window within it and the file, for each file
+    /// counted.
+    counted: HashSet<(PathBuf, usize, PathBuf)>,
+    /// What [`governing`] answers for each file, `None` where it cannot.
+    resolved: HashMap<PathBuf, Option<Arc<[Instruction]>>>,
+    facts: DeliveryFacts,
+}
+
+impl DeliveryAnalyzer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn observe(&mut self, record: &Record) {
+        let Record::Assistant(turn) = record else {
+            return;
+        };
+        for edit in &turn.edits {
+            let key = (turn.citation.file.clone(), edit.window, edit.path.clone());
+            if !self.counted.insert(key) {
+                continue;
+            }
+            let instructions = self
+                .resolved
+                .entry(edit.path.clone())
+                .or_insert_with(|| resolve_now(edit))
+                .clone();
+            let side = match turn.sidechain {
+                true => &mut self.facts.subagents,
+                false => &mut self.facts.main,
+            };
+            side.edited_files += 1;
+            match instructions {
+                None => side.unresolved_files += 1,
+                Some(instructions) => {
+                    side.governing += instructions.len();
+                    side.entered += instructions
+                        .iter()
+                        .filter(|instruction| edit.held.holds(instruction))
+                        .count();
+                }
+            }
+        }
+    }
+
+    pub fn finish(self) -> DeliveryFacts {
+        self.facts
+    }
+}
+
+/// The instructions that load with an edited file as the tree stands now, from
+/// the directory the edit was made in, or `None` where the file is gone or the
+/// resolver refuses it.
+fn resolve_now(edit: &EditCall) -> Option<Arc<[Instruction]>> {
+    if !edit.path.is_absolute() || !edit.path.is_file() {
+        return None;
+    }
+    let from = edit
+        .cwd
+        .as_deref()
+        .or(edit.path.parent())
+        .expect("an absolute file path has a parent");
+    let project = Project::find(from).ok()?;
+    let file = edit.path.to_str()?;
+    governing(&project, file).ok().map(Arc::from)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -313,6 +521,7 @@ mod tests {
             sidechain: false,
             chars: 5,
             thinking: 3,
+            edits: Vec::new(),
         })]);
 
         let thinking = row(&rows, ContextSourceKind::AgentThinking, None);
