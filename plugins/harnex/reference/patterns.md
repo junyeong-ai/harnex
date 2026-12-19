@@ -9,24 +9,19 @@ read it after the manifest entry and skeleton
 fill resolved from the model's priors instead of an observation is the
 blank-page problem in disguise.
 
-- `review-lenses` — the convergent review loop and two forked read-only
-  bookends (critique, design-review) as skills, the fresh-context reviewer
-  agent they run through, the lens files, and the `review-lenses` skill under
-  which a finding's citation decides whether it may be fixed unattended — it
-  loads when a review starts, so a session that is not reviewing pays nothing
-  for it. Add to a lens's `anchors:` each project rule whose text states what
-  that lens asks, as `rule:<slug>`, and no other: a citation is what lets the
-  loop edit unattended. Customize each lens's
-  `applies_to:` based on what file types the project has. Name this project's
-  **authorities** in that skill's source column: a finding may only be
-  auto-fixed when something other than the loop confirms it, so the lint
-  codes, named gates and structural tests are what decide the fix/report
-  split. Take them from the enforcer sweep (exploration Phase 2) — it is the
-  same list, and it also supplies the **bookend trigger's project signals**
-  (a migration surface, an auth path, a generated-file guard). Name the
-  **fast gate command** the loop's verify step runs and grant it in the
-  review skill's `allowed-tools`. Add `.claude/lenses/**` to the `paths:` of
-  the governance rule, so a lens added or retired meets its gate.
+- `review-lenses` — a review loop that edits only what an authority other than
+  the reviewer confirms, two read-only reviews (`critique` for a change,
+  `design-review` for a design document), the fresh-context `reviewer` agent
+  all three use, and the `review-lenses` skill that holds what they judge by.
+  Run the enforcer sweep of exploration.md. Its enforcers that report a
+  defect without a reviewer, such as a schema check, a codegen guard or a
+  structural test, join the citation table, and nothing else does: a finding
+  that cites one is fixed with nobody looking. The surfaces the sweep names, a
+  migration directory, an auth path, a generated file, are the signals
+  `design-review` adds to its `when_to_use`. Read the fix commits in `git log`
+  for a defect that keeps coming back, and write it as a lens question. Name
+  the fast gate and the full gate in the review skill, and grant each command
+  in its `allowed-tools`, or the loop stops at a permission prompt.
 - `design-plan` — one design file per change that another person must approve
   before it lands or that lands in more than one commit, written by a skill
   whose description every session lists, so the decision to write one is made

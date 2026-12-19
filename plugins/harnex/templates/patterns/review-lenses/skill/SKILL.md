@@ -1,179 +1,107 @@
 ---
-description: "Convergent review loop. Walks every lens in .claude/lenses/ over a scope and fixes what a cited authority confirms, until a pass fixes nothing and one fresh-context reviewer has read the whole change. Modifies files — findings-only audits live in the critique skill."
-when_to_use: "Invoke on fix-and-converge intent over a change set — \"review and fix\", \"converge the review\", \"walk the lenses over <path>\". Takes a path, a revision range (main..HEAD), or a glob. Read-only asks — findings without edits — route to the critique skill instead of entering the loop."
-argument-hint: "<path> | <commit-range> | <glob>"
+description: "Reviews a change and fixes the Blockers an authority other than the reviewer confirms, pass after pass until one fixes nothing, then has a fresh reviewer read the whole change. Edits files."
+when_to_use: "Use when asked to review and fix, or to converge a review. Takes a path, a glob or a revision range, and with none the uncommitted work. A request for findings without edits goes to the critique skill."
+argument-hint: "[<path> | <glob> | <base>...HEAD]"
 allowed-tools: Read Edit Grep Glob Agent Bash(git diff *) Bash(git log *) Bash(git rev-parse *) Bash(git status *)
 ---
 
-# Convergent review
+# Review and fix
 
-Walk the lenses, fix what is safe to fix, re-walk what the fixes touched until
-a pass fixes nothing, then have one fresh context read the whole change. The
-loop is the engine. Invoke the `review-lenses` skill
-before the first pass: it owns the severity and citation vocabulary, the
-authorities and the refutation regimes, and is the reference for every
-judgment below.
+Invoke the `review-lenses` skill first. It defines the scope, the lenses, what
+a Blocker is and what a finding may cite.
 
-Read [convergence.md](convergence.md) when the loop needs a decision the
-sections here do not settle: what the next pass reads, the exits that return
-the loop to the operator, failed fixes, and how the terminal pass scales.
+Until the review ends, edit only to fix a finding. Other work gives every next
+pass something new to read, and the loop does not end.
 
-## Resolve the scope
+## A pass
 
-Parse the argument into a concrete file list:
-
-- a path or glob — the files it names
-- a revision range (`main..HEAD`) — `git diff --name-only <range>`
-- nothing — `git diff --name-only HEAD`, the uncommitted working set
-
-An empty list converges in zero passes. Say so and stop; do not invent a scope.
-
-While the loop runs, the change under review takes no new work: work that
-fixes no finding starts its own change, because each pass would read it as new
-surface and the loop would not end.
-
-**Pull each file's prose sibling in with it.** `harnex governs resolve
-<files>` answers which rules are truth about the files in scope, from their
-own `governs:` declarations — a rule can describe code it does not load
-beside, which is what the declaration exists to say. Without the binary, the
-approximation is the rules whose `paths:` frontmatter match. Either way the
-nearest `CLAUDE.md` above each file enters too. Reviewing code without the
-prose that describes it is how a renamed symbol keeps a paragraph that names
-the old one — the single most common finding this addition surfaces, and one
-no lens can reach if the file is not open.
-
-<!-- harnex-fill: any other prose surface this project pairs with code — a
-     package doc, an OpenAPI file, a schema kept beside its migration -->
-
-## One iteration
-
-1. **Walk each lens** in `.claude/lenses/` over the files in scope its
-   `applies_to:` covers — a lens scoped to source has nothing to say about a
-   plan, and walking it there is how a loop manufactures findings. A lens that
-   fires produces findings in the `review-lenses` format; a lens that fires on nothing is
-   a result, not a skipped step. Say which lenses were walked over what, since
-   a narrowed lens is a narrowed pass.
-2. **State the coverage before the verdict.** Name what was actually read —
-   the files opened, the symbol search that ran, what a search could not reach.
-   A pass that reports zero findings with its coverage shown is a complete
-   result; the same report without it is an assertion.
-3. **Refute each candidate before filing it**, under the code regime
-   `review-lenses` defines: ground truth that contradicts a finding drops it; an attempt that
-   settles nothing down-calibrates it to Major with a note naming what blocked
-   the check.
-4. **Fix only what an authority confirms, in what the change owns.** The
-   severity table in the `review-lenses` skill decides, and its authorities
-   column is the definition — including the sources this project
-   added at install. Re-listing them here would be the copy that refuses a
-   finding citing an authority the project declared. A finding citing
-   judgment is reported, never edited: that citation is the author's own
-   opt-out. A pre-existing finding is reported, never edited
-   ([file: .claude/skills/review-lenses/SKILL.md § What a finding blocks]).
-   A fix covers every site of the cause its finding names — the callers, the
-   sibling branches, every spelling of the same condition — and records them
-   as a `- sites:` bullet beneath the finding's row; a site that only shares
-   the pattern stays out. A fix written for the witnessed case alone is the
-   one the next pass finds again, one case over.
-5. **Run the project's fast gate over the pass's fixes.** A failure is triaged
-   to the offending fix, which is undone by applying the inverse of the edit
-   that produced it — the loop knows exactly what it changed, and no git
-   restore can tell a fix from the operator's own uncommitted work in the
-   same file, so nothing here touches git state. The finding keeps its row,
-   with the attempt recorded beneath it
-   ([file: .claude/skills/review/convergence.md § A fix is proven or it is surfaced]);
-   the other fixes stand. An inverse that no longer applies
-   — a later fix overlapped it — escalates that fix as judgment rather than
-   improvising a wider undo. A transient flake retries once; a second flake
-   escalates that fix as judgment.
-6. **Point the next pass at what this pass's fixes touched** — the files they
-   edited, the callers of any declaration whose signature or behaviour they
-   changed, and those files' prose siblings
-   ([file: .claude/skills/review/convergence.md § The next pass reads what the fixes touched]).
-   A pass that fixed nothing leaves the next one nothing to read, and the self
-   passes end there.
+1. Read the files in scope, put each lens to them, and file what stands.
+2. Fix the Blockers that cite an authority, once you have seen it confirm them:
+   the rule's text read, or the lint, test or gate run. Edit nothing for any
+   other finding: a `judgment`, a Major, a Minor and everything under
+   `Pre-existing` are reported.
+3. Fix the cause at every site that has it: the callers, the sibling branches,
+   the other spellings of the same condition. Leave code that only looks alike.
+   List the sites as a `- sites:` bullet under the finding. A fix for the one
+   case the finding shows comes back in the next pass, one case over.
+4. Prove each fix. Where a later change could break the same contract, add an
+   assertion to the test that already exercises it, and write a new test only
+   where none does. Assert the contract and not the edit, or the next refactor
+   deletes the test with the line. For any other fix, record the command you
+   ran and what it showed.
+5. Run the fast gate. Undo a fix that breaks it by reversing your own edit,
+   never with git: the same file may hold the operator's uncommitted work, and
+   git cannot tell the two apart. Record
+   `- attempted: <what you tried> — broke <gate>` under the finding, and do not
+   try that fix again.
+6. Read next only what these fixes touched: the files they edited, the callers
+   of any declaration whose signature or behavior changed, and the instructions
+   that go with those files.
 
 <!-- harnex-fill: the fast gate command step 5 runs — name it here and grant
      it in allowed-tools above -->
 
-## Termination
+End each pass with every finding so far and what became of it, so that a
+compaction between passes loses none.
 
-The self passes end when a pass fixes nothing. A fixable Critical or Blocker
-any pass left standing — its fix undone by the gate, or not applied — then ends
-the loop stalled ([file: .claude/skills/review/convergence.md § Stalled]).
-Otherwise the terminal pass below reads the whole change, and converged means
-it filed no Critical or Blocker the loop may fix, or every one it filed was
-fixed and the self passes over those fixes ended with one that fixed nothing —
-however the request phrased it. A
-Critical or Blocker the loop may not fix — judgment-cited, or citing an
-authority the `review-lenses` column does not know — is resolved by escalation rather
-than edit: surface it with the convergence report for the operator's
-disposition, because re-walking cannot close what the loop is forbidden to
-fix, and counting it as failure makes convergence unreachable by
-construction. Major and Minor remain as signal and never extend the loop.
+Keep going while passes fix something. There is no limit on their number. When
+one fixes nothing, go to the final read.
 
-Also stop at the other exits — stalled, diverged, returned, disputed
-([file: .claude/skills/review/convergence.md § No count stops the loop]). No
-count of passes is one. On each, report the reason, the findings that remain,
-and what scope was covered. Then return the conversation: the operator decides.
-Never report convergence for a loop that stopped early.
+## When a pass does not go this way
 
-## The terminal pass
+Read the matching section of [convergence.md](convergence.md) when one of these
+happens:
 
-A loop that reviews its own fixes is grading its own work with the context
-that produced them, so it can declare done while a fresh context still finds
-a load-bearing defect. Before reporting convergence, dispatch **one** reviewer
-subagent (`.claude/agents/reviewer.md`) over the whole change — every file the
-resolved scope named and every file a fix touched — and let it reach
-its own verdict. Give it the scope, the lenses, and nothing about what the
-loop concluded. Its value is a fresh context, not a different model. Spawn it
-without a `name`: its final message then comes back on its own, while a named
-spawn with no `isolation` runs as a teammate, whose final message does not.
+- A Blocker is in lines an earlier fix wrote.
+- A Blocker is of a kind an earlier fix was meant to close.
+- A pass fixes nothing while a Blocker that cites an authority, from any pass,
+  is still not fixed.
+- The evidence contradicts a Blocker the final read filed.
+- The operator asks for a deeper review, or the change is too large for one
+  reviewer to read whole.
 
-Skip it only for a trivial, one-line, reversible diff — a fresh pass there
-costs more than it catches. Every convergence report carries a
-`Terminal verify:` line — the reviewer's verdict, or the skip with its
-reason. The state is never implicit.
+## The final read
 
-**Run the project's full gate beside it.** When the reviewer is dispatched,
-start the gate that CI or the landing step runs over the same files, and read
-both results before the first fix that follows. A failure only the full gate
-finds belongs to this round: found after the review, it costs another. The
-report carries a `Full gate:` line — its verdict, or that the project runs no
-gate beyond the fast one.
+Start these two together, and wait for both before the next fix:
 
-<!-- harnex-fill: the full gate the terminal pass runs beside the reviewer —
-     the command CI or the landing step runs — named here and granted in
-     allowed-tools above, or "none beyond the fast gate" -->
+- **One `reviewer` agent over the whole change**: every file the scope named
+  and every file a fix touched. Tell it which files, and how to see the whole
+  diff with your uncommitted fixes in it. Tell it nothing about what you found
+  or fixed, or it repeats your view. Spawn it without a `name`: its final
+  message then comes back on its own, and a named agent's does not.
+- **The full gate**, the one CI or the landing step runs. A failure here is a
+  finding that cites that gate.
 
-**A completion is not a result.** A reviewer that found nothing says so in
-the close its contract mandates; a spawn that finished without a report did
-not run the walk, and it satisfies "no Critical or Blocker" the same way a
-clean pass does. Re-dispatch it once; if it again delivers no report, or
-errors, or is unavailable, escalate with the degradation named
-(`Terminal verify: unavailable — <reason>`) — never a silent convergence,
-and never a quietly substituted reviewer.
+<!-- harnex-fill: the full gate — the command CI or the landing step runs —
+     named here and granted in allowed-tools above, or "none beyond the fast
+     gate" -->
 
-**What comes back branches on its citation.** Critical or Blocker findings
-citing an authority the `review-lenses` column knows enter the fix path, and
-self passes over what those fixes touched verify them, as step 6 points every
-pass. The loop then ends without a second terminal pass
-([file: .claude/skills/review/convergence.md § One whole read at the end]). A
-citation naming an authority the column does not know degrades to surfaced,
-per its conservative boundary. A judgment-cited Critical or Blocker
-escalates its whole batch to the operator immediately — it cannot be
-auto-fixed, and a re-walk would drop it; judgment findings at Major and
-below ride the report as signal. A finding the loop refutes goes on the record
-with its refutation; once the batch's fixable Critical and Blocker findings are
-fixed and verified, the loop ends disputed and hands it to the operator
-([file: .claude/skills/review/convergence.md § A dispute]).
+A report without a `VERDICT:` line is a review that did not run, not a clean
+one. Spawn the reviewer once more. If no report comes back again, end with
+`Final read: unavailable — <reason>`, and do not count your own reading in its
+place.
+
+Take the findings of both through the same steps as a pass, and check the fixes
+with passes over what they touched. Where a fix followed the full gate, run
+that gate again, since its result was for an earlier state. The review ends
+there. Do not have the whole change read a second time: each whole read finds
+Blockers at about the rate of the one before, so repeating it until one comes
+back clean stops by chance. Another is the operator's decision.
 
 ## Report
 
-Per iteration: the coverage, the findings by severity, what was fixed, and what
-the next pass reads. At the end: converged or why not, the state it converged
-on — `git rev-parse HEAD` and the files `git status --short` lists, since a
-change after it is outside the convergence — the `Terminal verify:` and
-`Full gate:` lines, the fixes made after the terminal read and the pass that
-verified them, and every finding still open. Write nothing outside the files
-the fixes touch — persistence of residual findings belongs to whatever invoked
-this, not to the loop.
+Open with whether the review converged. It converged when the final read and
+the full gate both ran, and every Blocker that cites an authority, from them or
+from any pass, is fixed. Otherwise say which of these failed.
+
+Then give:
+
+- the Blockers that cite `judgment`, which are the operator's to decide;
+- every other finding from every pass, each with what became of it:
+  `[fixed: <what proves it>]`, `[refuted: <the evidence>]`, its `- attempted:`
+  line, or open. A finding that is merely missing reads as fixed;
+- `Final read:` and `Full gate:` with their results, and any fix made after the
+  final read, with the pass that checked it;
+- the state that was reviewed, from `git rev-parse HEAD` and
+  `git status --short`, because a later change is outside this review;
+- anything in scope that was not read, and why.

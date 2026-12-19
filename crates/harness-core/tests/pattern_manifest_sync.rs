@@ -234,8 +234,6 @@ enum Surface {
     /// A file a skill reads on demand. The spec declares no shape for one, so
     /// nothing can validate it — its correctness is the review's, not a gate's.
     SkillResource,
-    /// A lens. Its contract is stated in the review-lens-files rule, which is prose.
-    Lens,
     /// A GitHub template, a hook script, or a git pre-commit arm: none is a
     /// Claude Code surface.
     OutsideClaudeCode,
@@ -284,7 +282,6 @@ impl Surface {
         let seg: Vec<&str> = destination.split('/').collect();
         Some(match seg.as_slice() {
             [".claude", "skills", _, f] if f.ends_with(".md") => Self::SkillResource,
-            [".claude", "lenses", f] if f.ends_with(".md") => Self::Lens,
             [".github", "pull_request_template.md"] => Self::OutsideClaudeCode,
             ["hooks", f] if f.ends_with(".sh") => Self::OutsideClaudeCode,
 
@@ -382,7 +379,7 @@ fn every_pattern_surface_file_validates() {
                 }
                 // No oracle validator declares a shape for these. Saying so is
                 // what keeps the gap from reading as coverage.
-                Surface::SkillResource | Surface::Lens | Surface::OutsideClaudeCode => continue,
+                Surface::SkillResource | Surface::OutsideClaudeCode => continue,
             };
             assert!(
                 findings.is_empty(),
@@ -928,14 +925,17 @@ mod escapes {
             "review-lenses",
             &[
                 ("skill/SKILL.md", ".claude/skills/review/SKILL.md"),
-                ("review-lens-files.md", ".claude/rules/review-lens-files.md"),
+                ("agent/reviewer.md", ".claude/agents/reviewer.md"),
             ],
         )];
         assert!(
             cross_references_resolve(
                 &ps,
                 &none(),
-                body_of(&[("skill/SKILL.md", "The rule is [it](review-lens-files.md).")])
+                body_of(&[(
+                    "skill/SKILL.md",
+                    "The reviewer is [it](../agent/reviewer.md)."
+                )])
             )
             .is_err()
         );
@@ -945,7 +945,7 @@ mod escapes {
                 &none(),
                 body_of(&[(
                     "skill/SKILL.md",
-                    "The rule is [it](../../rules/review-lens-files.md).",
+                    "The reviewer is [it](../../agents/reviewer.md).",
                 )])
             )
             .is_ok()
@@ -987,7 +987,7 @@ mod escapes {
         let ps = [prose("p", &[("s.md", ".claude/skills/review/SKILL.md")])];
         let body = body_of(&[(
             "s.md",
-            "`.claude/rules/*.md` and `.claude/lenses/<id>.md` and \
+            "`.claude/rules/*.md` and `.claude/agents/<id>.md` and \
              `.claude/rules/{lang}-conventions.md` and `review/SKILL.md § Report` \
              and [docs](https://example.invalid/x.md) and [run](run.sh) and [a](#anchor)\n\
              ```\n\
