@@ -13,12 +13,11 @@
 //! [`EnteredContext`] answers the same question for one window and one
 //! instruction file: whether the file's current text is in it. A memory
 //! attachment carries one file, so it holds the file where its text equals
-//! the file's [`Instruction::text`]; a hook's string and a page `context read`
-//! printed can carry parts of several, so each holds every part it contains;
-//! and a `Read` of a whole file holds the path it named. A compaction starts
-//! the window over. `guard deliver` asks it of a subagent's window as the
-//! subagent opens a file, and [`DeliveryAnalyzer`] of every window that
-//! edited.
+//! the file's [`Instruction::text`]; a hook's string, a page `context read`
+//! printed and what a `Read` returned can carry parts of several, so each holds
+//! every part it contains. A compaction starts the window over. `guard deliver`
+//! asks it of a subagent's window as the subagent opens a file, and
+//! [`DeliveryAnalyzer`] of every window that edited.
 //!
 //! ## What this module refuses to do
 //!
@@ -38,7 +37,7 @@
 //!   repository now lies above its path.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -230,8 +229,11 @@ pub enum Entry<'a> {
     /// One string that can carry parts of several instructions: what a hook
     /// added to the window, or a page `context read` printed into it.
     Carried(&'a str),
-    /// The path a `Read` call named and asked for whole.
-    Read(&'a str),
+    /// A `Read` of a file that can be an instruction, by the call's id. What
+    /// enters is what comes back: a call can be refused, or ask for a part.
+    Asked(&'a str),
+    /// What the call with this id returned.
+    Returned(&'a str, &'a str),
 }
 
 /// What has entered one window since it began or was last compacted, as far
@@ -245,10 +247,8 @@ pub struct EnteredContext {
     /// attachment and its current text compare whole.
     memory: HashSet<Arc<str>>,
     carried: Vec<Arc<str>>,
-    /// Each path read whole, `.` and `..` resolved and links left as
-    /// written: a read through a link to an instruction reads as one that did
-    /// not happen, which costs a second delivery and never a missed one.
-    reads: HashSet<PathBuf>,
+    /// The calls [`Entry::Asked`] named whose result has not come.
+    awaited: HashSet<String>,
 }
 
 impl EnteredContext {
@@ -258,12 +258,28 @@ impl EnteredContext {
                 self.memory.insert(always_loaded::runtime_trim(text).into());
             }
             Entry::Carried(text) => self.carried.push(text.into()),
-            Entry::Read(path) => {
-                if let Some(path) = always_loaded::normalize(Path::new(path)) {
-                    self.reads.insert(path);
+            Entry::Asked(call) => {
+                self.awaited.insert(call.to_owned());
+            }
+            Entry::Returned(call, text) => {
+                if self.awaited.remove(call) {
+                    self.carried.push(unnumbered(text).into());
                 }
             }
         }
+    }
+
+    /// Whether [`Self::take`] would change anything for `entry`.
+    pub(super) fn wants(&self, entry: &Entry<'_>) -> bool {
+        match entry {
+            Entry::Returned(call, _) => self.awaited.contains(*call),
+            Entry::Memory(_) | Entry::Carried(_) | Entry::Asked(_) => true,
+        }
+    }
+
+    /// Whether a transcript line can hold the result of an awaited call.
+    pub(super) fn awaits(&self, line: &str) -> bool {
+        self.awaited.iter().any(|call| line.contains(call.as_str()))
     }
 
     /// Whether `instruction`'s current text is in the window. An instruction
@@ -271,7 +287,6 @@ impl EnteredContext {
     pub fn holds(&self, instruction: &Instruction) -> bool {
         instruction.text.is_empty()
             || self.memory.contains(instruction.text.as_str())
-            || self.reads.contains(&instruction.path)
             || instruction.parts().iter().all(|part| self.carries(part))
     }
 
@@ -279,6 +294,22 @@ impl EnteredContext {
     pub fn carries(&self, part: &str) -> bool {
         self.carried.iter().any(|carried| carried.contains(part))
     }
+}
+
+/// The file text a `Read` result numbers line by line, `<n>` and a tab before
+/// each. A line without a number is kept as it stands.
+fn unnumbered(result: &str) -> String {
+    let lines: Vec<&str> = result
+        .split('\n')
+        .map(|line| {
+            let text = line.trim_start_matches(|c: char| c.is_ascii_digit());
+            match text.strip_prefix('\t') {
+                Some(text) if line.starts_with(|c: char| c.is_ascii_digit()) => text,
+                _ => line,
+            }
+        })
+        .collect();
+    lines.join("\n")
 }
 
 /// What one side's windows edited, the instructions that load with it, and

@@ -90,8 +90,9 @@ const HOOK_CONTEXT_ATTACHMENT: &str = "hook_additional_context";
 /// [`FILE_PATH_KEY`].
 pub const READ_TOOL: &str = "Read";
 
-/// The input keys a `Read` asks for part of its file with.
-const PARTIAL_READ_KEYS: &[&str] = &["offset", "limit", "pages"];
+/// How the name of a file that can be an instruction ends. One an import names
+/// otherwise is read as not entered, which costs a second delivery.
+const INSTRUCTION_SUFFIX: &str = ".md";
 
 /// The input key the file tools name their file under, always absolute.
 const FILE_PATH_KEY: &str = "file_path";
@@ -944,13 +945,16 @@ fn memory_files(name: &str, attachment: &serde_json::Value) -> Option<Vec<Loaded
     )
 }
 
-/// The tool calls a record's message carries, as `(name, input)`.
-fn tool_calls(raw: &RawRecord) -> impl Iterator<Item = (&str, &serde_json::Value)> {
+/// The tool calls a record's message carries, as `(id, name, input)`.
+fn tool_calls(raw: &RawRecord) -> impl Iterator<Item = (&str, &str, &serde_json::Value)> {
     blocks_of(raw.message.as_ref().and_then(|m| m.content.as_ref()))
         .iter()
         .filter(|b| b.get("type").and_then(serde_json::Value::as_str) == Some("tool_use"))
         .filter_map(|b| {
             Some((
+                b.get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(""),
                 b.get("name")?.as_str()?,
                 b.get("input").unwrap_or(&serde_json::Value::Null),
             ))
@@ -986,10 +990,12 @@ fn entries(raw: &RawRecord) -> Vec<Entry<'_>> {
                 .collect()
         }
         Some(ConsumedType::Assistant) => tool_calls(raw)
-            .filter(|(tool, input)| {
-                *tool == READ_TOOL && PARTIAL_READ_KEYS.iter().all(|key| input.get(key).is_none())
+            .filter(|(id, tool, input)| {
+                !id.is_empty()
+                    && *tool == READ_TOOL
+                    && file_path_of(input).is_some_and(|path| path.ends_with(INSTRUCTION_SUFFIX))
             })
-            .filter_map(|(_, input)| file_path_of(input).map(Entry::Read))
+            .map(|(id, _, _)| Entry::Asked(id))
             .collect(),
         Some(ConsumedType::User) => {
             blocks_of(raw.message.as_ref().and_then(|m| m.content.as_ref()))
@@ -997,12 +1003,23 @@ fn entries(raw: &RawRecord) -> Vec<Entry<'_>> {
                 .filter(|block| {
                     block.get("type").and_then(serde_json::Value::as_str) == Some("tool_result")
                 })
-                .flat_map(|block| match block.get("content") {
-                    Some(serde_json::Value::String(text)) => vec![text.as_str()],
-                    parts => blocks_of(parts).iter().filter_map(text_block).collect(),
+                .flat_map(|block| {
+                    let texts = match block.get("content") {
+                        Some(serde_json::Value::String(text)) => vec![text.as_str()],
+                        parts => blocks_of(parts).iter().filter_map(text_block).collect(),
+                    };
+                    let returned = block
+                        .get("tool_use_id")
+                        .and_then(serde_json::Value::as_str)
+                        .zip(texts.first().copied())
+                        .map(|(call, text)| Entry::Returned(call, text));
+                    texts
+                        .into_iter()
+                        .filter(|text| text.contains(PAGE_HEADING))
+                        .map(Entry::Carried)
+                        .chain(returned)
+                        .collect::<Vec<_>>()
                 })
-                .filter(|text| text.contains(PAGE_HEADING))
-                .map(Entry::Carried)
                 .collect()
         }
         _ => Vec::new(),
@@ -1017,8 +1034,9 @@ fn is_compaction(raw: &RawRecord) -> bool {
 }
 
 /// Every line [`entries`] or [`is_compaction`] can read anything from spells
-/// one of these as a JSON string or holds [`PAGE_HEADING`], so a line holding
-/// none is skipped unparsed.
+/// one of these as a JSON string, holds [`PAGE_HEADING`] or names a call whose
+/// result is awaited ([`EnteredContext::awaits`]), so any other is skipped
+/// unparsed.
 /// An optimization only: a runtime that escaped a character inside one would
 /// make its records read as absent, the direction a reader of what entered
 /// can afford.
@@ -1054,7 +1072,7 @@ pub fn entered_in_last_window(path: &Path) -> std::io::Result<EnteredContext> {
         if reader.read_line(&mut line)? == 0 {
             return Ok(entered);
         }
-        if !ENTRY_LINE.is_match(&line) {
+        if !ENTRY_LINE.is_match(&line) && !entered.awaits(&line) {
             continue;
         }
         let Ok(raw) = serde_json::from_str::<RawRecord>(&line) else {
@@ -1164,8 +1182,8 @@ impl Thread {
         let spoke = self.spoke;
         let mut memory = None;
         let edits = tool_calls(raw)
-            .filter(|(tool, _)| EDIT_TOOLS.contains(tool))
-            .filter_map(|(_, input)| file_path_of(input))
+            .filter(|(_, tool, _)| EDIT_TOOLS.contains(tool))
+            .filter_map(|(_, _, input)| file_path_of(input))
             .map(|path| EditCall {
                 path: PathBuf::from(path),
                 cwd: raw.cwd.clone(),
@@ -1173,11 +1191,9 @@ impl Thread {
                 held: Arc::clone(&self.entered),
             })
             .collect();
-        let entered = entries(raw);
-        if !entered.is_empty() {
-            let window = Arc::make_mut(&mut self.entered);
-            for entry in entered {
-                window.take(entry);
+        for entry in entries(raw) {
+            if self.entered.wants(&entry) {
+                Arc::make_mut(&mut self.entered).take(entry);
             }
         }
         match raw.kind.as_deref().and_then(ConsumedType::from_str) {

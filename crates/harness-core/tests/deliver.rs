@@ -137,6 +137,27 @@ fn read_call(path: &Path) -> serde_json::Value {
     })
 }
 
+/// What the runtime records of the call [`read_call`] made: the file's lines,
+/// each numbered.
+fn read_result(text: &str) -> serde_json::Value {
+    let numbered: Vec<String> = text
+        .lines()
+        .enumerate()
+        .map(|(at, line)| format!("{}\t{line}", at + 1))
+        .collect();
+    tool_result(numbered.join("\n").into())
+}
+
+fn tool_result(content: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "type": "user", "isSidechain": true, "agentId": AGENT,
+        "uuid": "p", "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
+        "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t", "content": content},
+        ]},
+    })
+}
+
 fn compaction() -> serde_json::Value {
     serde_json::json!({
         "type": "system", "subtype": "compact_boundary", "isSidechain": true,
@@ -213,24 +234,15 @@ fn deliver_counts_a_printed_page_as_entered() {
     let fx = Fixture::new();
     let project = Project::find(&fx.worktree).expect("the worktree is a project");
     let page = read(&project, &["src/lib.rs".into()], 1).expect("a page");
-    let result = |content: serde_json::Value| {
-        serde_json::json!({
-            "type": "user", "isSidechain": true, "agentId": AGENT,
-            "uuid": "p", "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
-            "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "t", "content": content},
-            ]},
-        })
-    };
     for content in [
         serde_json::json!(page.text),
         serde_json::json!([{"type": "text", "text": page.text}]),
     ] {
-        fx.transcript(&[result(content)]);
+        fx.transcript(&[tool_result(content)]);
         assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
     }
     let cut = page.text.replace("Every failure is a typed error.", "");
-    fx.transcript(&[result(serde_json::json!(cut))]);
+    fx.transcript(&[tool_result(serde_json::json!(cut))]);
     let delivery = fx.subagent_opens("src/lib.rs");
     let text = delivered(&delivery);
     assert!(
@@ -251,10 +263,9 @@ fn deliver_adds_nothing_where_the_runtime_attached_every_governing_rule() {
     assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
 }
 
-/// What an earlier delivery put in the window is recorded as hook context,
-/// and a rule the subagent read whole itself is in the window too.
+/// What an earlier delivery put in the window is recorded as hook context.
 #[test]
-fn deliver_counts_an_earlier_delivery_and_a_read_as_entered() {
+fn deliver_counts_an_earlier_delivery_as_entered() {
     let fx = Fixture::new();
     let Delivery::Context(first) = ({
         fx.transcript(&[instructions(&fx.main)]);
@@ -270,24 +281,35 @@ fn deliver_counts_an_earlier_delivery_and_a_read_as_entered() {
         })),
     ]);
     assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
+}
 
-    fx.transcript(&[
-        instructions(&fx.main),
-        nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE),
-        read_call(&fx.worktree.join(".claude/rules/errors.md")),
-    ]);
+/// A rule the subagent read itself is in the window as far as the result
+/// carried its current text, and not for having been asked for.
+#[test]
+fn deliver_counts_a_rule_read_by_the_text_that_came_back() {
+    let fx = Fixture::new();
+    let style = nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE);
+    let call = read_call(&fx.worktree.join(".claude/rules/errors.md"));
+    fx.transcript(&[style.clone(), call.clone(), read_result(ERRORS)]);
     assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
 
-    let mut part = read_call(&fx.worktree.join(".claude/rules/errors.md"));
-    part["message"]["content"][0]["input"]["limit"] = 2.into();
-    fx.transcript(&[
-        nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE),
-        part,
-    ]);
-    assert!(
-        delivered(&fx.subagent_opens("src/lib.rs")).contains("Every failure is a typed error."),
-        "a rule read in part has not entered"
-    );
+    let refused = tool_result("Permission to use Read has been denied.".into());
+    let in_part = ERRORS.lines().take(4).collect::<Vec<_>>().join("\n");
+    let since_changed = ERRORS.replace("a typed error", "a string");
+    for (came_back, why) in [
+        (None, "no result yet"),
+        (Some(refused), "refused"),
+        (Some(read_result(&in_part)), "read in part"),
+        (Some(read_result(&since_changed)), "changed since"),
+    ] {
+        let mut records = vec![style.clone(), call.clone()];
+        records.extend(came_back);
+        fx.transcript(&records);
+        assert!(
+            delivered(&fx.subagent_opens("src/lib.rs")).contains("Every failure is a typed error."),
+            "{why}"
+        );
+    }
 }
 
 #[test]
