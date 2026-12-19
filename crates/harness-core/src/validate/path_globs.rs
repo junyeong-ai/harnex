@@ -503,6 +503,29 @@ impl PathScope {
         self.covers(target, &mut HashMap::new())
     }
 
+    /// How many leading directories of `target` the narrowest glob matching it
+    /// spells out, none of them by a pattern.
+    pub(crate) fn depth(&self, target: &str) -> usize {
+        let path = units(target);
+        let reaches = |glob: &&ScopeGlob| {
+            !glob.negated
+                && (1..=path.len()).any(|end| {
+                    (end < path.len() || !glob.directory_only)
+                        && glob.matches(&path[..end], self.folds_case)
+                })
+        };
+        let spelled = |segment: &&Segment| {
+            let unit = |atom: &Atom| matches!(atom, Atom::Unit(_));
+            matches!(segment, Segment::Name(atoms) if atoms.iter().all(unit))
+        };
+        self.globs
+            .iter()
+            .filter(reaches)
+            .map(|glob| glob.segments.iter().take_while(spelled).count())
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Whether the scope covers each of `files`, each directory read once.
     fn covers_each(&self, files: &[&str]) -> Vec<bool> {
         let mut directories = HashMap::new();

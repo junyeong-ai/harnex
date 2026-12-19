@@ -31,6 +31,7 @@
 
 pub mod text;
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -267,6 +268,9 @@ struct Named {
     /// Whether every session holds it from launch, rather than a read of a
     /// target bringing it in.
     at_launch: bool,
+    /// How many leading directories of a target what brings it in spells out:
+    /// the more there are, the less else it governs.
+    depth: usize,
 }
 
 /// The instruction file at `relative`, where there is one, appended to
@@ -276,6 +280,7 @@ fn memory(
     relative: &Path,
     kind: MemberKind,
     at_launch: bool,
+    depth: usize,
     output: &mut Vec<Named>,
 ) -> Result<()> {
     let path = root.join(relative);
@@ -289,6 +294,7 @@ fn memory(
                 path: real,
                 kind,
                 at_launch,
+                depth,
             });
         }
     }
@@ -356,7 +362,9 @@ pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
 /// window: with targets, what a read of them adds to what a session holds from
 /// launch, and with none, that foundation itself. A file an instruction
 /// imports loads with it, so it is here beside it, where [`resolve`] names
-/// only the importer.
+/// only the importer. What a read adds comes narrowest first: a message carries
+/// only so much, and what governs the most files has the most reads to come
+/// with.
 pub fn texts(project: &Project, inputs: &[String]) -> Result<Vec<Instruction>> {
     Answer::of(project, inputs)?.texts()
 }
@@ -395,9 +403,13 @@ impl Answer {
         let mut texts = Vec::new();
         for (owner, named) in &self.named {
             let [launch, reads] = [true, false].map(|at_launch| -> Vec<(PathBuf, MemberKind)> {
-                named
+                let mut named: Vec<&Named> = named
                     .iter()
                     .filter(|named| named.at_launch == at_launch)
+                    .collect();
+                named.sort_by_key(|named| Reverse(named.depth));
+                named
+                    .into_iter()
                     .map(|named| (named.path.clone(), named.kind))
                     .collect()
             });
@@ -431,20 +443,32 @@ fn instructions(root: &Path, queries: &[Query]) -> Result<Vec<Named>> {
         launch.extend(always_loaded::AGENTS_MEMORY_NAMES);
     }
     for name in launch {
-        memory(root, Path::new(name), MemberKind::Memory, true, &mut output)?;
+        memory(
+            root,
+            Path::new(name),
+            MemberKind::Memory,
+            true,
+            0,
+            &mut output,
+        )?;
     }
     for rule in rules(root)? {
-        let covered = rule.scope.as_ref().is_none_or(|scopes| {
-            scope
+        let depth = match &rule.scope {
+            None => Some(0),
+            Some(scopes) => scope
                 .iter()
-                .any(|target| scopes.iter().any(|paths| paths.matches(target)))
-        });
-        if covered {
+                .flat_map(|target| scopes.iter().map(move |paths| (paths, target)))
+                .filter(|(paths, target)| paths.matches(target))
+                .map(|(paths, target)| paths.depth(target))
+                .max(),
+        };
+        if let Some(depth) = depth {
             memory(
                 root,
                 &rule.path,
                 MemberKind::Rule,
                 rule.scope.is_none(),
+                depth,
                 &mut output,
             )?;
         }
@@ -511,7 +535,8 @@ fn nested_memory(
 ) -> Result<()> {
     let mut read = |name: &str| {
         let path = directory.join(name);
-        memory(root, &path, MemberKind::Memory, false, output)
+        let depth = directory.components().count();
+        memory(root, &path, MemberKind::Memory, false, depth, output)
     };
     for name in sessions.nested_names() {
         read(name)?;
@@ -723,7 +748,7 @@ pub(crate) fn read_loads(checkout: &Checkout, names: &ReadNames) -> Result<ReadL
             continue;
         }
         let mut found = Vec::new();
-        memory(root, &rule.path, MemberKind::Rule, false, &mut found)?;
+        memory(root, &rule.path, MemberKind::Rule, false, 0, &mut found)?;
         for instruction in found {
             let at = index(instruction.path, instruction.kind);
             for name in (0..names.len()).filter(|&name| covered[name]) {
@@ -1160,9 +1185,14 @@ mod tests {
         put(
             &root,
             ".claude/rules/web/style.md",
-            "---\npaths: ['apps/web/**/*.{ts,tsx}']\n---\n# Style\n",
+            "---\npaths: ['**/*.ts', 'apps/web/**/*.{ts,tsx}']\n---\n# Style\n",
         );
         put(&root, "apps/web/CLAUDE.md", "# Web\n@AGENTS.md\n");
+        put(
+            &root,
+            ".claude/rules/any.md",
+            "---\npaths: ['**/*.ts']\n---\n# Any\n",
+        );
         let files = |inputs: &[String]| -> Vec<PathBuf> {
             texts(&at(&root), inputs)
                 .unwrap()
@@ -1175,9 +1205,10 @@ mod tests {
             files(&["apps/web/page.ts".into()]),
             under(&[
                 ".claude/rules/web/style.md",
-                "apps/CLAUDE.md",
                 "apps/web/CLAUDE.md",
                 "apps/web/AGENTS.md",
+                "apps/CLAUDE.md",
+                ".claude/rules/any.md",
             ])
         );
         assert_eq!(
