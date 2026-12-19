@@ -15,8 +15,7 @@ The constitution owns the project invariants. This file owns the change workflow
 - Use English for identifiers, comments, rules and technical documentation.
   Keep toolkit messages in English by default; preserve user text and
   multilingual fixtures, and localize page copy only by an explicit locale.
-- Match existing names and boundaries; keep registrations and entry points
-  explicit and discoverable by search.
+- Keep registrations and entry points explicit and discoverable by search.
 - Keep an invariant beside its enforcer and a test beside its subject.
 - Turn repeated, decidable conventions into types, schemas, lints or tests.
   Constitution IX owns facts with multiple representations. For an open-ended
@@ -30,16 +29,11 @@ point. Propose an adjacent improvement rather than implementing it unasked.
 
 ## Failure
 
-Validate untrusted input at the boundary and trust validated internal calls.
 Surface failure explicitly; never hide a wrong state behind a fallback,
 default or swallowed exception. Never bypass a gate, skip validation or delete
 coverage to make a change pass.
 
 ## Verification
-
-Use the repository's tests, lints, types and build commands. Reproduce a defect
-before fixing it and inspect the responsible source. Claim completion with
-commands actually run and their results; state verification limits explicitly.
 
 For a guard claiming something cannot happen, introduce that violation and
 observe a test failure, then restore it. Verify the same test passes before

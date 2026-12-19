@@ -99,3 +99,33 @@ fn the_rule_spells_the_section_this_gate_matches() {
          nothing asks for"
     );
 }
+
+/// `lib.rs` declares the modules and says what the crate refuses, and rustdoc
+/// lists them from the declarations. A list written into its doc as well is the
+/// copy that drifts.
+#[test]
+fn lib_rs_does_not_restate_the_module_list() {
+    let lib = root().join("crates/harness-core/src/lib.rs");
+    let body = std::fs::read_to_string(&lib).expect("lib.rs is readable");
+    let declared: Vec<&str> = body
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("pub mod ")
+                .or_else(|| line.strip_prefix("mod "))?
+                .strip_suffix(';')
+        })
+        .collect();
+    assert!(
+        declared.len() > 1,
+        "no module declarations read from lib.rs"
+    );
+    let doc = module_doc(&lib);
+    let restated: Vec<&&str> = declared
+        .iter()
+        .filter(|m| doc.contains(&format!("[`{m}`]")) || doc.contains(&format!("- `{m}`")))
+        .collect();
+    assert!(
+        restated.is_empty(),
+        "the `lib.rs` crate doc lists {restated:?}, which its declarations already say"
+    );
+}

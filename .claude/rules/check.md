@@ -33,6 +33,6 @@ Any other arm is a method of its own, and holds to these:
   it reads the way a surface validator does.
 - **One defect has one reporter.** Shape stays with the validators, and an arm
   over the same files asks only the question that needs the tree.
-- **A git that cannot answer fails the run only under `--since`**, the window
-  the caller asked for. Anywhere else the arm is declared unmeasured and the
-  rest is read.
+- **A git that cannot answer fails the run only where a ref was named to answer
+  from**: `--since`, and `[validate] budget_base` past a budget. Anywhere else
+  the arm is declared unmeasured and the rest is read.

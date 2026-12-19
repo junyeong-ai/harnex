@@ -3,36 +3,43 @@
 Library crate. All logic lives here; `harness-cli` is a thin envelope
 wrapper over these types.
 
+## Owners to reuse
+
+Each of these answers one question for the whole crate. Ask it rather than
+answering again beside the caller; every other module says what it is for in the
+first line of its doc.
+
+| Question | Owner |
+|---|---|
+| writing a project file | [file: crates/harness-core/src/path_guard.rs] |
+| running git, the files a project owns, when one last changed | [file: crates/harness-core/src/git.rs] |
+| matching a declared pattern under a project root | [file: crates/harness-core/src/glob_root.rs] |
+| what a rendered document shows, and its headings | [file: crates/harness-core/src/markdown.rs] |
+| the managed-region and fill markers | [file: crates/harness-core/src/sentinel.rs] |
+| frontmatter, and how the runtime reads a flag in it | [file: crates/harness-core/src/validate/frontmatter.rs] |
+| the `paths:` grammar | [file: crates/harness-core/src/validate/path_globs.rs] |
+| what loads into every session, and how its characters are counted | [file: crates/harness-core/src/always_loaded.rs] |
+| which instructions govern a file, and their text in parts | [file: crates/harness-core/src/context/mod.rs] |
+| the transcript vocabulary | [file: crates/harness-core/src/session/record.rs] |
+| permission rule grammar | [file: crates/harness-core/src/policy/rule.rs] |
+| the `${CLAUDE_PROJECT_DIR}` anchor in a hook | [file: crates/harness-core/src/guard/project_dir.rs] |
+| which artifacts a harness contains | [file: crates/harness-core/src/scaffold.rs] |
+
 ## Recurring patterns
 
 ### Closed-set discriminator enum (single source of truth)
 
 Every discriminator vocabulary harnex owns is declared with `wire_enum!` ([file: crates/harness-core/src/wire_enum.rs]),
-which generates the variants, `ALL`, `as_str` and `from_str` from one list:
-
-```rust
-wire_enum! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum FooKind {
-        Bar => "bar",
-        Baz => "baz",
-    }
-}
-```
-
+which generates the variants, `ALL`, `as_str` and `from_str` from one list.
 Config validation parses the string into the enum, and every consumer
-matches on it. Adding a variant forces every consuming site to update via
-the compiler's exhaustive-match check. No `KNOWN_*` const restating a
+matches on it. No `KNOWN_*` const restating a
 `wire_enum!`'s values — that pattern is forbidden because it drifts. The
 `KNOWN_*` slices under `validate` are a different owner: they mirror Claude
 Code's own vocabularies, and `SpecSurface` stamps each against its page
 (`.claude/rules/spec.md`).
 
-`ALL` is the one part the compiler does not force, which is why it is
-generated rather than written: a variant left out of it still serialises,
-while whatever iterates `ALL` never sees it and nothing fails. Derives are the
-call site's; where one derives `Serialize`, `#[serde(rename_all)]` spells the
-wire string a second time and a test beside that type holds the two equal.
+One that derives `Serialize` with `rename_all` gets a
+`<type>_spells_itself_the_same_way_twice` test.
 
 **Suffix is chosen for what the type names**, not for the pattern:
 `Kind` for storage / shape (`StorageKind`, `PermissionFindingKind`);
@@ -61,13 +68,9 @@ table — never invent a new one without extending this table first.
 ### Adding an `ErrorCode` variant
 
 1. Add one `Variant => "WIRE_STRING"` line to the `wire_enum!` block above
-   `error::Error`. The macro writes `as_str`, `from_str` and `ALL`, and the
-   schema (`export::error_code_strings`) derives from `ALL` — so the line is
-   the whole edit, and there is no hand-written arm to forget. A duplicate
-   wire string fails to compile inside the macro.
+   `error::Error`; the schema derives from its `ALL`.
 2. Add a typed variant to `error::Error` with `#[error(...)]` mapping, the
    matching `code()` arm, and a `hint()` arm where the caller can act on it.
-   These are exhaustive matches, so the compiler names each one.
 
 ### Adding a config section
 
@@ -84,37 +87,9 @@ Every `Finding` must carry an actionable `hint`. There are no
 `hint: None` production sites — the audit guard is that the absence is
 visible at code review time.
 
-### Trait abstractions in use
-
-| Trait | Reason it exists (not speculation) |
-|---|---|
-| `Browser` | external-process boundary + test mock seam (see `ask::serve`) |
-| `SurfaceValidator` | one driver, `ProjectChecker::run_surface_validator`, over every glob-driven validator |
-
-No 1-impl trait exists outside of a documented process/test boundary.
-
 ### Time
 
 `jiff` only, never raw `SystemTime` arithmetic. Today is
 `Timestamp::now().to_zoned_datetime(TimeZone::UTC).date()`, and a span of days
 on a `Timestamp` is `SignedDuration::from_hours(days * 24)`, because `Timestamp`
 arithmetic refuses calendar units.
-
-## Testing
-
-- Unit tests colocated in `#[cfg(test)] mod tests` per file.
-- Integration tests in `tests/` per module domain
-  (`tests/lifecycle.rs`, `tests/evidence.rs`, …).
-- A `wire_enum!` needs no parse test of its own — the macro's test covers
-  every expansion. One that derives `Serialize` with `rename_all` gets a
-  `<type>_spells_itself_the_same_way_twice` test.
-- Naming: `<subject>_<verb>_<expected>` (e.g.,
-  `retirement_classifier_honors_exempt_list`,
-  `sweep_skips_kind_without_consumer_detector`).
-
-## Module rules
-
-Every `mod.rs` ships a `//!` doc. `.claude/rules/module-doc.md` owns what
-it carries and the `module_doc` test fails on a module that ships none or
-records no boundary. `lib.rs` is exempt — it declares modules and
-documents no behavior.

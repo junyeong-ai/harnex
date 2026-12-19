@@ -82,7 +82,7 @@ require_governs = true
 # member by member in `harnex validate always-loaded` — held a little above
 # its size, so growing it is a decision rather than drift.
 [validate.always_loaded]
-max_chars = 16000
+max_chars = 9500
 
 [session]
 roots = ["~/.claude/projects"]
@@ -93,8 +93,8 @@ roots = ["~/.claude/projects"]
 # (.gitignore holds them out).
 [lifecycle]
 
-# A rule is cited by file name — an evidence claim on its path, the
-# documentation map, another rule's prose — and never by bare slug: `check`
+# A rule is cited by file name — an evidence claim on its path, another
+# document's prose — and never by bare slug: `check`
 # is a slug and an English word, and matched bare it names most of the tree.
 [[lifecycle.consumer_detectors]]
 kind = "rule"

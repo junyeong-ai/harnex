@@ -3,8 +3,8 @@
 //! A slug is a wire contract: CI greps it out of the envelope and the plugin's
 //! audit mode is what turns it into something an operator can act on. Both of
 //! those live outside the Rust source, so the vocabulary needs a guard rather
-//! than a convention — the check added most recently reached neither document,
-//! and an operator would have seen a finding the skill could not name.
+//! than a convention — a check added to the source alone reaches no document,
+//! and an operator then sees a finding the skill cannot name.
 //!
 //! Both directions, because each catches a different mistake: a new slug that
 //! never reached a document, and a document still explaining a slug that was
