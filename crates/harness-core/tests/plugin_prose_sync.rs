@@ -31,6 +31,8 @@ const CONTRACTS: &[(&str, &[&str])] = &[
             "HarnessFacts.hooks",
             "HarnessFacts.rule_loads",
             "RuleLoadGroup.paths",
+            "HookCost.runs",
+            "HookCost.total_ms",
             "HookCost.stops_with_prevention",
         ],
     ),
