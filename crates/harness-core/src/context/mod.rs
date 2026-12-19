@@ -31,12 +31,12 @@
 
 pub mod text;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::always_loaded::{self, MemberKind};
+use crate::always_loaded::{self, Checkout, MemberKind};
 use crate::config::{self, Config};
 use crate::error::{Error, Result, with_causes};
 use crate::validate::{frontmatter, path_globs, rules};
@@ -424,7 +424,8 @@ fn instructions(root: &Path, queries: &[Query]) -> Result<Vec<Named>> {
         .flat_map(|query| [&query.logical, &query.real])
         .collect();
     let sessions = Sessions::ThisMachine;
-    let reads_agents_md = sessions.read_agents_md(root);
+    let reads_agents_md =
+        always_loaded::machine_reads_agents_md(root, always_loaded::home().as_deref());
     let mut launch = always_loaded::SESSION_CLAUDE_NAMES.to_vec();
     if reads_agents_md {
         launch.extend(always_loaded::AGENTS_MEMORY_NAMES);
@@ -481,16 +482,6 @@ enum Sessions {
 }
 
 impl Sessions {
-    /// Whether these sessions read `AGENTS.md` in the repository at `root`.
-    fn read_agents_md(self, root: &Path) -> bool {
-        match self {
-            Self::ThisMachine => {
-                always_loaded::machine_reads_agents_md(root, always_loaded::home().as_deref())
-            }
-            Self::EveryClone => always_loaded::project_reads_agents_md(root),
-        }
-    }
-
     /// The memory files a directory below the repository's top loads with a
     /// file under it.
     fn nested_names(self) -> &'static [&'static str] {
@@ -622,40 +613,80 @@ pub(crate) struct ReadLoads {
     pub(crate) loads: Vec<Vec<usize>>,
 }
 
-/// [`ReadLoads`] for `files`, project-relative under the repository top
-/// `root`, written with `/`, each one the readings answer for
-/// ([`path_globs::is_answerable`]): every rule whose `paths:` any reading lets
-/// cover the file — under the name it is listed by, or a link's within the
-/// repository — and the memory files each directory above it loads with it,
-/// as [`resolve`] names them, without what one developer's own files decide.
-/// The rules are read once, each scope judged over every file at once, and
-/// each directory's memory files found once.
-pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
-    let root = root.canonicalize().map_err(|e| io(root, e))?;
-    // Each name a file is read by, and the file it names: a link that
-    // resolves to a file is read by that file's name too.
-    let mut names = files.to_vec();
-    let mut named: Vec<usize> = (0..files.len()).collect();
-    for (file, listed) in files.iter().enumerate() {
-        let path = root.join(listed);
-        if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_symlink()) {
-            continue;
+/// Every name a read of each of a project's files goes by: the one it is
+/// listed under and, for a link within the repository, the file's it leads to.
+pub(crate) struct ReadNames {
+    names: Vec<String>,
+    /// The file each name reads, as an index into those given.
+    named: Vec<usize>,
+    files: usize,
+}
+
+impl ReadNames {
+    /// For `files`, relative to `checkout`'s project, written with `/`, each
+    /// one the readings answer for ([`path_globs::is_answerable`]).
+    pub(crate) fn of(checkout: &Checkout, files: &[String]) -> Self {
+        let root = &checkout.project;
+        let mut names = files.to_vec();
+        let mut named: Vec<usize> = (0..files.len()).collect();
+        for (file, listed) in files.iter().enumerate() {
+            let path = root.join(listed);
+            if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_symlink()) {
+                continue;
+            }
+            let Ok(real) = path.canonicalize() else {
+                continue;
+            };
+            let resolved = real
+                .strip_prefix(root)
+                .ok()
+                .and_then(Path::to_str)
+                .filter(|resolved| {
+                    resolved != listed && path_globs::is_answerable(resolved) && real.is_file()
+                });
+            if let Some(resolved) = resolved {
+                names.push(resolved.to_owned());
+                named.push(file);
+            }
         }
-        let Ok(real) = path.canonicalize() else {
-            continue;
-        };
-        let resolved = real
-            .strip_prefix(&root)
-            .ok()
-            .and_then(Path::to_str)
-            .filter(|resolved| {
-                resolved != listed && path_globs::is_answerable(resolved) && real.is_file()
-            });
-        if let Some(resolved) = resolved {
-            names.push(resolved.to_owned());
-            named.push(file);
+        Self {
+            names,
+            named,
+            files: files.len(),
         }
     }
+
+    /// Every directory below the project that holds one, whose memory files a
+    /// read of it loads.
+    pub(crate) fn directories(&self) -> HashSet<&Path> {
+        self.names
+            .iter()
+            .flat_map(|name| directories_of(name))
+            .collect()
+    }
+}
+
+/// The directories below the project that `name` lies in, nearest first.
+fn directories_of(name: &str) -> impl Iterator<Item = &Path> {
+    Path::new(name)
+        .ancestors()
+        .skip(1)
+        .filter(|directory| !directory.as_os_str().is_empty())
+}
+
+/// [`ReadLoads`] for the files `names` names under `checkout`'s project: every
+/// rule whose `paths:` any reading lets cover one of a file's names, and the
+/// memory files each directory above one loads with it, as [`resolve`] names
+/// them, without what one developer's own files decide. The rules are read
+/// once, each scope judged over every file at once, and each directory's
+/// memory files found once.
+pub(crate) fn read_loads(checkout: &Checkout, names: &ReadNames) -> Result<ReadLoads> {
+    let root = &checkout.project;
+    let ReadNames {
+        names,
+        named,
+        files,
+    } = names;
     let mut instructions = Vec::new();
     let mut indices: HashMap<PathBuf, usize> = HashMap::new();
     let mut index = |path: PathBuf, kind: MemberKind| {
@@ -664,9 +695,9 @@ pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
             instructions.len() - 1
         })
     };
-    let mut loads = vec![BTreeSet::new(); files.len()];
-    let corpus = path_globs::ProjectFiles::new(&names);
-    for rule in rules(&root)? {
+    let mut loads = vec![BTreeSet::new(); *files];
+    let corpus = path_globs::ProjectFiles::new(names);
+    for rule in rules(root)? {
         let Some(scopes) = rule.scope else {
             continue;
         };
@@ -680,7 +711,7 @@ pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
             continue;
         }
         let mut found = Vec::new();
-        memory(&root, &rule.path, MemberKind::Rule, false, &mut found)?;
+        memory(root, &rule.path, MemberKind::Rule, false, &mut found)?;
         for instruction in found {
             let at = index(instruction.path, instruction.kind);
             for name in (0..names.len()).filter(|&name| covered[name]) {
@@ -689,16 +720,20 @@ pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
         }
     }
     let sessions = Sessions::EveryClone;
-    let reads_agents_md = sessions.read_agents_md(&root);
+    let reads_agents_md = checkout.reads_agents_md();
     let mut by_directory: HashMap<&Path, Vec<usize>> = HashMap::new();
     for (name, path) in names.iter().enumerate() {
-        for directory in Path::new(path).ancestors().skip(1) {
-            if directory.as_os_str().is_empty() {
-                continue;
-            }
+        for directory in directories_of(path) {
             if !by_directory.contains_key(directory) {
                 let mut found = Vec::new();
-                nested_memory(&root, directory, sessions, reads_agents_md, &mut found)?;
+                // A past checkout may hold a file where a directory is now.
+                let holds_files = match std::fs::metadata(root.join(directory)) {
+                    Ok(meta) => meta.is_dir(),
+                    Err(e) => e.kind() != std::io::ErrorKind::NotADirectory,
+                };
+                if holds_files {
+                    nested_memory(root, directory, sessions, reads_agents_md, &mut found)?;
+                }
                 let found = found
                     .into_iter()
                     .map(|named| index(named.path, named.kind))

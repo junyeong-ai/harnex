@@ -117,7 +117,7 @@ pub enum Error {
     #[error("git command failed: {message}")]
     AuditGitFailure { message: String },
 
-    #[error("git command failed: {message}")]
+    #[error("git cannot answer: {message}")]
     CheckGitFailure { message: String },
 
     #[error("git command failed: {message}")]
@@ -244,9 +244,9 @@ impl Error {
             Self::AuditGitFailure { .. } => Some(
                 "the fill-marker scan reads the files git says the project owns; ensure git is installed and the working directory is a repository",
             ),
-            Self::CheckGitFailure { .. } => {
-                Some("ensure git is installed and the working directory is a repository")
-            }
+            Self::CheckGitFailure { .. } => Some(
+                "the message names what git could not answer, which needs git installed, the working directory in a repository and, for a ref named by `--since` or `[validate] budget_base`, a clone that holds the ref, its history and its files",
+            ),
             Self::LifecycleGitFailure { .. } => Some(
                 "retirement asks git which files the project owns and when each last changed, which needs git installed, a repository with its full history, and each path readable under the name its directory lists; the message names what failed",
             ),

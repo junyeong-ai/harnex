@@ -19,6 +19,7 @@ pub mod audit;
 pub mod check;
 pub mod config;
 pub mod context;
+mod departure;
 pub mod envelope;
 pub mod error;
 pub mod evidence;

@@ -261,8 +261,8 @@ pub struct ValidateConfig {
     /// git ref its work departs from, such as `origin/main`. A budget that was
     /// already exceeded where `HEAD` left that ref then refuses only growth
     /// past what it held there, and reports the rest as advisory. `None` (the
-    /// default) holds every budget whole. A ref git cannot resolve is an
-    /// error, as `check --since` takes one.
+    /// default) holds every budget whole. A ref git cannot resolve, or one
+    /// whose instructions cannot be measured, is an error.
     #[serde(default)]
     pub budget_base: Option<String>,
 }

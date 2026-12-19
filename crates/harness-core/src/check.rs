@@ -16,8 +16,8 @@
 //!   the project's: `git diff --name-only -z --relative <ref>` under `--since`,
 //!   and `git ls-files` for the nested `CLAUDE.md` set and, once a rule's
 //!   `paths:` scopes it or a skill's drops a trailing `/**`, for every file.
-//!   Past a budget, `[validate] budget_base` reads the instruction files of the
-//!   commit `HEAD` left that ref at (`git::instructions_at_departure`).
+//!   Past a budget, `[validate] budget_base` reads the instructions of the
+//!   commit `HEAD` left that ref at (`departure`).
 //!   The first and the last failing are an error, because the caller or the
 //!   configuration named a ref to answer from; a listing
 //!   failing declares what it answers unmeasured in `skipped` and reads the
@@ -587,7 +587,8 @@ impl<'a> ProjectChecker<'a> {
     /// cannot list the project, or an instruction a read loads cannot be
     /// read — a rule's scope the validators report, a memory file linking out
     /// of the repository or to nothing — the arm is declared unmeasured in
-    /// `skipped`. Ignores `--since`: a change to one rule moves the load of
+    /// `skipped`; where the past `budget_base` names cannot be, the run fails
+    /// (`departure`). Ignores `--since`: a change to one rule moves the load of
     /// every file it reaches. Counts nothing into `files_scanned`.
     fn run_first_read(
         &self,

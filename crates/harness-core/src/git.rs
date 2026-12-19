@@ -1,4 +1,5 @@
-//! # git — the files a project owns and when each last changed, as git answers it
+//! # git — the files a project owns, when each last changed and what a past
+//! commit held, as git answers it
 //!
 //! A gate that enumerates its corpus by walking the directory answers about
 //! whatever is on this machine — build output, a fixture tree, a sibling
@@ -27,9 +28,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::io::ErrorKind;
+use std::fs::File;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Seek, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use jiff::Timestamp;
 use unicode_normalization::UnicodeNormalization;
@@ -166,13 +169,15 @@ impl Reading {
     }
 }
 
+/// Links a path passes through before it leads nowhere: Linux stops at 40,
+/// macOS at 32.
+pub(crate) const MAX_LINKS: usize = 40;
+
 /// `path` resolved as the system resolves it, a component at a time, each
 /// link's target taking the link's place: where it ends, as its directories
 /// store it, and every link it passed through, each in its directory's
 /// stored spelling under the name the path gave it.
 fn resolve(path: &Path) -> std::io::Result<(PathBuf, Vec<PathBuf>)> {
-    // Linux stops following links at 40, macOS at 32.
-    const MAX_LINKS: usize = 40;
     let steps = |path: &Path| -> Vec<PathBuf> {
         path.components()
             .rev()
@@ -271,7 +276,7 @@ impl<'a> Record<'a> {
     /// every path, each read as a literal, so a `[` in a name names that file.
     /// Run at `top`, every path is spelled from the repository's root.
     fn read(top: &Path, paths: &[&'a str]) -> Result<Self, Failure> {
-        if stdout(top, &["rev-parse", "--is-shallow-repository"])?.trim() == "true" {
+        if is_shallow(top)? {
             return Err(Failure(
                 "this clone is shallow, so every file its oldest commit holds reads as changed \
                  the day the clone was cut — fetch the full history (`git fetch --unshallow`)"
@@ -552,7 +557,7 @@ fn unnamed_directories(
 /// How git matches the names a file system gives to the ones it lists, as
 /// the repository is configured.
 #[derive(Clone, Copy)]
-struct Spelling {
+pub(crate) struct Spelling {
     /// `core.precomposeUnicode`, which git reads on macOS only: git lists
     /// names composed, where the file system may give them decomposed.
     composes: bool,
@@ -563,7 +568,7 @@ struct Spelling {
 }
 
 impl Spelling {
-    fn of(top: &Path) -> Result<Self, Failure> {
+    pub(crate) fn of(top: &Path) -> Result<Self, Failure> {
         let set = |key: &str| -> Result<bool, Failure> {
             let value = stdout(top, &["config", "--type=bool", "--default=false", key])?;
             Ok(value.trim() == "true")
@@ -577,7 +582,7 @@ impl Spelling {
     /// The key two names share where git reads them as one name, or `None`
     /// where it reads every name byte for byte. git's `icase` folds ASCII
     /// letters only.
-    fn alike(self, name: &str) -> Option<String> {
+    pub(crate) fn alike(self, name: &str) -> Option<String> {
         if !self.composes && !self.folds_case {
             return None;
         }
@@ -587,6 +592,16 @@ impl Spelling {
         };
         Some(match self.folds_case {
             true => name.to_ascii_lowercase(),
+            false => name,
+        })
+    }
+
+    /// The key two names share where the file system holds them as one file:
+    /// [`Self::alike`], with the letters past ASCII folded as well.
+    pub(crate) fn alike_on_disk(self, name: &str) -> Option<String> {
+        let name = self.alike(name)?;
+        Some(match self.folds_case {
+            true => name.to_lowercase(),
             false => name,
         })
     }
@@ -704,95 +719,182 @@ pub(crate) fn command(dir: &Path) -> Command {
     command
 }
 
-/// The files of a past commit, written out under a temporary directory.
-pub(crate) struct Snapshot {
-    /// Removes the files when dropped.
-    _dir: tempfile::TempDir,
-    /// Where the project lies among them.
-    pub(crate) project: PathBuf,
+/// A [`command`] over a past commit, whose objects a partial clone may lack:
+/// git fetches a missing one unless told not to, and harnex opens no
+/// connection. A git that does not know the first variable is left without a
+/// transport by the second.
+fn offline(dir: &Path) -> Command {
+    let mut command = command(dir);
+    command
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "");
+    command
 }
 
-/// The instruction files the project at `dir` held where `HEAD` departed from
-/// `reference`: every Markdown file and everything under a `.claude/` of the
-/// repository it lies in, and `others`, project-relative. They stand under a
-/// repository top of their own, so a reader resolves them as it would the
-/// project. The index they are listed through is temporary too: the project's
-/// own repository is only read.
-pub(crate) fn instructions_at_departure(
-    dir: &Path,
-    reference: &str,
-    others: &[String],
-) -> Result<Snapshot, Failure> {
-    let io = |e: std::io::Error| Failure(format!("a temporary directory: {e}"));
-    let commit = stdout(dir, &["merge-base", "HEAD", reference])?;
-    let place = stdout(dir, &["rev-parse", "--show-toplevel", "--show-prefix"])?;
-    let mut place = place.lines();
-    let (top, prefix) = (place.next().unwrap_or(""), place.next().unwrap_or(""));
-    let temporary = tempfile::tempdir().map_err(io)?;
-    let index = temporary.path().join("index");
-    let tree = temporary.path().join("tree");
-    std::fs::create_dir_all(tree.join(".git")).map_err(io)?;
-    // A project the commit did not hold yet held no instructions either.
-    std::fs::create_dir_all(tree.join(prefix)).map_err(io)?;
+/// The commit `HEAD` departed from `reference` at, in the repository holding
+/// `dir`.
+pub(crate) fn departure(dir: &Path, reference: &str) -> Result<String, Failure> {
+    let mut command = offline(dir);
+    command.args(["merge-base", "HEAD", reference]);
+    let described = described(&command);
+    let output = command
+        .output()
+        .map_err(|e| Failure(format!("{described} spawn: {e}")))?;
+    match output.status.code() {
+        Some(0) => Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned()),
+        // The two share no commit this clone holds, which git says in its
+        // exit status alone.
+        Some(1) if is_shallow(dir)? => Err(Failure(format!(
+            "this clone is shallow, and the history it holds ends before the commit where `HEAD` \
+             left `{reference}` — fetch the full history (`git fetch --unshallow`)"
+        ))),
+        Some(1) => Err(Failure(format!(
+            "`HEAD` and `{reference}` share no commit, so `HEAD` never left it"
+        ))),
+        _ => Err(refused(&described, &output)),
+    }
+}
 
-    // A clone may lack the commit's blobs, and fetching them is a network call.
-    let through_index = |dir: &Path| {
-        let mut command = command(dir);
-        command
-            .env("GIT_INDEX_FILE", &index)
-            .env("GIT_NO_LAZY_FETCH", "1");
-        command
-    };
-    printed(through_index(dir).args(["read-tree", commit.trim()]))?;
-    let files = printed(
-        through_index(dir)
-            .args([
-                "ls-files",
-                "-z",
-                "--cached",
-                "--full-name",
-                "--",
-                ":(top,glob)**/*.md",
-                ":(top,glob)**/.claude/**",
-            ])
-            .args(others.iter().map(|path| format!(":(literal){path}"))),
-    )?;
-    let mut written = through_index(Path::new(top));
-    let mut under = std::ffi::OsString::from("--prefix=");
-    under.push(&tree);
-    under.push("/");
-    written
-        .args(["checkout-index", "-z", "--stdin"])
-        .arg(under)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    let described = described(&written);
-    let failed = |e: std::io::Error| Failure(format!("{described}: {e}"));
-    let mut child = written.spawn().map_err(failed)?;
-    let mut stdin = child.stdin.take().expect("stdin is piped");
-    let fed = std::io::Write::write_all(&mut stdin, files.as_bytes());
-    drop(stdin);
-    let output = child.wait_with_output().map_err(failed)?;
+/// Whether the clone holding `dir` lacks the history before some commit.
+fn is_shallow(dir: &Path) -> Result<bool, Failure> {
+    Ok(stdout(dir, &["rev-parse", "--is-shallow-repository"])?.trim() == "true")
+}
+
+/// Where the directory `dir` lies below the top of its repository.
+pub(crate) fn prefix(dir: &Path) -> Result<PathBuf, Failure> {
+    let prefix = stdout(dir, &["rev-parse", "--show-prefix"])?;
+    Ok(PathBuf::from(prefix.trim_end_matches('\n')))
+}
+
+/// What a commit's tree holds at a path, by its object's name.
+pub(crate) enum Held {
+    File(String),
+    Link(String),
+    /// Another repository, at the commit named.
+    Submodule(String),
+}
+
+/// Every path the tree of `commit` holds in the repository holding `dir`,
+/// spelled from that repository's root and as the tree spells it: a hostile
+/// one holds paths git itself would not check out.
+pub(crate) fn tree(dir: &Path, commit: &str) -> Result<Vec<(PathBuf, Held)>, Failure> {
+    let mut command = offline(dir);
+    command.args(["ls-tree", "-r", "-z", "--full-tree", commit]);
+    let described = described(&command);
+    let output = command
+        .output()
+        .map_err(|e| Failure(format!("{described} spawn: {e}")))?;
     if !output.status.success() {
         return Err(refused(&described, &output));
     }
-    fed.map_err(failed)?;
-    Ok(Snapshot {
-        project: tree.join(prefix),
-        _dir: temporary,
-    })
+    output
+        .stdout
+        .split(|&byte| byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            let tab = entry.iter().position(|&byte| byte == b'\t');
+            let (about, path) = entry.split_at(tab.unwrap_or(entry.len()));
+            let about = String::from_utf8_lossy(about);
+            let held = match about.split(' ').collect::<Vec<_>>()[..] {
+                ["120000", "blob", object] => Held::Link(object.to_owned()),
+                [_, "blob", object] => Held::File(object.to_owned()),
+                [_, "commit", object] => Held::Submodule(object.to_owned()),
+                _ => return Err(Failure(format!("{described} printed the entry '{about}'"))),
+            };
+            Ok((PathBuf::from(OsStr::from_bytes(&path[1..])), held))
+        })
+        .collect()
+}
+
+/// The blobs of one repository, read as they were committed: no filter,
+/// attribute or line ending the checkout applies reaches them.
+pub(crate) struct Blobs {
+    child: Child,
+    asked: Option<ChildStdin>,
+    answered: BufReader<ChildStdout>,
+    /// What git says of a failure: a file, which it never waits on.
+    said: File,
+}
+
+impl Blobs {
+    /// The blobs of the repository holding `dir`.
+    pub(crate) fn of(dir: &Path) -> Result<Self, Failure> {
+        let failed = |e: std::io::Error| Failure(format!("git cat-file --batch: {e}"));
+        let said = tempfile::tempfile().map_err(failed)?;
+        let mut child = offline(dir)
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(said.try_clone().map_err(failed)?)
+            .spawn()
+            .map_err(failed)?;
+        Ok(Self {
+            asked: child.stdin.take(),
+            answered: BufReader::new(child.stdout.take().expect("stdout is piped")),
+            child,
+            said,
+        })
+    }
+
+    /// The bytes of the blob named `object`. Each request is answered whole
+    /// before the next is written, so neither side waits on a full pipe.
+    pub(crate) fn read(&mut self, object: &str) -> Result<Vec<u8>, Failure> {
+        let answer = self.ask(object).map_err(|e| {
+            let mut said = String::new();
+            let reason = match self
+                .said
+                .rewind()
+                .and_then(|()| self.said.read_to_string(&mut said))
+            {
+                Ok(length) if length > 0 => said.trim().to_owned(),
+                _ => e.to_string(),
+            };
+            Failure(format!("git cat-file --batch failed: {reason}"))
+        })?;
+        answer.ok_or_else(|| {
+            Failure(
+                "this clone does not hold its content, and harnex fetches nothing — fetch every \
+                 file of the history (`git fetch --refetch --no-filter`)"
+                    .into(),
+            )
+        })
+    }
+
+    /// `None` where the repository holds no such object.
+    fn ask(&mut self, object: &str) -> std::io::Result<Option<Vec<u8>>> {
+        let asked = self.asked.as_mut().expect("open until dropped");
+        writeln!(asked, "{object}")?;
+        asked.flush()?;
+        let mut header = String::new();
+        self.answered.read_line(&mut header)?;
+        let size = match header.split_whitespace().collect::<Vec<_>>()[..] {
+            [_, "missing"] => return Ok(None),
+            [_, "blob", size] => size.parse::<usize>().ok(),
+            _ => None,
+        }
+        .ok_or_else(|| std::io::Error::other(format!("it answered '{}'", header.trim_end())))?;
+        let mut bytes = vec![0; size + 1];
+        self.answered.read_exact(&mut bytes)?;
+        // The newline that ends the answer.
+        bytes.pop();
+        Ok(Some(bytes))
+    }
+}
+
+impl Drop for Blobs {
+    fn drop(&mut self) {
+        // git ends when its input does, and is then reaped.
+        self.asked = None;
+        let _ = self.child.wait();
+    }
 }
 
 /// What a git command printed, which must be UTF-8: every caller reads paths
 /// from it, and a lossy decode names a file that does not exist.
 fn stdout(dir: &Path, args: &[&str]) -> Result<String, Failure> {
-    printed(command(dir).args(args))
-}
-
-/// [`stdout`] of a command already built.
-fn printed(command: &mut Command) -> Result<String, Failure> {
-    let described = described(command);
+    let mut command = command(dir);
+    command.args(args);
+    let described = described(&command);
     let output = command
         .output()
         .map_err(|e| Failure(format!("{described} spawn: {e}")))?;

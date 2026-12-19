@@ -124,9 +124,9 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
 use yaml_serde::{Mapping, Value};
 
+use crate::departure::Departure;
 use crate::envelope::{Finding, Location, Severity};
 use crate::error::{Error, Result};
-use crate::git;
 use crate::validate::frontmatter::{self, flag, js_string};
 use crate::validate::{
     AgentValidator, RuleValidator, SkillValidator, SurfaceValidator, path_globs,
@@ -162,9 +162,23 @@ pub const LISTING_ENTRY_CAP: usize = 1536;
 /// by size — for a budget the over-count is the safe direction.
 pub const CLAUDE_MD_LIMIT: u64 = 4_194_304;
 
+/// The settings a project commits.
+pub(crate) const SETTINGS_FILE: &str = ".claude/settings.json";
+
 /// Commands and output styles are read from every directory below their root.
 const COMMAND_GLOB: &str = ".claude/commands/**/*.md";
 const OUTPUT_STYLE_GLOB: &str = ".claude/output-styles/**/*.md";
+
+/// The rules a level holds, each read as a memory file is.
+pub(crate) const RULE_GLOB: &str = <RuleValidator<'static> as SurfaceValidator<'static>>::GLOB;
+
+/// The definitions a level holds beside its rules, whose text names no import.
+pub(crate) const DEFINITION_GLOBS: [&str; 4] = [
+    <SkillValidator<'static> as SurfaceValidator<'static>>::GLOB,
+    COMMAND_GLOB,
+    <AgentValidator<'static> as SurfaceValidator<'static>>::GLOB,
+    OUTPUT_STYLE_GLOB,
+];
 
 wire_enum! {
     /// Why a member is in every session.
@@ -240,37 +254,100 @@ pub struct AlwaysLoaded {
 /// Read the set a session started in `project`, the directory `harness.toml`
 /// lives in, loads from the repository it lies in.
 pub fn resolve(project: &Path) -> Result<AlwaysLoaded> {
-    let home = home();
-    resolve_under(project, home.as_deref())
+    Ok(resolve_with_reads(&Checkout::here(project)?, &[])?.0)
 }
 
-/// The set [`resolve`] reads for `project`, and what each of `reads` adds to
+/// Where a tree's files are read, and where the absolute paths its text and
+/// its excludes hold name them: one directory, but for a copy read in a
+/// repository's place.
+#[derive(Clone)]
+struct Place {
+    read_at: PathBuf,
+    named_at: PathBuf,
+}
+
+impl Place {
+    /// The absolute path that names the file read at `path`.
+    fn named(&self, path: &Path) -> PathBuf {
+        moved(path, &self.read_at, &self.named_at)
+    }
+
+    /// Where the file the absolute path `path` names is read.
+    fn read(&self, path: &Path) -> PathBuf {
+        moved(path, &self.named_at, &self.read_at)
+    }
+}
+
+/// `path` as it lies once the tree at `from` stands at `to`; a path outside
+/// that tree stays.
+pub(crate) fn moved(path: &Path, from: &Path, to: &Path) -> PathBuf {
+    match path.strip_prefix(from) {
+        Ok(below) => to.join(below),
+        Err(_) => path.to_path_buf(),
+    }
+}
+
+/// A project to read as a session started in it would.
+pub(crate) struct Checkout {
+    /// The directory `harness.toml` lives in, canonical.
+    pub(crate) project: PathBuf,
+    /// The user's home directory, canonical, as it lies beside `project`.
+    home: Option<PathBuf>,
+    place: Place,
+}
+
+impl Checkout {
+    /// The project in the directory `project`.
+    pub(crate) fn here(project: &Path) -> Result<Self> {
+        let project = canonical_root(project)?;
+        Ok(Self {
+            home: home(),
+            place: Place {
+                read_at: project.clone(),
+                named_at: project.clone(),
+            },
+            project,
+        })
+    }
+
+    /// The project in the directory `project` of `copy`, which holds files of
+    /// the repository at `top` and is read as if it stood there: an exclude,
+    /// an import and the user's home directory that name a place in the
+    /// repository name the copy's. Each is canonical.
+    pub(crate) fn copied(project: PathBuf, copy: &Path, top: &Path) -> Self {
+        Self {
+            project,
+            home: home().map(|home| moved(&home, top, copy)),
+            place: Place {
+                read_at: copy.to_path_buf(),
+                named_at: top.to_path_buf(),
+            },
+        }
+    }
+
+    /// Whether a session started here reads `AGENTS.md`, as far as the
+    /// repository decides it: over its own levels, by the files it commits.
+    pub(crate) fn reads_agents_md(&self) -> bool {
+        reads_agents_md(
+            &levels(&self.project),
+            CLAUDE_MEMORY_NAMES,
+            self.home.as_deref(),
+        )
+    }
+}
+
+/// The set [`resolve`] reads for `checkout`, and what each of `reads` adds to
 /// it: an instruction that loads once a session reads a file it governs — a
 /// rule, whatever its `paths:` scopes, or a memory file — counted as a member
 /// is, with every file its imports reach, less each file the set already
 /// counts.
 pub(crate) fn resolve_with_reads(
-    project: &Path,
+    checkout: &Checkout,
     reads: &[(PathBuf, MemberKind)],
 ) -> Result<(AlwaysLoaded, Vec<Vec<Member>>)> {
-    let home = home();
-    walk_under(project, home.as_deref(), reads)
-}
-
-/// [`resolve`] for a user whose home directory is `home`, canonical.
-fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
-    Ok(walk_under(project, home, &[])?.0)
-}
-
-/// [`resolve_with_reads`] for a user whose home directory is `home`,
-/// canonical.
-fn walk_under(
-    project: &Path,
-    home: Option<&Path>,
-    reads: &[(PathBuf, MemberKind)],
-) -> Result<(AlwaysLoaded, Vec<Vec<Member>>)> {
-    let project = canonical_root(project)?;
-    let levels = levels(&project);
+    let project = &checkout.project;
+    let home = checkout.home.as_deref();
+    let levels = levels(project);
     // The home directory's `.claude/` is the user's: its memory, rules,
     // skills, commands, agents and output styles are not the repository's.
     let user_dir = home.map(|home| home.join(".claude"));
@@ -279,9 +356,9 @@ fn walk_under(
         .copied()
         .filter(|level| Some(*level) != home)
         .collect();
-    let settings = ProjectSettings::read(&project)?;
+    let settings = ProjectSettings::read(project, checkout.place.clone());
     let top = levels.last().expect("a project is its own first level");
-    let mut walk = Walk::new(top, &project, &settings);
+    let mut walk = Walk::new(top, project, &settings);
 
     let own = |path: &PathBuf| user_dir.as_ref().is_none_or(|dir| !path.starts_with(dir));
     let names = memory_names(reads_agents_md(&levels, CLAUDE_MEMORY_NAMES, home));
@@ -289,10 +366,7 @@ fn walk_under(
         for path in present(level, names).into_iter().filter(own) {
             walk.memory_file(&path, MemberKind::Memory, 0);
         }
-        for path in discover(level, <RuleValidator as SurfaceValidator>::GLOB)?
-            .into_iter()
-            .filter(own)
-        {
+        for path in discover(level, RULE_GLOB)?.into_iter().filter(own) {
             walk.memory_file(&path, MemberKind::Rule, 0);
         }
     }
@@ -324,7 +398,7 @@ fn walk_under(
     let added = reads
         .iter()
         .map(|(path, kind)| {
-            let mut read = Walk::new(top, &project, &settings);
+            let mut read = Walk::new(top, project, &settings);
             read.counted = walk.counted.clone();
             read.on_read = true;
             read.memory_file(path, *kind, 0);
@@ -365,8 +439,8 @@ pub(crate) fn injected(
     held: &[(PathBuf, MemberKind)],
     reads: &[(PathBuf, MemberKind)],
 ) -> Result<Vec<(PathBuf, String)>> {
-    let project = canonical_root(project)?;
-    let settings = ProjectSettings::read(&project)?;
+    let Checkout { project, place, .. } = Checkout::here(project)?;
+    let settings = ProjectSettings::read(&project, place);
     let top = checkout_top(&project).unwrap_or(&project);
     let mut walk = Walk::new(top, &project, &settings);
     walk.on_read = true;
@@ -473,8 +547,7 @@ fn memory_names(reads_agents_md: bool) -> &'static [&'static str] {
     }
 }
 
-/// Whether a session started at `project` reads `AGENTS.md`, as far as the
-/// repository decides it: over its own levels, by the files it commits.
+/// [`Checkout::reads_agents_md`] for the project at `project`.
 pub(crate) fn project_reads_agents_md(project: &Path) -> bool {
     reads_agents_md(&levels(project), CLAUDE_MEMORY_NAMES, home().as_deref())
 }
@@ -506,10 +579,9 @@ pub fn over_budget(
     let (severity, against) = match base {
         None => (Severity::Major, String::new()),
         Some(base) => {
-            let others: Vec<String> = loaded.members.iter().map(|m| m.path.clone()).collect();
-            let then = git::instructions_at_departure(root, base, &others)
-                .map_err(|git::Failure(message)| Error::CheckGitFailure { message })?;
-            let held = resolve(&then.project)?.total_chars;
+            let then = Departure::of(root, base, &HashSet::new())?;
+            let (held, _) = then.measured(|checkout| resolve_with_reads(checkout, &[]))?;
+            let held = held.total_chars;
             match loaded.total_chars > held {
                 true => (
                     Severity::Major,
@@ -587,8 +659,7 @@ pub fn punctuation_findings(loaded: &AlwaysLoaded, root: &Path) -> Vec<Finding> 
 /// nothing. Only a pattern in the dialect the pages show applies
 /// ([`in_dialect`], [`glob_matches`]).
 pub(crate) struct Excludes {
-    root: PathBuf,
-    canonical_root: PathBuf,
+    place: Place,
     patterns: Vec<String>,
     /// Patterns, as written, outside the dialect: each excludes nothing here,
     /// whatever it excludes in a session.
@@ -598,24 +669,25 @@ pub(crate) struct Excludes {
 impl Excludes {
     /// The patterns the committed project settings declare.
     pub(crate) fn read(root: &Path) -> Result<Self> {
-        Ok(ProjectSettings::read(root)?.excludes)
+        let place = Place {
+            read_at: root.to_path_buf(),
+            named_at: canonical_root(root)?,
+        };
+        Ok(ProjectSettings::read(root, place).excludes)
     }
 
     /// Whether the runtime skips the memory file at `path`, reached under the
-    /// root this was read for. A rule is matched at its path under
+    /// place this was read for. A rule is matched at its path under
     /// `.claude/rules/` and at its link target, as the page says for a rule
     /// reached through a link; any other memory file at the path it was
     /// reached by.
     pub(crate) fn matches(&self, path: &Path, kind: MemberKind) -> bool {
-        let reached = match path.strip_prefix(&self.root) {
-            Ok(relative) => self.canonical_root.join(relative),
-            Err(_) => path.to_path_buf(),
-        };
         let target = match kind {
             MemberKind::Rule => std::fs::canonicalize(path).ok(),
             _ => None,
         };
-        std::iter::once(reached).chain(target).any(|candidate| {
+        std::iter::once(path).chain(target.as_deref()).any(|path| {
+            let candidate = self.place.named(path);
             let candidate = candidate.to_string_lossy();
             self.patterns
                 .iter()
@@ -717,10 +789,12 @@ struct ProjectSettings {
 }
 
 impl ProjectSettings {
-    fn read(root: &Path) -> Result<Self> {
+    /// The settings the project at `root` commits, its excludes matched as
+    /// `place` names its files.
+    fn read(root: &Path, place: Place) -> Self {
         // Settings that are absent or not JSON select nothing; the malformed
         // file is `validate.settings`' finding.
-        let value = std::fs::read_to_string(root.join(".claude/settings.json"))
+        let value = std::fs::read_to_string(root.join(SETTINGS_FILE))
             .ok()
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
         let output_style = value
@@ -746,17 +820,16 @@ impl ProjectSettings {
             .and_then(|v| v.as_object())
             .cloned()
             .unwrap_or_default();
-        Ok(Self {
+        Self {
             output_style,
             listing_cap,
             skill_overrides,
             excludes: Excludes {
-                root: root.to_path_buf(),
-                canonical_root: canonical_root(root)?,
+                place,
                 patterns,
                 unread,
             },
-        })
+        }
     }
 }
 
@@ -939,26 +1012,7 @@ impl Walk<'_> {
     /// names a file.
     fn import(&mut self, importer: &Path, from: &Path, written: &Written, depth: usize) {
         let mut outside = None;
-        // Where the quotes a token opened close: an `@` before it sits inside
-        // them and opens no import.
-        let mut quoted_until = 0;
-        for (at, token) in written.tokens() {
-            if at < quoted_until {
-                continue;
-            }
-            // Wrapped in quotes as written, the token imports nothing, whatever
-            // a `#` in it would cut, and its quotes close where the run ends.
-            if readings(token).1 {
-                break;
-            }
-            let Some(target) = import_target(token) else {
-                continue;
-            };
-            let (readings, wrapped) = readings(&target);
-            if wrapped {
-                // The `#` that cut the token closed these quotes.
-                quoted_until = at + 1 + token.find('#').unwrap_or(token.len());
-            }
+        for (token, readings) in written.imports() {
             let mut names_a_file = false;
             for reading in &readings {
                 if reading.starts_with("~/") {
@@ -968,6 +1022,7 @@ impl Walk<'_> {
                 let Some(path) = normalize(&from.join(reading)) else {
                     continue;
                 };
+                let path = self.excludes.place.read(&path);
                 if path.starts_with(self.top) {
                     names_a_file |= self.memory_file(&path, MemberKind::Import, depth);
                 } else if outside.is_none() && !self.excludes.matches(&path, MemberKind::Import) {
@@ -1205,6 +1260,47 @@ impl Written {
     fn tokens(&self) -> impl Iterator<Item = (usize, &str)> {
         self.ats.iter().map(|&at| (at, &self.text[at + 1..]))
     }
+
+    /// Each token that imports, with the paths it may name ([`readings`]).
+    fn imports(&self) -> Vec<(&str, Vec<String>)> {
+        let mut imports = Vec::new();
+        // Where the quotes a token opened close: an `@` before it sits inside
+        // them and opens no import.
+        let mut quoted_until = 0;
+        for (at, token) in self.tokens() {
+            if at < quoted_until {
+                continue;
+            }
+            // Wrapped in quotes as written, the token imports nothing, whatever
+            // a `#` in it would cut, and its quotes close where the run ends.
+            if readings(token).1 {
+                break;
+            }
+            let Some(target) = import_target(token) else {
+                continue;
+            };
+            let (readings, wrapped) = readings(&target);
+            if wrapped {
+                // The `#` that cut the token closed these quotes.
+                quoted_until = at + 1 + token.find('#').unwrap_or(token.len());
+            }
+            let readings = readings.into_iter().map(str::to_string).collect();
+            imports.push((token, readings));
+        }
+        imports
+    }
+}
+
+/// Every path a memory file's text may import, as written against the
+/// directory its content lives in.
+pub(crate) fn imported_paths(text: &str) -> Vec<String> {
+    read_memory(&Source::parse(text).body, false)
+        .imports
+        .iter()
+        .flat_map(Written::imports)
+        .flat_map(|(_, readings)| readings)
+        .filter(|path| !path.starts_with("~/"))
+        .collect()
 }
 
 /// `body` as the runtime injects it, and the imports it names. With
@@ -1442,7 +1538,12 @@ fn commands(root: &Path) -> Result<Vec<(PathBuf, String)>> {
         .collect())
 }
 
+/// The files one of [`RULE_GLOB`] and [`DEFINITION_GLOBS`] finds at `root`.
 fn discover(root: &Path, pattern: &str) -> Result<Vec<PathBuf>> {
+    debug_assert!(
+        pattern == RULE_GLOB || DEFINITION_GLOBS.contains(&pattern),
+        "`departure` copies what the listed globs find, so it would miss {pattern}"
+    );
     let rooted = crate::glob_root::rooted(root, pattern)?;
     let mut out = Vec::new();
     for entry in glob::glob(&rooted).map_err(|e| Error::IoFailure {
@@ -1479,6 +1580,15 @@ mod tests {
         let dir = tree(files);
         std::fs::create_dir(dir.path().join(".git")).unwrap();
         dir
+    }
+
+    /// [`resolve`] for a user whose home directory is `home`, canonical.
+    fn resolve_under(project: &Path, home: Option<&Path>) -> Result<AlwaysLoaded> {
+        let checkout = Checkout {
+            home: home.map(Path::to_path_buf),
+            ..Checkout::here(project)?
+        };
+        Ok(resolve_with_reads(&checkout, &[])?.0)
     }
 
     fn loaded(files: &[(&str, &str)]) -> AlwaysLoaded {

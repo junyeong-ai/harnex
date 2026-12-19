@@ -2,6 +2,9 @@ use std::process::Command;
 
 use harness_core::path_guard::write_atomic;
 
+#[path = "../../harness-core/tests/common/mod.rs"]
+mod common;
+
 #[test]
 fn skill_directory_validation_resolves_relative_paths_and_honors_scope() {
     let temp = tempfile::tempdir().unwrap();
@@ -122,6 +125,50 @@ fn check_reads_agents_md_in_a_repository_rooted_at_home() {
                 .is_some_and(|p| p.ends_with("AGENTS.md"))
         });
     assert!(cited, "{json}");
+}
+
+#[test]
+fn a_budget_base_leaves_the_user_s_own_memory_out_of_a_repository_rooted_at_home() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = std::fs::canonicalize(temp.path()).unwrap();
+    let git = |args: &[&str]| {
+        let status = common::git(&home)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    let config = format!(
+        "[meta]\nharnex_version = {:?}\n[validate]\nbudget_base = \"trunk\"\n\
+         [validate.always_loaded]\nmax_chars = 5\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    for (path, text) in [
+        ("harness.toml", config.as_str()),
+        ("CLAUDE.md", "dotfiles\n"),
+        (".claude/CLAUDE.md", &"the user's own ".repeat(10)),
+    ] {
+        write_atomic(&home.join(path), text.as_bytes()).unwrap();
+    }
+    git(&["init", "-q", "-b", "trunk"]);
+    git(&["add", "--all"]);
+    git(&["commit", "-qm", "base"]);
+    let exit = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_harnex"))
+            .current_dir(&home)
+            .env("HOME", &home)
+            .args(["validate", "always-loaded"])
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap(),
+        )
+    };
+    assert_eq!(exit().0, Some(0), "{}", exit().1);
+    write_atomic(&home.join("CLAUDE.md"), b"dotfiles, grown\n").unwrap();
+    assert_eq!(exit().0, Some(1), "{}", exit().1);
 }
 
 #[test]

@@ -402,42 +402,67 @@ fn first_read_budget_measures_nothing_without_its_key() {
     );
 }
 
+/// `tmp` held to both budgets, graded from `base`.
+fn graded_from(tmp: &TempDir, base: &str) -> Config {
+    load_cfg(
+        tmp,
+        &common::pinned(&format!(
+            "[validate]\nbudget_base = {base:?}\n[validate.always_loaded]\nmax_chars = 20\n\
+             [validate.rules]\nmax_first_read_chars = 100\n"
+        )),
+    )
+}
+
+fn run_git(root: &Path, args: &[&str]) {
+    let status = common::git(root)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+/// Everything under `root` committed, and `trunk` left there.
+fn commit_trunk(root: &Path) {
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "base"]);
+    run_git(root, &["branch", "trunk"]);
+}
+
+fn over_budget(cfg: &Config, root: &Path) -> Vec<(String, Severity, String)> {
+    let outcome = ProjectChecker::new(cfg, root).run().unwrap();
+    outcome
+        .findings
+        .into_iter()
+        .filter(|f| f.slug.ends_with("-over-budget"))
+        .map(|f| (f.slug, f.severity, f.message))
+        .collect()
+}
+
+/// The severities of both budgets' findings, the one every session holds
+/// first.
+fn budget_severities(cfg: &Config, root: &Path) -> [Option<Severity>; 2] {
+    let over = over_budget(cfg, root);
+    ["always-loaded-over-budget", "first-read-over-budget"].map(|slug| {
+        let found = over.iter().find(|(found, ..)| found == slug);
+        found.map(|(_, severity, _)| *severity)
+    })
+}
+
+const ADVISORY: [Option<Severity>; 2] = [Some(Severity::Minor); 2];
+const GATING: [Option<Severity>; 2] = [Some(Severity::Major); 2];
+
 /// A project over both budgets before it declared them: what it already held
 /// is advisory, and only what its work adds gates.
 #[test]
 fn a_budget_base_gates_growth_and_reports_what_was_already_over() {
     let (tmp, _) = first_read_project(None);
     let root = tmp.path();
-    let config = |base: &str| {
-        load_cfg(
-            &tmp,
-            &common::pinned(&format!(
-                "[validate]\nbudget_base = {base:?}\n[validate.always_loaded]\nmax_chars = 20\n\
-                 [validate.rules]\nmax_first_read_chars = 100\n"
-            )),
-        )
-    };
+    let config = |base: &str| graded_from(&tmp, base);
     let cfg = config("trunk");
-    let git = |args: &[&str]| {
-        let status = common::git(root)
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
-    };
-    git(&["add", "--all"]);
-    git(&["commit", "-qm", "base"]);
-    git(&["branch", "trunk"]);
-    let graded = |cfg: &Config| -> Vec<(String, Severity, String)> {
-        let outcome = ProjectChecker::new(cfg, root).run().unwrap();
-        outcome
-            .findings
-            .into_iter()
-            .filter(|f| f.slug.ends_with("-over-budget"))
-            .map(|f| (f.slug, f.severity, f.message))
-            .collect()
-    };
+    commit_trunk(root);
+    let git = |args: &[&str]| run_git(root, args);
+    let graded = |cfg: &Config| over_budget(cfg, root);
     let severities = || -> Vec<(String, Severity)> {
         graded(&cfg)
             .into_iter()
@@ -494,6 +519,195 @@ fn a_budget_base_gates_growth_and_reports_what_was_already_over() {
         harness_core::error::ErrorCode::CheckGitFailure,
         "growth from a ref git cannot find is not zero growth"
     );
+}
+
+/// What the work dropped, renamed or put in another's place was there when it
+/// left, whatever its name, and a link is judged by what it leads to now.
+#[test]
+fn a_budget_base_holds_what_the_work_has_since_dropped() {
+    let tmp = project();
+    let root = tmp.path();
+    for (path, text) in [
+        ("CLAUDE.md", "@package.json\n@old.txt\n@notes\n".to_string()),
+        ("package.json", "J".repeat(100)),
+        ("old.txt", "O".repeat(100)),
+        ("notes", "N".repeat(100)),
+        (
+            ".claude/rules/real.md",
+            format!("---\npaths: [\"real/**\"]\n---\n{}\n", "R".repeat(200)),
+        ),
+        ("real/impl.ts", String::new()),
+    ] {
+        write(&root.join(path), &text);
+    }
+    let cfg = graded_from(&tmp, "trunk");
+    commit_trunk(root);
+
+    write(&root.join("CLAUDE.md"), "@new.txt\n@notes/a.txt\n");
+    fs::rename(root.join("old.txt"), root.join("new.txt")).unwrap();
+    fs::rename(root.join("notes"), root.join("a.txt")).unwrap();
+    fs::create_dir(root.join("notes")).unwrap();
+    fs::rename(root.join("a.txt"), root.join("notes/a.txt")).unwrap();
+    std::os::unix::fs::symlink("real/impl.ts", root.join("alias.ts")).unwrap();
+    assert_eq!(budget_severities(&cfg, root), ADVISORY);
+
+    write(&root.join("new.txt"), &"O".repeat(250));
+    assert_eq!(budget_severities(&cfg, root), GATING);
+}
+
+/// The past is what the commit holds, not what this checkout's filters would
+/// write of it.
+#[test]
+fn a_budget_base_reads_no_past_through_a_filter() {
+    let tmp = project();
+    let root = tmp.path();
+    write(&root.join("CLAUDE.md"), &"C".repeat(150));
+    let cfg = graded_from(&tmp, "trunk");
+    commit_trunk(root);
+    run_git(
+        root,
+        &["config", "filter.pad.smudge", "cat; printf %0500d 0"],
+    );
+    write(&root.join(".gitattributes"), "CLAUDE.md filter=pad\n");
+    write(&root.join("CLAUDE.md"), &"C".repeat(300));
+    assert_eq!(budget_severities(&cfg, root), GATING);
+}
+
+/// An exclude names a file by its absolute path, so the past is excluded as it
+/// would be where the project lies.
+#[test]
+fn a_budget_base_excludes_by_the_project_s_own_path() {
+    let tmp = project();
+    let root = tmp.path();
+    let top = root.canonicalize().unwrap();
+    let named = format!("**/{}/EXCLUDED.md", top.file_name().unwrap().display());
+    write(
+        &root.join(".claude/settings.json"),
+        &serde_json::json!({
+            "claudeMdExcludes": [top.join(".claude/rules/excluded.md"), named]
+        })
+        .to_string(),
+    );
+    write(&root.join(".claude/rules/excluded.md"), &"E".repeat(500));
+    write(&root.join("EXCLUDED.md"), &"E".repeat(500));
+    write(
+        &root.join("CLAUDE.md"),
+        &format!("@EXCLUDED.md\n{}", "C".repeat(150)),
+    );
+    let cfg = graded_from(&tmp, "trunk");
+    commit_trunk(root);
+    assert_eq!(budget_severities(&cfg, root), ADVISORY);
+    write(
+        &root.join("CLAUDE.md"),
+        &format!("@EXCLUDED.md\n{}", "C".repeat(300)),
+    );
+    assert_eq!(budget_severities(&cfg, root), GATING);
+}
+
+/// A past no reader can measure fails the run: passed over, it would let
+/// growth through, and the configuration named a ref to answer from.
+#[test]
+fn a_past_that_cannot_be_measured_fails_the_run() {
+    let refused = |cfg: &Config, root: &Path| -> String {
+        let error = ProjectChecker::new(cfg, root).run().unwrap_err();
+        assert_eq!(
+            error.code(),
+            harness_core::error::ErrorCode::CheckGitFailure
+        );
+        error.to_string()
+    };
+
+    let tmp = project();
+    let root = tmp.path();
+    let rule = root.join(".claude/rules/src.md");
+    write(&root.join("src/a.ts"), "");
+    write(&rule, "---\npaths: {a: 1}\n---\nrule\n");
+    let cfg = graded_from(&tmp, "trunk");
+    commit_trunk(root);
+    write(
+        &rule,
+        &format!("---\npaths: [\"src/**\"]\n---\n{}\n", "S".repeat(150)),
+    );
+    let message = refused(&cfg, root);
+    assert!(
+        message.contains("left `trunk` cannot be measured")
+            && message.contains(": .claude/rules/src.md: "),
+        "{message}"
+    );
+    // The way out it names.
+    run_git(root, &["commit", "-qam", "correct the rule"]);
+    run_git(root, &["tag", "corrected"]);
+    let corrected = graded_from(&tmp, "corrected");
+    assert_eq!(
+        budget_severities(&corrected, root),
+        [None, Some(Severity::Minor)]
+    );
+
+    // A shallow clone, whose missing history git reports in silence.
+    run_git(root, &["commit", "-qam", "more", "--allow-empty"]);
+    let url = format!("file://{}", root.display());
+    let clones = TempDir::new().unwrap();
+    let clone = clones.path().join("shallow");
+    let fetch = [
+        "clone",
+        "-q",
+        "--no-single-branch",
+        "--depth",
+        "1",
+        &url,
+        "shallow",
+    ];
+    run_git(clones.path(), &fetch);
+    let shallow = graded_from(&tmp, "origin/trunk");
+    let message = refused(&shallow, &clone);
+    assert!(
+        message.contains("shallow") && message.contains("git fetch --unshallow"),
+        "{message}"
+    );
+}
+
+/// A partial clone answers from what it holds: a blob no budget reads is not
+/// missed, and one a budget does read is refused rather than fetched.
+#[test]
+fn a_budget_base_fetches_nothing() {
+    let tmp = project();
+    let root = tmp.path();
+    write(&root.join("CLAUDE.md"), &"C".repeat(150));
+    write(&root.join("docs/guide.md"), "before\n");
+    let cfg = graded_from(&tmp, "origin/trunk");
+    commit_trunk(root);
+    run_git(root, &["config", "uploadpack.allowFilter", "true"]);
+    write(&root.join("docs/guide.md"), "after\n");
+    run_git(root, &["commit", "-qam", "a file no budget reads"]);
+    let url = format!("file://{}", root.display());
+    let clones = TempDir::new().unwrap();
+    let cloned = |name: &str| {
+        let filtered = ["clone", "-q", "--filter=blob:none", &url, name];
+        run_git(clones.path(), &filtered);
+        clones.path().join(name)
+    };
+    assert_eq!(budget_severities(&cfg, &cloned("unread")), ADVISORY);
+
+    write(&root.join("CLAUDE.md"), &"C".repeat(300));
+    run_git(root, &["commit", "-qam", "grow"]);
+    let clone = cloned("read");
+    let missing = || {
+        let listed = common::git(&clone)
+            .args(["rev-list", "--objects", "--all", "--missing=print"])
+            .output()
+            .unwrap();
+        String::from_utf8(listed.stdout)
+            .unwrap()
+            .matches('?')
+            .count()
+    };
+    let before = missing();
+    let error = ProjectChecker::new(&cfg, &clone).run().unwrap_err();
+    assert!(
+        error.to_string().contains("`CLAUDE.md`") && error.to_string().contains("--refetch"),
+        "{error}"
+    );
+    assert_eq!((before, missing()), (2, 2));
 }
 
 #[test]

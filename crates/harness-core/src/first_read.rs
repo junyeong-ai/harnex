@@ -32,11 +32,11 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::always_loaded::{self, AlwaysLoaded, Member};
-use crate::context::{self, ReadLoads};
+use crate::always_loaded::{self, AlwaysLoaded, Checkout, Member};
+use crate::context::{self, ReadLoads, ReadNames};
+use crate::departure::Departure;
 use crate::envelope::{Finding, Location, Severity};
-use crate::error::{Error, Result};
-use crate::git;
+use crate::error::Result;
 
 /// How many contributors a finding names, largest first.
 const NAMED_CONTRIBUTORS: usize = 5;
@@ -53,9 +53,9 @@ struct Reads {
 }
 
 impl Reads {
-    fn of(project: &Path, files: &[String]) -> Result<Self> {
-        let loads = context::read_loads(project, files)?;
-        let (loaded, added) = always_loaded::resolve_with_reads(project, &loads.instructions)?;
+    fn of(checkout: &Checkout, names: &ReadNames) -> Result<Self> {
+        let loads = context::read_loads(checkout, names)?;
+        let (loaded, added) = always_loaded::resolve_with_reads(checkout, &loads.instructions)?;
         // Files whose reads load the same instructions load the same
         // characters: each set is summed once. A file two of a set's
         // instructions import is in the session once.
@@ -94,16 +94,18 @@ impl Reads {
 ///
 /// With `base`, the `[validate] budget_base` ref, it gates only on the files
 /// whose read has grown past what it loaded when `HEAD` left that ref. The
-/// instructions held then are judged over the files there are now, so a file
-/// added or moved under an old rule is no growth, and a rule that reaches it
-/// anew is.
+/// instructions held then are judged over the files there are now, each under
+/// the names it is read by now, so a file or a link added or moved under an old
+/// rule is no growth, and a rule that reaches it anew is.
 pub(crate) fn over_budget(
     project: &Path,
     files: &[String],
     max_chars: usize,
     base: Option<&str>,
 ) -> Result<Option<Finding>> {
-    let reads = Reads::of(project, files)?;
+    let checkout = Checkout::here(project)?;
+    let names = ReadNames::of(&checkout, files);
+    let reads = Reads::of(&checkout, &names)?;
     let mut over: Vec<usize> = (0..files.len())
         .filter(|&file| reads.total(file) > max_chars)
         .collect();
@@ -113,16 +115,8 @@ pub(crate) fn over_budget(
     let (severity, against) = match base {
         None => (Severity::Major, String::new()),
         Some(base) => {
-            let others: Vec<String> = reads
-                .loaded
-                .members
-                .iter()
-                .chain(reads.added.iter().flatten())
-                .map(|member| member.path.clone())
-                .collect();
-            let then = git::instructions_at_departure(project, base, &others)
-                .map_err(|git::Failure(message)| Error::CheckGitFailure { message })?;
-            let held = Reads::of(&then.project, files)?;
+            let then = Departure::of(project, base, &names.directories())?;
+            let held = then.measured(|checkout| Reads::of(checkout, &names))?;
             let grown: Vec<usize> = over
                 .iter()
                 .copied()
@@ -137,10 +131,6 @@ pub(crate) fn over_budget(
             }
         }
     };
-    let root = project.canonicalize().map_err(|source| Error::IoFailure {
-        path: project.to_path_buf(),
-        source,
-    })?;
     let heaviest = over
         .iter()
         .copied()
@@ -172,7 +162,9 @@ pub(crate) fn over_budget(
             let path = &loads.instructions[instruction].0;
             let named = format!(
                 "`{}` {chars}, in {} of them, reaching {}",
-                path.strip_prefix(&root).unwrap_or(path).display(),
+                path.strip_prefix(&checkout.project)
+                    .unwrap_or(path)
+                    .display(),
                 loaded_in_over[instruction],
                 share(reach[instruction], files.len())
             );
