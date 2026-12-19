@@ -1,24 +1,16 @@
 # Regenerate — the managed regions, against the current templates
 
-Read § Hooks and § Settings of [spec-facts.md](spec-facts.md), verified against
-the live docs where a managed entry depends on them — the case a frozen binary
-cannot serve — and language-matrix.md § Detection fingerprint for the stacks
-present.
+Read [language-matrix.md](language-matrix.md) § Detection. The ownership
+invariant of [file: SKILL.md § Invariants (every mode)] says what is harnex's.
 
-For each file with sentinel markers:
-
-1. Read the existing file. Extract project-authored regions (everything
-   outside managed sentinels).
-2. Render the managed regions fresh from the current template + language
-   profile.
-3. Write the file back with project-authored regions preserved verbatim.
-
-For `.claude/settings.json`: re-derive only the harnex-owned ENTRIES
-([file: SKILL.md § Invariants (every mode)], invariant 6, names them) and
-MERGE — never drop an entry harnex did not
-author (operator `extend` additions and incumbent hand-rolled entries must
-survive). On a conflict (an incumbent entry occupies a base slot with different
-content), surface it for operator review rather than overwrite. Preserve every
-other top-level key (`autoMemoryEnabled`, `skillOverrides`, `env`, etc.).
-
-Report what changed and why.
+1. In each file that carries `harnex-managed` sentinels, replace the text
+   between them with the template's. Where that text holds something the
+   project wrote, move it below the region first and report it.
+2. In `.claude/settings.json`, bring the entries harnex owns to what the
+   templates now say and add the ones missing. Where a project entry stands at
+   the same event and matcher with other content, leave it and report both.
+3. Write each script a new entry names and the project lacks, from its `copy`
+   artifact in `templates/scaffold.toml`. An entry without its script fails on
+   every call.
+4. Report each `audit-copy-drift` finding and change none of those files: the
+   project may have written them.

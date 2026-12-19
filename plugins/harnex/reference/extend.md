@@ -1,139 +1,74 @@
 # Extend — what each verb writes
 
-- [Every verb](#every-verb)
-- [extend hook](#extend-hook)
-- [extend rule](#extend-rule)
-- [extend skill](#extend-skill)
-- [extend permission](#extend-permission)
-- [extend pattern](#extend-pattern)
-
-[file: SKILL.md § Mode: extend (additive — closed verb menu)] is the menu. Read
-the section of the verb at hand; each names the references it needs.
-
-## Every verb
-
-Before writing, read the artifacts of the same kind the project already has —
-the hook entries in `.claude/settings.json`, a neighbouring rule, an existing
-skill — and match their runner pattern, frontmatter and gate order. Never
-overwrite a `settings.json` top-level key outside the verb's scope.
+Read the section of the verb at hand. Before writing, read the artifacts of the
+same kind the project already has and follow their shape.
 
 ## extend hook
 
-Read [enforced-vs-advisory.md](enforced-vs-advisory.md), § Hooks of
-[spec-facts.md](spec-facts.md), and the *Verifier forms to write* row of
-[language-matrix.md](language-matrix.md).
+Read [enforced-vs-advisory.md](enforced-vs-advisory.md) and § Hooks of
+[spec-facts.md](spec-facts.md).
 
-`<event-name>` must be one of spec-facts' hook events. The runner selection is
-safety-critical and template-driven: `Stop` and `SubagentStop` dispatch through
-`_stop_runner.sh`, which forces exit 0, and every other event, `StopFailure`
-included, through `_runner.sh`, which propagates the exit code. The verifier
-script's BODY is project-specific check logic the operator authors; the
-safety-critical control flow lives entirely in the two runner templates. A
-PreToolUse check on `Edit|Write|MultiEdit` starts from
-`templates/common/hook-template.sh`, which reads stdin once and states the exit
-contract. Add the event entry to `.claude/settings.json` `hooks`,
-project-owned per invariant 6, with the runner its event takes.
+`<event-name>` is one of the events spec-facts lists. Claude Code ignores any
+other.
+
+1. Choose the runner by the event. `Stop` and `SubagentStop` go through
+   `hooks/_stop_runner.sh`, which runs `.sh` files and always exits 0. Every
+   other event, `StopFailure` included, goes through `hooks/_runner.sh`, which
+   passes the exit code on; its last `case` names the file types it runs.
+2. Write the check the operator asked for, and ask what it must refuse where
+   the request does not say. Start a `PreToolUse` check on
+   `Edit|Write|MultiEdit` from `templates/common/hook-template.sh`.
+3. Add the entry to `.claude/settings.json` in the shape of
+   `templates/common/hooks.json`.
+4. Run the script once on an input it must refuse and once on one it must
+   allow, and report both. A hook that never fires looks like one that found
+   nothing.
 
 ## extend rule
 
-Read [keep-soften-cut.md](keep-soften-cut.md), exploration.md
-§ The enforcer sweep, and the two `paths:` bullets of
-[spec-facts.md](spec-facts.md) § Memory.
+Read [keep-soften-cut.md](keep-soften-cut.md), the sweep in
+[exploration.md](exploration.md) and § Rules of [spec-facts.md](spec-facts.md).
 
-Derive a path-scoped rule at
-`.claude/rules/<slug>.md` from `templates/common/rule-template.md`, filling it
-from what the code under `<paths-glob>` **already enforces**. A skeleton handed
-to the operator is the blank page this skill exists to avoid, and a rule
-written from the model's priors is worse — it states confident things about a
-codebase nobody checked.
+Write `.claude/rules/<slug>.md` from `templates/common/rule-template.md`.
+Derive it from the enforcers the sweep finds over the files under
+`<paths-glob>`. An invariant nothing in the tree enforces does not become a
+bullet: report it, and the operator decides whether it is one.
 
-Read four sources under the glob, in this order:
+Each bullet names its enforcer with a marked claim, in the grammar the template
+carries. `harnex check` resolves it, so a rename fails the gate instead of
+leaving a bullet that points nowhere.
 
-1. **Enforcers that already run over these paths** — CI steps, task-runner
-   targets, pre-commit entries, `.claude/settings.json` hook verifiers,
-   project lint scripts.
-2. **Structural invariants in the code** — a closed enum or registry with an
-   exhaustive match, an allowlist, a base type every member implements, a
-   single validation boundary, a custom error hierarchy.
-3. **Tests that assert structure rather than behavior** — one that enumerates
-   members, holds two representations in sync, or pins a naming shape. A
-   test is an invariant someone already decided was worth guarding.
-4. **What the formatter, linter and type checker already cover** — to
-   *exclude*. The governance rubric rejects a rule that restates them.
-
-Then one hard rule: **an invariant with no enforcer in the tree does not
-become a rule.** It goes to the operator in your report, for the body of the
-commit that lands this change, where a lesson seen once waits for a second
-sighting.
-This is what keeps derivation from becoming invention, and it is not a
-matter of judgment — no enforcer, no bullet.
-
-Every bullet names its enforcer as a marked claim — a `file:` marker holding
-the path, and an anchor inside it where the owner is narrower than the file:
-a line, or a heading where the owner is a document. `rule-template.md`
-carries the grammar; write it from there rather than from memory, so the
-evidence check resolves it and a rename fails the gate instead of leaving a
-rule that points nowhere. Report the invariants you left without a bullet as
-well as what you wrote; they are usually the more interesting half.
+Run `harnex context resolve <a file under the glob>` and confirm that it lists
+the rule. A rule whose glob matches nothing is valid and never loads.
 
 ## extend skill
 
-Read § Skills of [spec-facts.md](spec-facts.md).
-
-Scaffold a spec-correct domain skill at
-`.claude/skills/<name>/SKILL.md` from `templates/common/skill-template.md`.
-Frontmatter
-is composed correct-by-spec (within the `[validate.skills]` budgets,
-`disable-model-invocation: true` so an unfinished or side-effecting skill
-never auto-fires); the operator fills the procedure and,
-for a knowledge skill Claude should auto-apply or an agent preloads through
-`skills:`, removes `disable-model-invocation`. `name` is omitted (defaults to
-the directory) so
-it cannot drift from the folder. `harnex validate skills` verifies the
-result — and the new skill is a first-class promotion/retirement target the
-governance loop already recognizes (`.claude/skills/**`).
+Write `.claude/skills/<name>/SKILL.md` from
+`templates/common/skill-template.md`, with the `description` filled from the
+request. Leave out `name`, which defaults to the directory. Keep
+`disable-model-invocation: true` until the operator has filled the steps: Claude
+runs a skill without it on its own judgment, finished or not.
 
 ## extend permission
 
-Read § Settings of [spec-facts.md](spec-facts.md).
+Read § Permissions of [spec-facts.md](spec-facts.md).
 
-Append the pattern to the `deny`, `ask` or `allow` array of `permissions` in
-`.claude/settings.json`, as the verb names. It must
-follow the spec grammar (`Bash(cmd *)`, `Read(path)`, `Edit(path)`,
-`WebFetch(domain:...)`, `Tool(param:value)`, `mcp__server[__tool]`).
-`harnex validate settings` rejects a rule no permission check consults, so
-the pattern is verified rather than trusted. Refuse an `allow` for a read-only
-built-in (`ls`, `grep`, `cat`, read-only `git`): it is a no-op.
+Append the rule to the array of `permissions` the verb names. Tell the operator
+what the pattern reaches beyond what they named, and for an `allow`, which
+`deny` or `ask` rule overrides it. Refuse an `allow` for a read-only built-in
+such as `ls`, `cat` or `git status`, which never prompts.
 
 ## extend pattern
 
-Read the pattern's entry in [patterns.md](patterns.md), exploration.md
-§ Phase 1, and of [spec-facts.md](spec-facts.md) the section of each surface
-the pattern writes: § Hooks for a settings hook entry, § Skills for a skill,
-§ Settings for a permission or sandbox entry.
+Read the pattern's entry in [patterns.md](patterns.md) and its `[[pattern]]`
+entry in `templates/patterns/manifest.toml`. Of [spec-facts.md](spec-facts.md)
+read § Hooks where the pattern wires a hook and § Sandbox where it adds a
+`sandbox` entry.
 
-Install a proven engineering pattern,
-**customized to the target project**. The pattern set and each pattern's
-files + analysis steps are declared in
-`templates/patterns/manifest.toml` (the SSoT; a drift
-test keeps it in sync with the directories). Flow:
-
-1. Read the manifest entry + skeleton from `templates/patterns/<name>/`.
-2. Explore the project (Phase 1 fingerprint + the entry's `analyze` steps).
-3. Customize the skeleton's defaults based on what you observe.
-4. Write each `files` entry's `template` to its declared `destination`
-   in the project (the manifest owns destinations). Where an earlier install
-   left an artifact the entry no longer lists, carry what the project wrote in
-   it into the new files, then delete it and its entries in `harness.toml` and
-   the settings, so that each vocabulary keeps one owner.
-
-The template provides proven structure + defaults; the LLM replaces
-generic defaults with project-specific observations. Every
-`<!-- harnex-fill: … -->` marker MUST be replaced — with an observed value,
-or an explicit "none observed yet — <default behavior>" note. That token is
-the only marker the templates carry and the only one `harnex audit` reads;
-a marker may wrap across lines, so search for `harnex-fill` rather than for
-a whole one-line comment. Never leave one in a generated file: a placeholder
-that ships is the blank-page problem in disguise, and
-`audit-fill-marker-unresolved` reports each survivor with the line and what
-it asked for.
+1. Observe in the project what the entry's `analyze` steps ask for.
+2. Write each `template` in `files` to its `destination`, with every
+   `harnex-fill` marker replaced by what you observed, or by "none observed
+   yet" and what then applies.
+3. Where an earlier install left a file the entry no longer lists, carry what
+   the project wrote in it into the new files. Then delete it with its entries
+   in `harness.toml` and the settings.

@@ -1,55 +1,43 @@
 # Audit — a read-only gap report
 
-Read exploration.md § Phase 1 and
-[enforced-vs-advisory.md](enforced-vs-advisory.md). Open a section of
-[spec-facts.md](spec-facts.md) only where a finding on that surface needs
-explaining.
+Read [enforced-vs-advisory.md](enforced-vs-advisory.md),
+[keep-soften-cut.md](keep-soften-cut.md) and
+[language-matrix.md](language-matrix.md) § Detection. Write nothing.
 
-Two halves, split by what is decidable. The binary decides what is provably
-wrong; the skill judges what is missing, because "missing" depends on what
-the project already guarantees elsewhere and no binary can see that. Never
-merge the two in the report, and write nothing in either.
+Report what the binary proves and what you judge under separate headings: the
+first is wrong in any project, and the second may be held where you cannot see
+it.
 
 ## What the binary proves
 
-Run `harnex audit --plugin-root <skill-dir>`. Without the
-plugin root, checks against the composition manifest are skipped. Present each
-returned finding with its severity, location and hint; the binary owns the
-settings, wiring, template-integrity and unresolved-marker checks.
+Run `harnex audit --plugin-root <skill-dir>`. Without the plugin root it skips
+every check against the templates. Give each finding with its severity, location
+and hint, and with what settles it here:
 
-| Finding | Meaning |
+| Finding | What settles it |
 |---|---|
-| `audit-ms-timeout` | Review a timeout that resembles milliseconds. |
-| `audit-mcp-matcher-incomplete` | An MCP matcher lacks its tool suffix. |
-| `audit-hook-script-missing` | A declared scaffold hook script is absent. |
-| `audit-hook-not-executable` | A directly spawned hook lacks executable permission. |
-| `audit-managed-region-edited` | Managed content differs from its template. |
-| `audit-managed-region-missing` | A managed artifact lacks its sentinels. |
-| `audit-copy-drift` | Copied machinery differs from its template. |
-| `audit-fill-marker-unresolved` | A generation marker still needs an observed value. |
+| `audit-ms-timeout` | the operator confirms the timeout was meant in seconds |
+| `audit-mcp-matcher-incomplete` | the matcher takes a tool part; until then the hook never fires |
+| `audit-hook-script-missing` | the script is restored or the entry removed |
+| `audit-hook-not-executable` | `chmod +x`; until then every call of the hook fails |
+| `audit-managed-region-edited` | `regenerate`, after text the project wrote there moves outside the sentinels |
+| `audit-managed-region-missing` | the sentinels are restored |
+| `audit-copy-drift` | the operator says which it is: their own file, an edit of harnex's, or an older template |
+| `audit-fill-marker-unresolved` | the marker gives way to what the project does, or its section goes |
 
-Report artifact presence separately: an absent artifact is not itself a
-finding, so an empty finding list does not establish a complete harness.
-For copy drift, explain that the bytes cannot distinguish a kept incumbent,
-an edited generated copy and a copy from an older plugin. Report the difference
-without overwriting it.
+An absent artifact is in `coverage` and is not a finding, so report it even when
+the list of findings is empty.
 
-## What the skill judges
+## What you judge
 
-Run the exploration Phase 1 fingerprint and compare
-its `existing_harness` block against what a scaffold for the detected stack
-would emit. Report each difference as an observation with its enforced-vs-
-advisory tier, never as a defect: a project may hold the same guarantee
-server-side (CI secret scanning, a pre-receive hook, managed settings), and
-harnex cannot see that from the repo. Name the guarantee, name where harnex
-would put it, and let the operator decide. State plainly when a gap is one
-harnex has no template for — an unsupported stack, an artifact class outside
-the template set — rather than proposing a substitute.
+Report each of these as an observation, with the text or file it rests on:
 
-Also read the harness's own prose — rules, skill bodies, gate documents — for
-**declared controls no computer holds** (enforced-vs-advisory rule 4): a cap,
-floor, or convergence criterion stated in prose with nothing that computes it —
-no hook, no test, no validator, no recorded count a next step must read. Report
-each as an observation naming the control and where its computer would live.
-This is the judgment half's counterpart to the enforcer sweep: that sweep lists
-enforcers that exist, this lists enforcement that is claimed.
+- **A guarantee the harness does not hold**: a foundation artifact, or a
+  language-tier one for a detected stack, that `coverage` gives as absent. Name
+  the guarantee and the file that would hold it. CI, a server-side hook or
+  managed settings may already hold it.
+- **A control no computer holds**: a limit, a threshold or a "must" in the
+  project's rules, skills and documents that no hook, test or validator
+  computes. Name where its computer would live.
+- **An instruction that fails keep-soften-cut.md**: quote it and say why.
+- **A gap harnex has no template for.** Say so, and propose no substitute.
