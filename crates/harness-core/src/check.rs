@@ -17,8 +17,10 @@
 //!   the project's: `git diff --name-only -z --relative <ref>` under `--since`,
 //!   and `git ls-files` for the nested `CLAUDE.md` set and, once a rule's
 //!   `paths:` scopes it or a skill's drops a trailing `/**`, for every file.
-//!   The first failing is an
-//!   error, because the caller asked for a git-derived window; a listing
+//!   Past a budget, `[validate] budget_base` reads the instruction files of the
+//!   commit `HEAD` left that ref at (`git::instructions_at_departure`).
+//!   The first and the last failing are an error, because the caller or the
+//!   configuration named a ref to answer from; a listing
 //!   failing declares what it answers unmeasured in `skipped` and reads the
 //!   rest, because a tarball export or a container with dubious ownership
 //!   still has a root memory file and rules to check.
@@ -622,7 +624,8 @@ impl<'a> ProjectChecker<'a> {
                 return Ok(());
             }
         };
-        match crate::first_read::over_budget(self.working_dir, &files, max_chars) {
+        let base = self.budget_base();
+        match crate::first_read::over_budget(self.working_dir, &files, max_chars, base) {
             Ok(over) => findings.extend(over),
             Err(
                 e @ (Error::ConfigInvalid { .. }
@@ -639,6 +642,11 @@ impl<'a> ProjectChecker<'a> {
         }
         run.push("first-read".into());
         Ok(())
+    }
+
+    fn budget_base(&self) -> Option<&str> {
+        let validate = self.config.validate.as_ref()?;
+        validate.budget_base.as_deref()
     }
 
     /// The project's files, project-relative and written with `/`: what
@@ -911,7 +919,8 @@ impl<'a> ProjectChecker<'a> {
             &loaded,
             policy.max_chars,
             self.working_dir,
-        ));
+            self.budget_base(),
+        )?);
         findings.extend(crate::always_loaded::punctuation_findings(
             &loaded,
             self.working_dir,

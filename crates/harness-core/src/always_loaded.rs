@@ -126,6 +126,7 @@ use yaml_serde::{Mapping, Value};
 
 use crate::envelope::{Finding, Location, Severity};
 use crate::error::{Error, Result};
+use crate::git;
 use crate::validate::frontmatter::{self, flag, js_string};
 use crate::validate::{
     AgentValidator, RuleValidator, SkillValidator, SurfaceValidator, path_globs,
@@ -485,11 +486,42 @@ pub(crate) fn memory_files(project: &Path) -> Vec<PathBuf> {
 }
 
 /// The finding a set over `max_chars` is, located at its largest member.
-pub fn over_budget(loaded: &AlwaysLoaded, max_chars: usize, root: &Path) -> Option<Finding> {
-    if loaded.total_chars <= max_chars {
-        return None;
-    }
-    let first = loaded.members.first()?;
+///
+/// With `base`, the `[validate] budget_base` ref, it gates only where the set
+/// has grown past what it held when `HEAD` left that ref, which is read only
+/// for a set over the budget.
+pub fn over_budget(
+    loaded: &AlwaysLoaded,
+    max_chars: usize,
+    root: &Path,
+    base: Option<&str>,
+) -> Result<Option<Finding>> {
+    let Some(first) = loaded
+        .members
+        .first()
+        .filter(|_| loaded.total_chars > max_chars)
+    else {
+        return Ok(None);
+    };
+    let (severity, against) = match base {
+        None => (Severity::Major, String::new()),
+        Some(base) => {
+            let others: Vec<String> = loaded.members.iter().map(|m| m.path.clone()).collect();
+            let then = git::instructions_at_departure(root, base, &others)
+                .map_err(|git::Failure(message)| Error::CheckGitFailure { message })?;
+            let held = resolve(&then.project)?.total_chars;
+            match loaded.total_chars > held {
+                true => (
+                    Severity::Major,
+                    format!(", and over the {held} held at `{base}`"),
+                ),
+                false => (
+                    Severity::Minor,
+                    format!(", though not over the {held} held at `{base}`"),
+                ),
+            }
+        }
+    };
     // A member above the project is written `../`; below a relative root there
     // is nothing to climb lexically, and the joined path names the same file.
     let at = root.join(&first.path);
@@ -499,24 +531,25 @@ pub fn over_budget(loaded: &AlwaysLoaded, max_chars: usize, root: &Path) -> Opti
         .take(5)
         .map(|m| format!("{} {}", m.path, m.chars))
         .collect();
-    Some(Finding {
+    Ok(Some(Finding {
         slug: "always-loaded-over-budget".into(),
-        severity: Severity::Major,
+        severity,
         location: Location::file(normalize(&at).unwrap_or(at)),
         message: format!(
-            "{} characters load into every session, over max_chars={max_chars}; largest of \
-             {}: {}",
+            "{} characters load into every session, over max_chars={max_chars}{against}; \
+             largest of {}: {}",
             loaded.total_chars,
             loaded.members.len(),
             largest.join(", ")
         ),
         hint: Some(
             "scope detail to the files it governs with `paths:`, or move it to a file read \
-             on demand — every character here is paid on every turn. `harnex validate \
-             always-loaded` lists each member."
+             on demand — every character here is paid on every turn. Move or delete whole \
+             statements: one shortened to fit costs every reader its meaning. `harnex \
+             validate always-loaded` lists each member."
                 .into(),
         ),
-    })
+    }))
 }
 
 /// One advisory finding per import counted under both of its readings,
@@ -2951,8 +2984,8 @@ mod tests {
         let dir = project(&[("CLAUDE.md", "12345\n"), (".claude/CLAUDE.md", "1\n")]);
         let set = resolve(dir.path()).unwrap();
         assert_eq!(set.total_chars, 6);
-        assert!(over_budget(&set, 6, dir.path()).is_none());
-        let finding = over_budget(&set, 5, dir.path()).unwrap();
+        assert!(over_budget(&set, 6, dir.path(), None).unwrap().is_none());
+        let finding = over_budget(&set, 5, dir.path(), None).unwrap().unwrap();
         assert_eq!(finding.slug, "always-loaded-over-budget");
         assert_eq!(finding.location.path, dir.path().join("CLAUDE.md"));
     }
@@ -2987,7 +3020,7 @@ mod tests {
         let dir = project(&[("CLAUDE.md", "12345\n"), ("app/CLAUDE.md", "1\n")]);
         let app = dir.path().join("app");
         let set = resolve(&app).unwrap();
-        let finding = over_budget(&set, 5, &app).unwrap();
+        let finding = over_budget(&set, 5, &app, None).unwrap().unwrap();
         assert_eq!(finding.location.path, dir.path().join("CLAUDE.md"));
     }
 }

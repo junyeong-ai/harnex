@@ -299,6 +299,14 @@ pub struct ValidateConfig {
     pub commit_msg: Option<CommitMsgPolicy>,
     #[serde(default)]
     pub always_loaded: Option<AlwaysLoadedPolicy>,
+    /// Opt-in, for a project already past one of its character budgets: the
+    /// git ref its work departs from, such as `origin/main`. A budget that was
+    /// already exceeded where `HEAD` left that ref then refuses only growth
+    /// past what it held there, and reports the rest as advisory. `None` (the
+    /// default) holds every budget whole. A ref git cannot resolve is an
+    /// error, as `check --since` takes one.
+    #[serde(default)]
+    pub budget_base: Option<String>,
 }
 
 /// A budget over everything the repository puts into every session
@@ -570,7 +578,38 @@ impl Config {
         self.validate_guard()?;
         self.validate_session()?;
         self.validate_first_read()?;
+        self.validate_budget_base()?;
         Ok(())
+    }
+
+    /// The ref is an argument git reads, so it is one word that git cannot
+    /// take for an option, and it means nothing without a budget to grade.
+    fn validate_budget_base(&self) -> Result<()> {
+        let Some(validate) = &self.validate else {
+            return Ok(());
+        };
+        let Some(base) = &validate.budget_base else {
+            return Ok(());
+        };
+        let message =
+            if base.is_empty() || base.starts_with('-') || base.contains(char::is_whitespace) {
+                format!("[validate] budget_base must name a git ref, not {base:?}")
+            } else if validate.always_loaded.is_none()
+                && validate
+                    .rules
+                    .as_ref()
+                    .is_none_or(|rules| rules.max_first_read_chars.is_none())
+            {
+                "[validate] budget_base grades [validate.always_loaded] max_chars and \
+             [validate.rules] max_first_read_chars, and neither is declared"
+                    .to_owned()
+            } else {
+                return Ok(());
+            };
+        Err(Error::ConfigInvalid {
+            message,
+            location: None,
+        })
     }
 
     /// A first-read budget holds every read, so it is positive and no
@@ -1287,6 +1326,30 @@ mod tests {
                 "{}[validate.always_loaded]\nmax_chars = 40000\n",
                 with("max_first_read_chars = 39999")
             ),
+        ] {
+            assert_eq!(
+                parse(&bad).unwrap_err().code(),
+                ErrorCode::ConfigInvalid,
+                "`{bad}` must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn a_budget_base_is_one_ref_beside_a_budget_it_grades() {
+        let with =
+            |base: &str, budget: &str| format!("[validate]\nbudget_base = {base:?}\n{budget}");
+        let always = "[validate.always_loaded]\nmax_chars = 40000\n";
+        let first_read = "[validate.rules]\nmax_first_read_chars = 60000\n";
+        for budget in [always, first_read] {
+            assert!(parse(&with("origin/main", budget)).is_ok());
+        }
+        for bad in [
+            with("", always),
+            with("--output=x", always),
+            with("main HEAD", always),
+            with("origin/main", ""),
+            with("origin/main", "[validate.rules]\n"),
         ] {
             assert_eq!(
                 parse(&bad).unwrap_err().code(),

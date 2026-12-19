@@ -676,22 +676,118 @@ pub(crate) fn command(dir: &Path) -> Command {
     command
 }
 
+/// The files of a past commit, written out under a temporary directory.
+pub(crate) struct Snapshot {
+    /// Removes the files when dropped.
+    _dir: tempfile::TempDir,
+    /// Where the project lies among them.
+    pub(crate) project: PathBuf,
+}
+
+/// The instruction files the project at `dir` held where `HEAD` departed from
+/// `reference`: every Markdown file and everything under a `.claude/` of the
+/// repository it lies in, and `others`, project-relative. They stand under a
+/// repository top of their own, so a reader resolves them as it would the
+/// project. The index they are listed through is temporary too: the project's
+/// own repository is only read.
+pub(crate) fn instructions_at_departure(
+    dir: &Path,
+    reference: &str,
+    others: &[String],
+) -> Result<Snapshot, Failure> {
+    let io = |e: std::io::Error| Failure(format!("a temporary directory: {e}"));
+    let commit = stdout(dir, &["merge-base", "HEAD", reference])?;
+    let place = stdout(dir, &["rev-parse", "--show-toplevel", "--show-prefix"])?;
+    let mut place = place.lines();
+    let (top, prefix) = (place.next().unwrap_or(""), place.next().unwrap_or(""));
+    let temporary = tempfile::tempdir().map_err(io)?;
+    let index = temporary.path().join("index");
+    let tree = temporary.path().join("tree");
+    std::fs::create_dir_all(tree.join(".git")).map_err(io)?;
+    // A project the commit did not hold yet held no instructions either.
+    std::fs::create_dir_all(tree.join(prefix)).map_err(io)?;
+
+    // A clone may lack the commit's blobs, and fetching them is a network call.
+    let through_index = |dir: &Path| {
+        let mut command = command(dir);
+        command
+            .env("GIT_INDEX_FILE", &index)
+            .env("GIT_NO_LAZY_FETCH", "1");
+        command
+    };
+    printed(through_index(dir).args(["read-tree", commit.trim()]))?;
+    let files = printed(
+        through_index(dir)
+            .args([
+                "ls-files",
+                "-z",
+                "--cached",
+                "--full-name",
+                "--",
+                ":(top,glob)**/*.md",
+                ":(top,glob)**/.claude/**",
+            ])
+            .args(others.iter().map(|path| format!(":(literal){path}"))),
+    )?;
+    let mut written = through_index(Path::new(top));
+    let mut under = std::ffi::OsString::from("--prefix=");
+    under.push(&tree);
+    under.push("/");
+    written
+        .args(["checkout-index", "-z", "--stdin"])
+        .arg(under)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let described = described(&written);
+    let failed = |e: std::io::Error| Failure(format!("{described}: {e}"));
+    let mut child = written.spawn().map_err(failed)?;
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    let fed = std::io::Write::write_all(&mut stdin, files.as_bytes());
+    drop(stdin);
+    let output = child.wait_with_output().map_err(failed)?;
+    if !output.status.success() {
+        return Err(refused(&described, &output));
+    }
+    fed.map_err(failed)?;
+    Ok(Snapshot {
+        project: tree.join(prefix),
+        _dir: temporary,
+    })
+}
+
 /// What a git command printed, which must be UTF-8: every caller reads paths
 /// from it, and a lossy decode names a file that does not exist.
 fn stdout(dir: &Path, args: &[&str]) -> Result<String, Failure> {
-    let command = format!("git {}", args.join(" "));
-    let output = self::command(dir)
-        .args(args)
+    printed(command(dir).args(args))
+}
+
+/// [`stdout`] of a command already built.
+fn printed(command: &mut Command) -> Result<String, Failure> {
+    let described = described(command);
+    let output = command
         .output()
-        .map_err(|e| Failure(format!("{command} spawn: {e}")))?;
+        .map_err(|e| Failure(format!("{described} spawn: {e}")))?;
     if !output.status.success() {
-        return Err(Failure(format!(
-            "{command} failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
+        return Err(refused(&described, &output));
     }
     String::from_utf8(output.stdout)
-        .map_err(|_| Failure(format!("{command} printed a path that is not UTF-8")))
+        .map_err(|_| Failure(format!("{described} printed a path that is not UTF-8")))
+}
+
+fn described(command: &Command) -> String {
+    std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(OsStr::to_string_lossy)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn refused(described: &str, output: &std::process::Output) -> Failure {
+    Failure(format!(
+        "{described} failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    ))
 }
 
 #[cfg(test)]

@@ -441,6 +441,11 @@ patterns covered out of the box:
   the read brings in, counted alike (`[validate.rules] max_first_read_chars`)
   — one finding for all the files over it, naming the heaviest read, the
   largest contributors and how many project files each one reaches
+- Growth alone, for a project already past either budget: with `[validate]
+  budget_base = "origin/main"`, what was over where the work left that ref is
+  advisory and only what has grown since gates. The instructions of that commit
+  are judged over the files there are now, so a file added or moved under an
+  unchanged rule is no growth
 - A path-scoped rule longer, counted whole as `wc -m` counts it, than a
   200K-token session delivers whole
 - Hook wiring integrity (`harnex audit --plugin-root`) — every

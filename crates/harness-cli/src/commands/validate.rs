@@ -98,13 +98,16 @@ pub fn run<W: Write>(cmd: ValidateCommand, out: &mut W) -> Result<ExitCode> {
         ValidateCommand::AlwaysLoaded => {
             let root = super::config_dir(&config_path, &working_dir);
             let loaded = always_loaded::resolve(&root)?;
-            let max_chars = config
-                .validate
-                .as_ref()
+            let validate = config.validate.as_ref();
+            let max_chars = validate
                 .and_then(|v| v.always_loaded.as_ref())
                 .map(|policy| policy.max_chars);
-            let findings: Vec<Finding> = max_chars
-                .and_then(|max| always_loaded::over_budget(&loaded, max, &root))
+            let base = validate.and_then(|v| v.budget_base.as_deref());
+            let over = match max_chars {
+                Some(max) => always_loaded::over_budget(&loaded, max, &root, base)?,
+                None => None,
+            };
+            let findings: Vec<Finding> = over
                 .into_iter()
                 .chain(always_loaded::punctuation_findings(&loaded, &root))
                 .collect();

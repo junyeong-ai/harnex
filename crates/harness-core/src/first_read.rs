@@ -32,69 +32,143 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::always_loaded;
-use crate::context;
+use crate::always_loaded::{self, AlwaysLoaded, Member};
+use crate::context::{self, ReadLoads};
 use crate::envelope::{Finding, Location, Severity};
 use crate::error::{Error, Result};
+use crate::git;
 
 /// How many contributors a finding names, largest first.
 const NAMED_CONTRIBUTORS: usize = 5;
+
+/// What a first read of each of a project's files puts in a session.
+struct Reads {
+    loads: ReadLoads,
+    /// What every session holds from launch.
+    loaded: AlwaysLoaded,
+    /// What each instruction of `loads` adds to it, its imports included.
+    added: Vec<Vec<Member>>,
+    /// The characters each file's read brings in beyond `loaded`.
+    brought: Vec<usize>,
+}
+
+impl Reads {
+    fn of(project: &Path, files: &[String]) -> Result<Self> {
+        let loads = context::read_loads(project, files)?;
+        let (loaded, added) = always_loaded::resolve_with_reads(project, &loads.instructions)?;
+        // Files whose reads load the same instructions load the same
+        // characters: each set is summed once. A file two of a set's
+        // instructions import is in the session once.
+        let mut by_set: HashMap<&[usize], usize> = HashMap::new();
+        let brought = loads
+            .loads
+            .iter()
+            .map(|set| {
+                *by_set.entry(set.as_slice()).or_insert_with(|| {
+                    let mut counted = HashSet::new();
+                    set.iter()
+                        .flat_map(|&instruction| &added[instruction])
+                        .filter(|member| counted.insert(member.path.as_str()))
+                        .map(|member| member.chars)
+                        .sum()
+                })
+            })
+            .collect();
+        Ok(Self {
+            loads,
+            loaded,
+            added,
+            brought,
+        })
+    }
+
+    fn total(&self, file: usize) -> usize {
+        self.loaded.total_chars + self.brought[file]
+    }
+}
 
 /// The finding, if a first read of any of `files` loads more than
 /// `max_chars`, located at the file whose read loads most. `files` are the
 /// project's, relative to `project`, written with `/`, each one the `paths:`
 /// readings answer for.
+///
+/// With `base`, the `[validate] budget_base` ref, it gates only on the files
+/// whose read has grown past what it loaded when `HEAD` left that ref. The
+/// instructions held then are judged over the files there are now, so a file
+/// added or moved under an old rule is no growth, and a rule that reaches it
+/// anew is.
 pub(crate) fn over_budget(
     project: &Path,
     files: &[String],
     max_chars: usize,
+    base: Option<&str>,
 ) -> Result<Option<Finding>> {
-    let loads = context::read_loads(project, files)?;
-    let (loaded, added) = always_loaded::resolve_with_reads(project, &loads.instructions)?;
+    let reads = Reads::of(project, files)?;
+    let mut over: Vec<usize> = (0..files.len())
+        .filter(|&file| reads.total(file) > max_chars)
+        .collect();
+    if over.is_empty() {
+        return Ok(None);
+    }
+    let (severity, against) = match base {
+        None => (Severity::Major, String::new()),
+        Some(base) => {
+            let others: Vec<String> = reads
+                .loaded
+                .members
+                .iter()
+                .chain(reads.added.iter().flatten())
+                .map(|member| member.path.clone())
+                .collect();
+            let then = git::instructions_at_departure(project, base, &others)
+                .map_err(|git::Failure(message)| Error::CheckGitFailure { message })?;
+            let held = Reads::of(&then.project, files)?;
+            let grown: Vec<usize> = over
+                .iter()
+                .copied()
+                .filter(|&file| reads.total(file) > held.total(file))
+                .collect();
+            if grown.is_empty() {
+                let against = format!(", though none more than at `{base}`");
+                (Severity::Minor, against)
+            } else {
+                over = grown;
+                (Severity::Major, format!(", and more than at `{base}`"))
+            }
+        }
+    };
     let root = project.canonicalize().map_err(|source| Error::IoFailure {
         path: project.to_path_buf(),
         source,
     })?;
-    // Files whose reads load the same instructions load the same characters:
-    // each set is summed once. A file two of a set's instructions import is
-    // in the session once.
-    let mut brought_by_set: HashMap<&[usize], usize> = HashMap::new();
-    let mut over = 0;
-    let mut heaviest: Option<(usize, usize)> = None;
+    let heaviest = over
+        .iter()
+        .copied()
+        .reduce(
+            |most, file| match reads.brought[file] > reads.brought[most] {
+                true => file,
+                false => most,
+            },
+        )
+        .expect("some file is over");
+    let loads = &reads.loads;
     let mut loaded_in_over = vec![0usize; loads.instructions.len()];
-    let mut reach = vec![0usize; loads.instructions.len()];
-    for (file, set) in loads.loads.iter().enumerate() {
-        for &instruction in set {
-            reach[instruction] += 1;
-        }
-        let brought = *brought_by_set.entry(set.as_slice()).or_insert_with(|| {
-            let mut counted = HashSet::new();
-            set.iter()
-                .flat_map(|&instruction| &added[instruction])
-                .filter(|member| counted.insert(member.path.as_str()))
-                .map(|member| member.chars)
-                .sum()
-        });
-        if loaded.total_chars + brought <= max_chars {
-            continue;
-        }
-        over += 1;
-        for &instruction in set {
+    for &file in &over {
+        for &instruction in &loads.loads[file] {
             loaded_in_over[instruction] += 1;
         }
-        if heaviest.is_none_or(|(_, most)| brought > most) {
-            heaviest = Some((file, brought));
-        }
     }
-    let Some((file, brought)) = heaviest else {
-        return Ok(None);
-    };
+    let mut reach = vec![0usize; loads.instructions.len()];
+    for &instruction in loads.loads.iter().flatten() {
+        reach[instruction] += 1;
+    }
+    let held_by_all = reads.loaded.total_chars;
     // Each contributor by the characters it adds across the reads over the
     // budget, the always-loaded set in every one of them. An instruction every
     // session already holds, or one with no text, adds none.
     let mut contributors: Vec<(usize, String)> = (0..loads.instructions.len())
         .filter_map(|instruction| {
-            let chars: usize = added[instruction].iter().map(|member| member.chars).sum();
+            let chars: usize = reads.added[instruction].iter().map(|m| m.chars).sum();
             let path = &loads.instructions[instruction].0;
             let named = format!(
                 "`{}` {chars}, in {} of them, reaching {}",
@@ -106,13 +180,12 @@ pub(crate) fn over_budget(
             (adds > 0).then_some((adds, named))
         })
         .collect();
-    if loaded.total_chars > 0 {
+    if held_by_all > 0 {
         contributors.push((
-            loaded.total_chars * over,
+            held_by_all * over.len(),
             format!(
-                "the always-loaded set {}, in every one (`harnex validate always-loaded` lists \
-                 it)",
-                loaded.total_chars
+                "the always-loaded set {held_by_all}, in every one (`harnex validate \
+                 always-loaded` lists it)"
             ),
         ));
     }
@@ -124,21 +197,23 @@ pub(crate) fn over_budget(
         .collect();
     Ok(Some(Finding {
         slug: "first-read-over-budget".into(),
-        severity: Severity::Major,
-        location: Location::file(project.join(&files[file])),
+        severity,
+        location: Location::file(project.join(&files[heaviest])),
         message: format!(
-            "a first read of {over} of {} project files puts more than \
-             max_first_read_chars={max_chars} characters in the session, up to {} for `{}`: {} \
-             from every session and {brought} the read brings in",
+            "a first read of {} of {} project files puts more than \
+             max_first_read_chars={max_chars} characters in the session{against}, up to {} for \
+             `{}`: {held_by_all} from every session and {} the read brings in",
+            over.len(),
             files.len(),
-            loaded.total_chars + brought,
-            files[file],
-            loaded.total_chars,
+            reads.total(heaviest),
+            files[heaviest],
+            reads.brought[heaviest],
         ),
         hint: Some(format!(
             "largest contributors to the reads over it: {}. Narrow the `paths:` of a rule that \
              reaches most files to the files it governs, split a large rule or memory file so a \
-             read brings in only what applies, or cut what loads in every session",
+             read brings in only what applies, or cut what loads in every session. Move or \
+             delete whole statements: one shortened to fit costs every reader its meaning",
             largest.join("; ")
         )),
     }))

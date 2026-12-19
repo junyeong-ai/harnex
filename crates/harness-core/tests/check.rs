@@ -5,6 +5,7 @@ use std::path::Path;
 
 use harness_core::check::ProjectChecker;
 use harness_core::config::Config;
+use harness_core::envelope::Severity;
 use tempfile::TempDir;
 
 mod common;
@@ -359,7 +360,8 @@ fn first_read_budget_reports_the_files_over_it_with_their_contributors() {
          12 project files (50%); the always-loaded set 30, in every one (`harnex validate \
          always-loaded` lists it). Narrow the `paths:` of a rule that reaches most files to \
          the files it governs, split a large rule or memory file so a read brings in only what \
-         applies, or cut what loads in every session"
+         applies, or cut what loads in every session. Move or delete whole statements: one \
+         shortened to fit costs every reader its meaning"
     );
 
     let (tmp, cfg) = first_read_project(Some(162));
@@ -401,6 +403,100 @@ fn first_read_budget_measures_nothing_without_its_key() {
             .any(|s| s.slug == "first-read" && s.reason.contains("max_first_read_chars")),
         "{:#?}",
         outcome.skipped
+    );
+}
+
+/// A project over both budgets before it declared them: what it already held
+/// is advisory, and only what its work adds gates.
+#[test]
+fn a_budget_base_gates_growth_and_reports_what_was_already_over() {
+    let (tmp, _) = first_read_project(None);
+    let root = tmp.path();
+    let config = |base: &str| {
+        load_cfg(
+            &tmp,
+            &common::pinned(&format!(
+                "[validate]\nbudget_base = {base:?}\n[validate.always_loaded]\nmax_chars = 20\n\
+                 [validate.rules]\nmax_first_read_chars = 100\n"
+            )),
+        )
+    };
+    let cfg = config("trunk");
+    let git = |args: &[&str]| {
+        let status = common::git(root)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["add", "--all"]);
+    git(&["commit", "-qm", "base"]);
+    git(&["branch", "trunk"]);
+    let graded = |cfg: &Config| -> Vec<(String, Severity, String)> {
+        let outcome = ProjectChecker::new(cfg, root).run().unwrap();
+        outcome
+            .findings
+            .into_iter()
+            .filter(|f| f.slug.ends_with("-over-budget"))
+            .map(|f| (f.slug, f.severity, f.message))
+            .collect()
+    };
+    let severities = || -> Vec<(String, Severity)> {
+        graded(&cfg)
+            .into_iter()
+            .map(|(slug, s, _)| (slug, s))
+            .collect()
+    };
+    let (always, first_read) = (
+        "always-loaded-over-budget".to_string(),
+        "first-read-over-budget".to_string(),
+    );
+    let advisory = vec![
+        (always.clone(), Severity::Minor),
+        (first_read.clone(), Severity::Minor),
+    ];
+    assert_eq!(severities(), advisory);
+
+    // A file added under a rule that already reached its place, the rule's
+    // text unchanged, is no growth.
+    write(&root.join("src/web/new.ts"), "");
+    write(&root.join("src/moved/a.rs"), "");
+    assert_eq!(severities(), advisory);
+
+    // A rule widened onto files it did not reach grows their reads alone.
+    let web = root.join(".claude/rules/web.md");
+    let narrow = std::fs::read_to_string(&web).unwrap();
+    write(&web, &narrow.replace("src/web/**", "src/**"));
+    let (_, severity, message) = graded(&cfg).remove(0);
+    assert_eq!(severity, Severity::Major);
+    assert!(
+        message.starts_with("a first read of 4 of 14 project files")
+            && message.contains(", and more than at `trunk`"),
+        "{message}"
+    );
+    write(&web, &narrow);
+
+    // What every session holds is in every read, so growing it grows all.
+    write(&root.join("CLAUDE.md"), "root, longer\n@docs/shared.md\n");
+    git(&["commit", "-qam", "grow"]);
+    let grown = graded(&cfg);
+    assert!(
+        grown.iter().all(|(_, s, _)| *s == Severity::Major),
+        "{grown:?}"
+    );
+    assert!(
+        grown[0]
+            .2
+            .contains("over max_chars=20, and over the 30 held at `trunk`"),
+        "{grown:?}"
+    );
+
+    let missing = ProjectChecker::new(&config("absent"), root).run();
+    assert_eq!(
+        missing.unwrap_err().code(),
+        harness_core::error::ErrorCode::CheckGitFailure,
+        "growth from a ref git cannot find is not zero growth"
     );
 }
 

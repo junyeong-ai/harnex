@@ -71,6 +71,11 @@ reject_unknown_keys = true
 # project's own.
 # [validate.always_loaded]
 # max_chars = 40000
+#
+# A project already past a budget declares the number it wants and the ref its
+# work departs from: what was over there is advisory, and only growth gates.
+# [validate]
+# budget_base = "origin/main"
 
 # A rule is worth its context only while what it describes is still there, and
 # the drift that makes one actively misleading is the artifact it cites moving

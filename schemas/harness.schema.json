@@ -413,6 +413,14 @@
             }
           ],
           "default": null
+        },
+        "budget_base": {
+          "description": "Opt-in, for a project already past one of its character budgets: the\ngit ref its work departs from, such as `origin/main`. A budget that was\nalready exceeded where `HEAD` left that ref then refuses only growth\npast what it held there, and reports the rest as advisory. `None` (the\ndefault) holds every budget whole. A ref git cannot resolve is an\nerror, as `check --since` takes one.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false
