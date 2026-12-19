@@ -149,10 +149,10 @@ impl SpecSurface {
         },
         Self {
             name: "sandboxing",
-            doc: "/en/sandboxing",
+            doc: "/en/sandbox-reference",
             vocabulary: crate::guard::floor::sandbox::SPEC_SETS,
-            measured: "2026-12-10",
-            digest: 0x0e3f_12c3_ba6e_2808,
+            measured: "2026-12-19",
+            digest: 0x4899_a8f2_6821_2f18,
         },
     ];
 

@@ -118,7 +118,7 @@ before a guard rests on a fact from it.
   as `permissions.defaultMode` `auto` and `bypassPermissions` and the
   managed-only `allowManagedHooksOnly`. `harnex validate settings` names each.
 
-## Sandbox (/en/sandboxing)
+## Sandbox (/en/sandbox-reference, /en/settings-reference)
 
 - **`sandbox.filesystem.denyWrite` holds only in a session the sandbox runs
   in**, and there over every process a shell command starts. Edit and Write are
@@ -127,16 +127,15 @@ before a guard rests on a fact from it.
   start at the project root, and `/x` at the filesystem root.
 - **On Linux and WSL2 the only wildcard is a trailing `/**`**, so `./src/*`
   covers nothing but a path named `*`.
-- **Two ways out stay open.** A command in `sandbox.excludedCommands` runs
-  unsandboxed. So does one Claude retries outside the sandbox, unasked in
-  `bypassPermissions` mode, until `sandbox.allowUnsandboxedCommands` is
-  `false`.
+- **A command still runs outside it** when `sandbox.excludedCommands` names it;
+  when Claude retries it there, unasked in `bypassPermissions` mode, until
+  `sandbox.allowUnsandboxedCommands` is `false`; and when the sandbox cannot
+  start on the machine, until `sandbox.failIfUnavailable` is `true`. A
+  developer's own `sandbox.filesystem.disabled` lifts every path limit.
 - **Protected already.** The sandbox refuses a write to these, so they need no
   entry:
   <!-- harnex-managed:start spec-facts-sandbox-protected -->
-  `.claude/settings.json`, `.claude/settings.local.json`, `.claude/skills`,
-  `.claude/agents`, `.claude/commands`, `.claude/hooks`, `.mcp.json`,
-  `.claude/workflows`, `.claude/scheduled_tasks.json`
+  `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`
   <!-- harnex-managed:end spec-facts-sandbox-protected -->
 
 ## Skills (/en/skills)
