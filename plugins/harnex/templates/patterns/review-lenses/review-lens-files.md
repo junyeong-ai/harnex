@@ -43,10 +43,8 @@ Each `.claude/lenses/<id>.md` carries frontmatter:
 ---
 id: <kebab-case>
 applies_to: [code, prose]
-anchors:
-  - rule:constitution   # authorities this lens cites, as <source>:<id> per
-                        # the review-lenses authorities column. Add project
-                        # rules during install.
+anchors: []   # authorities this lens cites, as <source>:<id> per the
+              # review-lenses authorities column
 ---
 ```
 
@@ -66,9 +64,11 @@ nothing:
 A lens claiming every token is not thereby thorough; it is unscoped, and the
 loop will walk it somewhere it has nothing to say.
 
+An anchor is a rule whose own text states what the lens asks. Anchored to one
+that says nothing of it, every judgment the lens makes would carry an
+authority's citation and be fixed unattended. A lens with no anchor files under
+the `lint`, `test` or `gate` id that confirms the finding, or as `judgment`.
+
 Body: a high-signal question, optionally with a few clarifying facets —
-never a linter-style exhaustive checklist. Findings reference an anchor's
-bare `<id>` (an authority id per the `review-lenses` authorities column,
-never a file path) — no
-finding without a citation. On install, re-point or add anchors to the
-project's actual rules where they exist.
+never a linter-style exhaustive checklist. Findings cite an authority's
+bare `<id>`, never a file path, or `judgment` — no finding without a citation.

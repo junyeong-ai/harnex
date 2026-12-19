@@ -1,5 +1,5 @@
 ---
-description: "Forked refutation of a design document before code exists — read-only, default-refute, self-gated on the bookend trigger. A wrong decision found after it is built is the costliest correction, so this pass pays for a forked context exactly where the blast radius warrants one."
+description: "Forked refutation of a design document before code exists — read-only, default-refute, self-gated on the bookend trigger."
 when_to_use: "Invoke before building from a design or plan document — \"design review plans/<slug>.md\", \"refute this design\". Takes the document's path. Consults the trigger first; no signal firing means the pass reports not required and stops."
 argument-hint: "<design-doc path> [prior rounds' report paths, on a re-run]"
 context: fork

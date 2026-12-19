@@ -4,7 +4,6 @@
 - [Gate drivers](#gate-driver-detection-evidence-not-a-per-language-default)
 - [Template parameters](#per-language-template-parameters)
 - [Shared constants and formatter contracts](#language-agnostic-constants-every-generated-harness)
-- [Monorepos](#monorepo-exploration-divide-and-conquer)
 
 How harnex detects a project's stack and parameterizes the templates. Detection
 is from build/lock/workspace files — structural signals, never heuristic
@@ -69,8 +68,7 @@ language-tier artifacts are missing and why. What must never happen is a
 *wrong* profile: emitting ruff into a Go repo is the meta-failure this matrix
 exists to prevent. An absent profile is a different thing, and withholding a
 floor the stack never needed a profile for protects nobody. The remaining tier
-closes when harnex itself gains the profile (`extend language`, run in the
-harnex repository).
+closes when harnex itself gains the profile.
 
 ## Gate-driver detection (evidence, not a per-language default)
 
@@ -229,16 +227,3 @@ repo is never penalised for the tool it does not install.
   the hook timeout and an unpinned version besides. Check the same property
   before wiring any new language's formatter.
 - Hook config `timeout` in SECONDS (10–30 typical), `type: "command"`.
-
-## Monorepo exploration (divide-and-conquer)
-
-Before generating into a brownfield monorepo:
-1. Enumerate modules/languages/toolchains deterministically from workspace +
-   lock + manifest files. Read those first, never the whole repo.
-2. Fan out one read-only Explore agent per **independent** module (clean
-   boundaries, no bidirectional deps), each with an explicit objective, output
-   format, and scope boundary; write results to a structured module-map
-   artifact, not back through the orchestrator's context.
-3. Synthesize from the artifact with a single agent. Generation is single-agent
-   and sequential — fan-out is for read-heavy exploration only (it costs
-   4–15× tokens and hurts on dependent/stateful work).

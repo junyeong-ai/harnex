@@ -24,21 +24,15 @@ Read [enforced-vs-advisory.md](enforced-vs-advisory.md), § Hooks of
 [language-matrix.md](language-matrix.md).
 
 `<event-name>` must be one of spec-facts' hook events. The runner selection is
-safety-critical and
-template-driven: `Stop` and `SubagentStop` dispatch through
-`_stop_runner.sh` (forces exit 0 — for these events exit 2 specifically
-prevents the stop and forces continuation, the re-stop loop; other non-zero
-codes are non-blocking errors). Every other event — including `StopFailure`,
-whose exit 2 is genuinely ignored — dispatches through `_runner.sh`
-(propagates exit code). The verifier script's BODY is
-project-specific check logic the operator authors — that is not free-
-generated safety-critical control flow, which lives entirely in the two
-runner templates. A PreToolUse check on `Edit|Write|MultiEdit` starts from
+safety-critical and template-driven: `Stop` and `SubagentStop` dispatch through
+`_stop_runner.sh`, which forces exit 0, and every other event, `StopFailure`
+included, through `_runner.sh`, which propagates the exit code. The verifier
+script's BODY is project-specific check logic the operator authors; the
+safety-critical control flow lives entirely in the two runner templates. A
+PreToolUse check on `Edit|Write|MultiEdit` starts from
 `templates/common/hook-template.sh`, which reads stdin once and states the exit
-contract. Add the event entry to `.claude/settings.json` `hooks` —
-project-owned, per invariant 6 — with the correct runner per the rule above;
-for a PreToolUse/PermissionRequest matcher targeting MCP, use
-`mcp__server__tool` / `mcp__server__.*`, never bare `mcp__server`.
+contract. Add the event entry to `.claude/settings.json` `hooks`,
+project-owned per invariant 6, with the runner its event takes.
 
 ## extend rule
 
@@ -128,7 +122,10 @@ test keeps it in sync with the directories). Flow:
 2. Explore the project (Phase 1 fingerprint + the entry's `analyze` steps).
 3. Customize the skeleton's defaults based on what you observe.
 4. Write each `files` entry's `template` to its declared `destination`
-   in the project (the manifest owns destinations).
+   in the project (the manifest owns destinations). Where an earlier install
+   left an artifact the entry no longer lists, carry what the project wrote in
+   it into the new files, then delete it and its entries in `harness.toml` and
+   the settings, so that each vocabulary keeps one owner.
 
 The template provides proven structure + defaults; the LLM replaces
 generic defaults with project-specific observations. Every

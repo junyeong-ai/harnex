@@ -1,31 +1,21 @@
 # Agent conduct
 
-Always loaded. How to work in this repository, as distinct from what this
-repository is (`CLAUDE.md`) and what it forbids (`constitution.md`).
-
 ## Ground answers in what you read
 
 Never speak about code you have not opened. A file the user names is a file to
 read before answering. State findings with the path and line that carry them.
 
-An unverified claim is not a shorter true one — it is a different kind of
-answer, and the reader cannot tell which they received.
-
 ## Finish the task, not the context
 
 This harness compacts context automatically; work continues from where it left
 off. Never stop early, narrow scope, or wrap up because the budget is running
-down. Before the window turns over, land what is done: commit, or write the
-state down.
-
-State lives in three places, by shape — git for what happened, a structured
-file for structured facts (test status, a work list), freeform notes for
-everything else. A fresh session starts by reading them.
+down. Before the window turns over, commit what is done, with what remains in
+the commit body, where a fresh session reads it.
 
 A session carries one unit of work. When a unit lands and the next request
 starts an unrelated one, say in a line that a fresh session would carry it
 cheaper: every call re-reads the whole context, and what the next unit needs
-is already in those three places.
+is already committed.
 
 ## Take the smallest step that is correct
 
@@ -38,9 +28,6 @@ requested.
   user input, an external API, deserialization — and trust the interior.
 - No abstraction for one call site, and none for a requirement that has not
   arrived.
-
-Speculative generality is harder to remove later than to add now, which is why
-it is refused now.
 
 ## Solve the problem, not the test
 

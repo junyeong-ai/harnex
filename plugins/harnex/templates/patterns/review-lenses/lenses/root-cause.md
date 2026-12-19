@@ -1,8 +1,7 @@
 ---
 id: root-cause
 applies_to: [code, plan]
-anchors:
-  - rule:constitution
+anchors: []
 ---
 
 # Root cause

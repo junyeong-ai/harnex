@@ -17,7 +17,6 @@
 <!-- harnex-managed:start enforcement-summary -->
 ## Enforcement
 
-What must always hold is enforced by `.claude/settings.json` (hooks and
-`permissions.deny`) and `hooks/pre-commit`, not written here.
-`/harness-curate` runs the promotion-and-retirement pass the rules describe.
+`.claude/settings.json` and `hooks/pre-commit` say what is blocked.
+`/harness-curate` runs the promotion-and-retirement pass.
 <!-- harnex-managed:end enforcement-summary -->

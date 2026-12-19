@@ -78,7 +78,7 @@ claim. A lens anchor names one as `<source>:<id>`; a finding cites the bare
 
 | Source | `<id>` names |
 |---|---|
-| `rule` | a `.claude/rules/<slug>.md` stem — `rule:constitution` at minimum |
+| `rule` | a `.claude/rules/<slug>.md` stem, where that rule's text states the constraint the finding says is broken |
 | `lint` | a lint or type-check code the project runs |
 | `test` | a named test |
 | `gate` | a named CI or pre-commit gate |

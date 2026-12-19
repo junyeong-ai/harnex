@@ -2,7 +2,7 @@
 paths:
   - ".claude/rules/**"
   - ".claude/skills/**"
-  - ".claude/lenses/**"
+  - ".claude/settings.json"
 governs:
   concept: when a harness artifact is added, promoted, or retired
   live_truth:
@@ -84,29 +84,12 @@ transcripts. It is not rewritten until that measurement reads: a control
 redesigned within hours of its last version was judged on no evidence either
 time, and one with no exit only accumulates.
 
-## Surfacing candidates (the loop)
+## Surfacing candidates
 
-`/harness-curate` runs this whole section: it gathers the candidates, brings
-each to the promotion gate above, and lands the result. Reach for it rather
-than working the steps by hand.
-
-Candidates are read where the work left them, and nothing here invents text:
-
-- `/harnex:measure` — the instructions the operator repeats across sessions
-  and the gaps they fill by hand, read from the transcripts Claude Code keeps.
-  It reports candidates and records nothing.
-- `git log` — commit bodies, where each lesson seen once was written by the
-  change that met it.
-- `harnex telemetry report` — per-Kind counts, for reading the telemetry
-  ledger itself. Never a retirement verdict: it counts Kinds, not artifacts.
-- `harnex lifecycle retire` — Stale / NoConsumers / Silent verdicts. Silence
-  is reported only for a kind that declares the record naming its artifacts;
-  every other kind reads `unmeasured`, which is not a candidate.
-
-A promotion lands as the rule edit itself, and the body of its commit carries
-the sightings it was judged on and the operator's reason, in the operator's
-words, never the model's. A rejection needs no record: a candidate that recurs
-is cheap to judge again.
+`/harness-curate` runs the loop: it gathers candidates from `/harnex:measure`,
+the commit bodies and the retirement sweep, brings each to the gate above, and
+lands what the operator decides. `harnex telemetry report` counts Kinds, not
+artifacts, so it is never a retirement verdict.
 
 ## Rejection reasons
 
@@ -114,26 +97,8 @@ is cheap to judge again.
 - Encodes a habit a capable model follows by default.
 - Uses a natural-language pattern match in a blocking tier.
 - Applies to a single package — use a path-scoped rule, not a project-wide one.
-
-## Subagent lifetime follows role
-
-A fan-out that leaves every finished context addressable accretes, and a
-re-summoned context is not the fresh one its role promised.
-
-- **Investigator / auditor** — one charge, one report, retired. Its context is
-  not fresh for judging its own findings, so the next round spawns anew.
-- **Fixer** — one per repository or independent track, continued by message
-  across rounds. Re-spawning discards the file context that is its value.
-- **Reviewer** — re-spawned fresh per round as `<scope>-r<N>`, never handed
-  its own prior findings.
-
-For the retiring roles the report is the agent's final message: the caller
-consumes it and retires the agent. "Idle and addressable" is a re-summon
-surface, not a resting state. A fixer's round report is a checkpoint.
-
-Per round: one investigator or fixer per independent track, one reviewer per
-repository. A session that exceeds that says why. All of it is default, not
-floor (constitution: *Defaults bend; the floor does not*).
+- Phrases a default as the floor. An absolute "never" on a cadence or depth
+  knob is honored over an explicit operator request, and protects nothing.
 
 ## Break glass
 

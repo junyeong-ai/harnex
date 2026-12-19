@@ -1,9 +1,7 @@
 ---
 id: naming
 applies_to: [code, prose, plan]
-anchors:
-  - rule:constitution
-  # On install, add rule:<slug> for a rule the project keeps on naming.
+anchors: []   # rule:<slug>, for a rule the project keeps on naming
 ---
 
 # Naming

@@ -45,17 +45,11 @@ operator decides on.
 3. **Specific-but-minimal, never crude heuristics.** Apply keep-soften-cut:
    emit the KEEP set, ship SOFTEN as opt-in with an escape hatch, emit nothing
    from CUT. No natural-language pattern-matching in a blocking tier.
-4. **Spec-correct.** Every generated artifact obeys spec-facts. Specifics:
-   - Hook `timeout` is in **seconds** (never milliseconds).
-   - Stop/SubagentStop wrappers **exit 0** (exit 2 forces continuation).
-   - Hook MCP matchers: `mcp__server__tool` or `mcp__server__.*` — bare
-     `mcp__server` matches NOTHING (that form is permission-rule syntax only).
-   - Permission wildcards: `Bash(cmd *)` with space-then-`*`.
-   - Evaluation order: `deny > ask > allow`, first-match-wins.
-   - Never emit a key `.claude/settings.json` does not take effect from.
-   - A hook event spec-facts gives a minimum Claude Code version is reported
-     with that version whenever it is written: an earlier version warns at
-     the start of each interactive terminal session.
+4. **Spec-correct.** Every generated artifact obeys its surface's section of
+   spec-facts. Never emit a key `.claude/settings.json` does not take effect
+   from. A hook event spec-facts gives a minimum Claude Code version is
+   reported with that version whenever it is written: an earlier version warns
+   at the start of each interactive terminal session.
    When in doubt, re-read the live doc — freezing the spec is the failure.
 5. **Every language present, and a floor without one.** Detect from
    lockfile+manifest and match *every* row whose signal is there — the answer
@@ -114,11 +108,6 @@ re-phrase using one of them.
   fill.
 - **`extend permission deny <pattern>`**, **`extend permission ask <pattern>`**,
   **`extend permission allow <pattern>`** — one permission rule.
-- **`extend language <lang>`** — run in the harnex repository, not an
-  adopter's: a language profile ships with harnex. It adds the `{lang}`
-  templates the language tier of `scaffold.toml` names and the matching
-  `<lang>-dev` profile in the oracle's `profiles.rs`; `scaffold_manifest` and
-  `policy_template_sync` fail until both sides exist.
 - **`extend pattern <name>`** — a proven engineering pattern, customized to
   the project. [patterns.md](reference/patterns.md) lists what is on offer.
 

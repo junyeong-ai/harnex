@@ -1,5 +1,5 @@
 ---
-description: "One forked, read-only lens walk over a change set — findings are the only output, and no file is modified. The fresh context is the point: the reviewer saw nothing of how the change came to be. Fix intent routes to the review skill instead."
+description: "One forked, read-only lens walk over a change set — findings are the only output, and no file is modified. Fix intent routes to the review skill instead."
 when_to_use: "Invoke on findings-only asks — \"audit the diff\", \"critique this change\", \"what would a reviewer say\" — over a path, a revision range (main..HEAD), or a glob; also the confirmation pass a pipeline runs over a landed diff when the bookend trigger fires. Not for fix intent: \"review and fix\" is the review skill."
 argument-hint: "<path> | <commit-range> | <glob>"
 context: fork

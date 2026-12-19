@@ -1,8 +1,7 @@
 ---
 id: best-practice
 applies_to: [code]
-anchors:
-  - rule:constitution
+anchors: []   # cites whichever project rule the change breaks
 ---
 
 # Best practice

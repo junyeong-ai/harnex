@@ -135,11 +135,10 @@ The terminal pass is the one read of the whole change by a context that did not
 watch it form, and the loop asks for it once. Its fixes are verified the way
 every fix is — a self pass over what they touched — and the loop ends there.
 
-A second whole read does not confirm the first. Over more than a thousand
-recorded review passes, Critical and Blocker findings per pass held between
-about 0.2 and 0.4 from the first pass through the ninth: each whole read is
-another draw at much the same rate, and a loop that repeats it until one comes
-back clean stops by chance, after paying for every draw before it. Where a
+A second whole read does not confirm the first. Each whole read is another
+draw, and finds Critical and Blocker defects at much the same rate as the one
+before, so a loop that repeats it until one comes back clean stops by chance,
+after paying for every draw before it. Where a
 change's failure would be expensive, widen the one terminal round along the
 axes in § Scaling the terminal pass rather than repeating it. Where the fixes
 made after it are large enough that the operator wants another whole read,

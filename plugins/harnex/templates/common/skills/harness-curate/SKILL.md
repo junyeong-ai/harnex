@@ -43,7 +43,9 @@ harnex telemetry report        # per-Kind counts; never a retirement verdict
 harnex lifecycle retire        # Stale / NoConsumers / Silent verdicts
 ```
 
-The sweep judges only what it classifies. Apply the retirement conditions in
+Silence is reported only for a kind that declares the record naming its
+artifacts; any other reads as unmeasured, which is not a candidate. The sweep
+judges only what it classifies. Apply the retirement conditions in
 `.claude/rules/governance.md` by hand to every other artifact: each one no
 glob of a kind in `kinds_processed` covers — all of them when the sweep
 carries the `retire-no-kinds` warning, which also means reporting that it did

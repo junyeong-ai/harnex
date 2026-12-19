@@ -61,11 +61,12 @@ reading of a conflict. A rule left out leaves `always_loaded_slugs` as well.
 ## Step 3 — Compose artifacts from templates and analysis
 
 **The file set is `templates/scaffold.toml`, not this list.** Read it and emit
-every artifact it declares, dispatching on
-`content.kind` — into a destination that does not exist, `copy`, `seed` and
-`managed` are written verbatim and `merge` contributes its JSON fragment at
-`content.key` as the recursive union the manifest header defines, reporting
-each collision it leaves in place. `chmod 0o755` where `executable` is set.
+every artifact it declares, dispatching on `content.kind`. Into a destination
+that does not exist, `copy` is written verbatim, and `seed` and `managed` with
+every `harnex-fill` marker replaced from Step 1. `merge` contributes its JSON
+fragment at `content.key` as the recursive union the manifest header defines,
+reporting each collision it leaves in place. `chmod 0o755` where `executable`
+is set.
 Emit the `foundation` tier always, and the `language` tier once per detected
 stack, resolving `{lang}` to that language each time. The manifest is the
 single home for that set — a second list here would be the one that drifts,
@@ -123,8 +124,13 @@ Content the manifest cannot supply, because it comes from Step 1's analysis:
     State the formatter/linter/type-checker in use (observed from config)
     and any project-specific patterns found in the codebase.
   - `## Enforcement` — harnex-managed region (from template).
-- Optionally one `<lang>/rules/<lang>-conventions.md` as a starting
-  path-scoped rule — customize to the detected test framework, toolchain.
+- `.claude/rules/<lang>-conventions.md` — each marker gives way to what this
+  codebase does and the file that declares it, as a marked claim
+  (`templates/common/rule-template.md` carries the grammar): a convention with
+  no named owner drifts the day someone changes the tool. Delete a section
+  nothing was observed for, because a default nobody here chose reads as this
+  project's decision. With no section left, leave the rule out and report it
+  absent.
 
 ## Step 4 — Finalize
 

@@ -1,6 +1,6 @@
 ---
-description: "Convergent review loop. Walks every lens in .claude/lenses/ over a scope, fixes what a cited authority confirms, re-walks only what the fixes touched until a pass fixes nothing, then has one fresh-context reviewer that did not watch the loop read the whole change and verifies its fixes the same way. Modifies files — findings-only audits live in the critique skill."
-when_to_use: "Invoke on fix-and-converge intent over a change set — \"review and fix\", \"converge the review\", \"리뷰 수렴해줘\", \"walk the lenses over <path>\". Takes a path, a revision range (main..HEAD), or a glob. Read-only asks — findings without edits — route to the critique skill instead of entering the loop."
+description: "Convergent review loop. Walks every lens in .claude/lenses/ over a scope and fixes what a cited authority confirms, until a pass fixes nothing and one fresh-context reviewer has read the whole change. Modifies files — findings-only audits live in the critique skill."
+when_to_use: "Invoke on fix-and-converge intent over a change set — \"review and fix\", \"converge the review\", \"walk the lenses over <path>\". Takes a path, a revision range (main..HEAD), or a glob. Read-only asks — findings without edits — route to the critique skill instead of entering the loop."
 argument-hint: "<path> | <commit-range> | <glob>"
 allowed-tools: Read Edit Grep Glob Agent Bash(git diff *) Bash(git log *) Bash(git rev-parse *) Bash(git status *)
 ---

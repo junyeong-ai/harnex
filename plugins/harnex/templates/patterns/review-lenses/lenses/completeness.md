@@ -1,8 +1,7 @@
 ---
 id: completeness
 applies_to: [code, prose, plan]
-anchors:
-  - rule:constitution
+anchors: []
 ---
 
 # Completeness

@@ -38,8 +38,9 @@ thing that survives a confused, careless, or adversarial agent turn.
    conventions, where-things-live go in short CLAUDE.md + `.claude/rules/*.md`
    with `paths:` frontmatter so each developer's context stays lean.
 3. **Workflow → skill.** Repeatable multi-step procedures (the harnex modes
-   themselves) are skills: description costs ~nothing until invoked;
-   `disable-model-invocation: true` for side-effectful flows.
+   themselves) are skills: the body costs nothing until invoked, while the
+   description is in every session's listing unless
+   `disable-model-invocation: true`, which a side-effectful flow sets.
 4. **A declared control names its computer.** A cap, floor, threshold, or
    convergence criterion stated in prose is an intention until something
    computes it — a hook, a test, a validator, or a recorded count the next

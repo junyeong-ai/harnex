@@ -14,9 +14,9 @@ blank-page problem in disguise.
   agent they run through, the lens files, and the `review-lenses` skill under
   which a finding's citation decides whether it may be fixed unattended — it
   loads when a review starts, so a session that is not reviewing pays nothing
-  for it. Auto-link lens
-  `anchors:` to the project's existing
-  `.claude/rules/` files, as `rule:<slug>`. Customize each lens's
+  for it. Add to a lens's `anchors:` each project rule whose text states what
+  that lens asks, as `rule:<slug>`, and no other: a citation is what lets the
+  loop edit unattended. Customize each lens's
   `applies_to:` based on what file types the project has. Name this project's
   **authorities** in that skill's source column: a finding may only be
   auto-fixed when something other than the loop confirms it, so the lint
@@ -25,12 +25,8 @@ blank-page problem in disguise.
   same list, and it also supplies the **bookend trigger's project signals**
   (a migration surface, an auth path, a generated-file guard). Name the
   **fast gate command** the loop's verify step runs and grant it in the
-  review skill's `allowed-tools`. A project that installed this pattern
-  before 0.36 holds the same vocabulary as `.claude/rules/review-lenses.md`
-  with `review-lenses` in `[validate.rules] always_loaded_slugs`: carry its
-  filled authorities and trigger signals into the skill, then delete the rule
-  and the slug, or the vocabulary has two owners and still loads every
-  session.
+  review skill's `allowed-tools`. Add `.claude/lenses/**` to the `paths:` of
+  the governance rule, so a lens added or retired meets its gate.
 - `design-plan` — one design file per change that another person must approve
   before it lands or that lands in more than one commit, written by a skill
   whose description every session lists, so the decision to write one is made

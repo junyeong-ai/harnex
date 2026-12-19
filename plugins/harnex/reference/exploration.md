@@ -57,8 +57,7 @@ placeholders. Read the source, not the whole tree.
 | Naming vocabulary | file names per kind, the functions that construct things, option and config type names, type and table names, locale keys | CLAUDE.md `## Conventions` where the code is consistent; the scaffold report where it spells one concept two ways |
 | **Enforced invariants** | the enforcer sweep below — run it, do not sample it | `extend rule` bodies; the scaffold report's rule candidates |
 
-A concern with no signal keeps its template default and is noted "none
-observed yet" — never a guessed value.
+A concern with no signal leaves its section out — never a guessed value.
 
 Naming is read out of the repository, never chosen for it: count file-name
 casing per kind, read the construction verbs off the functions that build

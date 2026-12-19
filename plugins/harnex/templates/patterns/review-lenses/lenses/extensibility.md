@@ -1,8 +1,7 @@
 ---
 id: extensibility
 applies_to: [code]
-anchors:
-  - rule:constitution
+anchors: []
 ---
 
 # Extensibility

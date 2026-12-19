@@ -1,8 +1,7 @@
 ---
 id: logic
 applies_to: [code]
-anchors:
-  - rule:constitution
+anchors: []
 ---
 
 # Logic
