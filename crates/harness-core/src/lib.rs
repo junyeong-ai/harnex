@@ -32,7 +32,6 @@ pub mod lifecycle;
 mod markdown;
 pub mod path_guard;
 pub mod policy;
-pub mod routines;
 pub mod scaffold;
 pub mod sentinel;
 pub mod session;

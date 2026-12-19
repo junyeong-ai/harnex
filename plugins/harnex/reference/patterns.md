@@ -55,13 +55,6 @@ blank-page problem in disguise.
   under both `PostToolUse` and `PostToolUseFailure` with matcher
   `Skill|Task|Agent` and `async: true`. Dispatch it through `hooks/_runner.sh`,
   because the script has no executable bit.
-- `routines` — recurring harness work on a date, with a SessionStart hook that
-  names what is overdue. Leave out a shipped routine the project will not run:
-  one without a `when:` stops `harnex lifecycle routines` from reading any of
-  them. Give each of the others its first date. Add an empty
-  `[validate.routines]` section to `harness.toml` where there is none, so that
-  `harnex check` fails a routine without a date. Wire
-  `hooks/session-routines.sh` as a SessionStart entry beside the scaffold's own.
 - `enforcement-floor` — a freeze that keeps the edit tools off the files that
   define the project's gates. Offer it only where an agent was seen weakening a
   gate to get a change through, in a reverted or corrected edit to a gate file or

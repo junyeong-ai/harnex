@@ -39,8 +39,8 @@ use crate::validate::path_globs::{
     self, DroppingPaths, PathsReachAuditor, PathsReadingAuditor, ProjectFiles, ScopedPaths,
 };
 use crate::validate::{
-    AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SettingsScope,
-    SettingsValidator, SkillValidator, SurfaceValidator,
+    AgentValidator, OutputStyleValidator, RuleValidator, SettingsScope, SettingsValidator,
+    SkillValidator, SurfaceValidator,
 };
 
 /// Aggregate result of running every enabled validator.
@@ -109,13 +109,6 @@ impl<'a> ProjectChecker<'a> {
             &mut files_scanned,
         )?;
         self.run_surface_validator::<AgentValidator<'_>>(
-            &changed,
-            &mut findings,
-            &mut run,
-            &mut skipped,
-            &mut files_scanned,
-        )?;
-        self.run_surface_validator::<RoutineValidator>(
             &changed,
             &mut findings,
             &mut run,
@@ -401,7 +394,6 @@ impl<'a> ProjectChecker<'a> {
             <SkillValidator as SurfaceValidator>::GLOB,
             <AgentValidator as SurfaceValidator>::GLOB,
             <OutputStyleValidator as SurfaceValidator>::GLOB,
-            <RoutineValidator as SurfaceValidator>::GLOB,
         ] {
             candidates.extend(self.discover_glob(glob)?);
         }
@@ -414,8 +406,8 @@ impl<'a> ProjectChecker<'a> {
                 continue;
             }
             // The runtime's own skip list: a memory file it never loads makes
-            // no claim, whatever the tree holds. Skills, agents, output styles
-            // and routines are not memory files, and no exclude reaches them.
+            // no claim, whatever the tree holds. Skills, agents and output styles
+            // are not memory files, and no exclude reaches them.
             let rule = path.strip_prefix(self.working_dir).is_ok_and(|relative| {
                 <RuleValidator as SurfaceValidator>::covers(&relative.to_string_lossy())
             });

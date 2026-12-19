@@ -1,7 +1,6 @@
 //! YAML frontmatter extraction, and how the runtime reads a value from it.
-//! Frontmatter is the optional block a markdown file opens with. A file Claude
-//! Code loads is split where [`split`] says ([`parse`]); a document whose
-//! grammar harnex owns is read by YAML's own fences ([`parse_owned`]).
+//! Frontmatter is the optional block a markdown file opens with, split where
+//! [`split`] says.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -72,34 +71,6 @@ pub fn parse(content: &str, source: &Path) -> Result<Option<Frontmatter>> {
         }),
         (None, _) => Ok(None),
     }
-}
-
-/// The frontmatter of a document whose grammar harnex owns, fenced as YAML
-/// marks a document: past a leading byte-order mark, the lines between a first
-/// line `---` and the next, either trailed by YAML's blanks (space, tab) only,
-/// so a `---` inside a block scalar stays the scalar's text. `Ok(None)` and
-/// `Err` as for [`parse`].
-pub fn parse_owned(content: &str, source: &Path) -> Result<Option<Frontmatter>> {
-    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
-    let mut lines = content.lines();
-    let fence = |line: &str| line.trim_end_matches([' ', '\t']) == "---";
-    if !lines.next().is_some_and(fence) {
-        return Ok(None);
-    }
-    let mut yaml = Vec::new();
-    for line in lines {
-        if fence(line) {
-            return Ok(Some(Frontmatter {
-                begin_line: 1,
-                yaml_text: yaml.join("\n"),
-            }));
-        }
-        yaml.push(line);
-    }
-    Err(Error::ValidateFrontmatterMalformed {
-        path: source.to_path_buf(),
-        message: "frontmatter `---` is not terminated".into(),
-    })
 }
 
 /// `String(value)` as the runtime spells a frontmatter value, `None` for null.

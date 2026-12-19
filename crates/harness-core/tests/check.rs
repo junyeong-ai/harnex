@@ -22,8 +22,6 @@ fn minimal_config_toml() -> String {
         r#"
 [evidence]
 
-[validate.routines]
-
 [validate.rules]
 max_lines = 200
 always_loaded_slugs = ["constitution"]
@@ -84,7 +82,6 @@ fn check_runs_every_enabled_validator() {
 
     // Every enabled validator ran
     for v in [
-        "validate.routines",
         "validate.rules",
         "validate.skills",
         "validate.agents",
@@ -132,7 +129,6 @@ fn check_skips_validators_with_no_config_section() {
         "validate.agents",
         "validate.always_loaded",
         "validate.output_styles",
-        "validate.routines",
         "validate.rules",
         "validate.settings",
         "validate.skills",
@@ -870,7 +866,6 @@ max_lines = 200
 [validate.skills]
 [validate.agents]
 [validate.output_styles]
-[validate.routines]
 "#,
     )
 }
@@ -1070,10 +1065,6 @@ fn check_reads_a_claim_from_every_shape_validated_surface() {
         &tmp.path().join(".claude/output-styles/o.md"),
         "---\nname: o\ndescription: d\n---\n\nOwner: [file: no/such/style.rs:1].\n",
     );
-    write(
-        &tmp.path().join(".claude/routines/t.md"),
-        "---\nname: t\n---\n\nOwner: [file: no/such/routine.rs:1].\n",
-    );
     let cfg = Config::load_from(&tmp.path().join("harness.toml")).unwrap();
     let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
     assert_eq!(
@@ -1085,7 +1076,6 @@ fn check_reads_a_claim_from_every_shape_validated_surface() {
             "agent.rs",
             "nested.rs",
             "root.rs",
-            "routine.rs",
             "rule.rs",
             "skill.rs",
             "style.rs"
@@ -1418,7 +1408,7 @@ fn without_git_the_nested_set_is_declared_unmeasured_and_the_rest_is_read() {
 /// discovers and cannot read is a fact about the project, so the run reports
 /// it and reaches the arms behind it — the alternative is one bad file
 /// deciding what every other arm was allowed to say.
-const GLOB_SURFACES: [(&str, &str); 5] = [
+const GLOB_SURFACES: [(&str, &str); 4] = [
     (".claude/rules/**/*.md", ".claude/rules/unreadable.md"),
     (
         ".claude/skills/*/SKILL.md",
@@ -1429,7 +1419,6 @@ const GLOB_SURFACES: [(&str, &str); 5] = [
         ".claude/output-styles/*.md",
         ".claude/output-styles/unreadable.md",
     ),
-    (".claude/routines/*.md", ".claude/routines/unreadable.md"),
 ];
 
 /// Not discovered by a glob, and read by two arms rather than one.

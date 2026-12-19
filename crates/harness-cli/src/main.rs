@@ -60,7 +60,7 @@ enum Command {
         #[command(subcommand)]
         cmd: commands::validate::ValidateCommand,
     },
-    /// Retirement verdicts and routine schedule states
+    /// Retirement verdicts over the declared kinds of artifact
     Lifecycle {
         #[command(subcommand)]
         cmd: commands::lifecycle::LifecycleCommand,

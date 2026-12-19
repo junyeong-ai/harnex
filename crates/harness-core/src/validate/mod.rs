@@ -12,7 +12,6 @@
 //! - [`settings`] — `.claude/settings.json`: hook event name typo
 //!   detection (per /en/hooks), permission tier shape, keys and values the
 //!   file's scope ignores, `defaultMode` closed-enum check.
-//! - [`routines`] — routine frontmatter and schedule declaration shape.
 //! - [`commit_msg`] — git commit messages: closed-enum trailer values
 //!   and required-trailer presence per `[validate.commit_msg]` config.
 //!
@@ -27,7 +26,6 @@ pub mod commit_msg;
 pub mod frontmatter;
 pub mod output_styles;
 pub(crate) mod path_globs;
-pub mod routines;
 pub mod rules;
 pub mod settings;
 pub mod skills;
@@ -136,7 +134,6 @@ pub trait SurfaceValidator<'p>: Sized {
 pub use agents::{AgentValidator, KNOWN_AGENT_KEYS};
 pub use commit_msg::CommitMsgValidator;
 pub use output_styles::{KNOWN_OUTPUT_STYLE_KEYS, OutputStyleValidator};
-pub use routines::RoutineValidator;
 pub use rules::RuleValidator;
 pub use settings::{
     KNOWN_DEFAULT_MODE_VALUES, KNOWN_HOOK_EVENTS, KNOWN_SESSION_START_SOURCES,
@@ -197,8 +194,6 @@ mod glob_tests {
             ".claude/skills/spec/sub/SKILL.md",
             ".claude/output-styles/terse.md",
             ".claude/output-styles/nested/terse.md",
-            ".claude/routines/curate.md",
-            ".claude/routines/nested/curate.md",
         ];
         for file in files {
             let path = root.path().join(file);
@@ -209,6 +204,5 @@ mod glob_tests {
         agrees::<AgentValidator>(root.path(), &files);
         agrees::<SkillValidator>(root.path(), &files);
         agrees::<OutputStyleValidator>(root.path(), &files);
-        agrees::<RoutineValidator>(root.path(), &files);
     }
 }

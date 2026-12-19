@@ -20,8 +20,7 @@ mod common;
 
 use harness_core::evidence::{self, AnchorKind, parse_claims};
 use harness_core::validate::{
-    AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SkillValidator,
-    SurfaceValidator,
+    AgentValidator, OutputStyleValidator, RuleValidator, SkillValidator, SurfaceValidator,
 };
 
 /// The documents that teach the claim grammar, each the whole of
@@ -174,7 +173,6 @@ fn every_tracked_file_carrying_the_marker_is_accounted_for() {
             || <SkillValidator as SurfaceValidator>::covers(path)
             || <AgentValidator as SurfaceValidator>::covers(path)
             || <OutputStyleValidator as SurfaceValidator>::covers(path)
-            || <RoutineValidator as SurfaceValidator>::covers(path)
     };
     let accounted = |path: &str| {
         // Resolved by `harnex check` over this repository, which CI runs: every

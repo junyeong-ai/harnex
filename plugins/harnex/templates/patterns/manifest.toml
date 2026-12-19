@@ -37,15 +37,6 @@ files = [
 ]
 
 [[pattern]]
-slug = "routines"
-analyze = ["which shipped routine this project will run, and the first date of each", "the [validate.routines] section in harness.toml"]
-files = [
-  { template = "routines.md", destination = ".claude/rules/routines.md" },
-  { template = "review-stale-learnings.md", destination = ".claude/routines/review-stale-learnings.md" },
-  { template = "session-routines.sh", destination = "hooks/session-routines.sh" },
-]
-
-[[pattern]]
 slug = "enforcement-floor"
 analyze = ["evidence that an agent weakened a gate to get a change through, and whether editing the gate files is ordinary work here", "the files that define the project's gates: git hooks, secret-scan, linter and formatter configuration, sources of the checks a hook runs"]
 files = [

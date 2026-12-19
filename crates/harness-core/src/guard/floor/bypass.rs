@@ -36,6 +36,13 @@
 //! (`git commit -m --no-verify`) blocks too — accepted: contrived input, and
 //! the failure direction is a block that surfaces to the operator, never a
 //! silent pass.
+//!
+//! The tests hold this module's verdict on a command line, and not that git
+//! still reads the line that way. What git does with each spelling was measured
+//! on git 2.55.0, so a newer minor calls for measuring it again: a spelling
+//! whose reading moved is a floor that no longer holds. The floor refuses those
+//! commands to a session, so the operator runs them, in a throwaway repository
+//! whose `pre-commit` exits 1.
 
 use super::command_line::{SplitError, split_commands};
 

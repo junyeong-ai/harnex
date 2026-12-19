@@ -226,8 +226,6 @@ enum Surface {
     Agent,
     /// A path-scoped rule.
     Rule,
-    /// A scheduled routine.
-    Routine,
     /// An output style. The oracle validates one; the classifier had no arm for
     /// it, so a pattern shipping one was rejected as unclassifiable.
     OutputStyle,
@@ -261,8 +259,7 @@ impl Surface {
     /// fail, since `**` and `*` had become the same thing.
     fn of(destination: &str) -> Option<Self> {
         use harness_core::validate::{
-            AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SkillValidator,
-            SurfaceValidator,
+            AgentValidator, OutputStyleValidator, RuleValidator, SkillValidator, SurfaceValidator,
         };
         if SkillValidator::covers(destination) {
             return Some(Self::Skill);
@@ -272,9 +269,6 @@ impl Surface {
         }
         if RuleValidator::covers(destination) {
             return Some(Self::Rule);
-        }
-        if RoutineValidator::covers(destination) {
-            return Some(Self::Routine);
         }
         if OutputStyleValidator::covers(destination) {
             return Some(Self::OutputStyle);
@@ -294,7 +288,7 @@ impl Surface {
 #[test]
 fn every_pattern_surface_file_validates() {
     use harness_core::validate::{
-        AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SkillValidator,
+        AgentValidator, OutputStyleValidator, RuleValidator, SkillValidator,
     };
 
     let templates = patterns_dir().parent().unwrap().to_path_buf();
@@ -315,9 +309,6 @@ fn every_pattern_surface_file_validates() {
     let output_styles = validate
         .output_styles
         .expect("scaffolded config declares validate.output_styles");
-    let routines = validate
-        .routines
-        .expect("scaffolded config declares validate.routines");
 
     let mut seen: BTreeSet<&'static str> = BTreeSet::new();
     for pattern in &load_manifest().pattern {
@@ -348,30 +339,6 @@ fn every_pattern_surface_file_validates() {
                 Surface::Rule => {
                     seen.insert("rule");
                     RuleValidator::new(&rules).validate_text(&body, &landed)
-                }
-                Surface::Routine => {
-                    seen.insert("routine");
-                    // A shipped routine leaves its first `when:` to the fill
-                    // marker the skill resolves at install — no date written
-                    // here is in the future of every install — so it is
-                    // judged as it lands: scheduled. The marker sits in the
-                    // frontmatter, where the line it becomes is read.
-                    let frontmatter =
-                        harness_core::validate::frontmatter::parse_owned(&body, &landed)
-                            .expect("a shipped routine's frontmatter closes")
-                            .expect("a shipped routine opens with frontmatter")
-                            .yaml_text;
-                    assert!(
-                        harness_core::sentinel::fill_markers(&frontmatter)
-                            .iter()
-                            .any(|m| m.wanted.contains("when:")),
-                        "pattern '{}' routine '{}' leaves no fill marker in its frontmatter \
-                         asking for its first `when:`",
-                        pattern.slug,
-                        file.template
-                    );
-                    let scheduled = body.replacen("---\n", "---\nwhen: 2000-01-01\n", 1);
-                    RoutineValidator::new(&routines).validate_text(&scheduled, &landed)
                 }
                 Surface::OutputStyle => {
                     seen.insert("output-style");
@@ -409,7 +376,7 @@ fn every_pattern_surface_file_validates() {
         !seen.is_empty(),
         "the pattern library must exercise at least one validator surface"
     );
-    let known: BTreeSet<&str> = ["agent", "output-style", "routine", "rule", "skill"]
+    let known: BTreeSet<&str> = ["agent", "output-style", "rule", "skill"]
         .into_iter()
         .collect();
     assert!(

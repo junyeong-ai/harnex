@@ -14,9 +14,8 @@ Each validator's module doc lists what it checks and what it refuses to judge;
 `.claude/rules/check.md` how a validator is added. What follows holds across
 them.
 
-- **Read a block through `validate::frontmatter`**, never by finding the fences
-  in a validator: `split` for a file Claude Code loads, which `always_loaded`
-  splits with too, and `parse_owned` for a document whose grammar harnex owns.
+- **Read a block through `frontmatter::split`**, never by finding the fences in
+  a validator: `always_loaded` splits with it too.
 - **Judge what the always-loaded listing shows by the owner the listing reads**:
   `frontmatter::flag` for whether a skill is hidden,
   `always_loaded::skill_listing_text` for the text it lists and

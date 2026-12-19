@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use clap::Subcommand;
 
-use harness_core::envelope::{ListResponse, Warning};
+use harness_core::envelope::Warning;
 use harness_core::error::{Error, Result};
 use harness_core::lifecycle::{
     ConsumerAsk, ConsumerDetector, RetirementClassifier, RetirementSweeper, SilenceState,
@@ -18,8 +18,6 @@ const RETIRE_NO_KINDS_CODE: &str = "retire-no-kinds";
 
 #[derive(Subcommand)]
 pub enum LifecycleCommand {
-    /// Every routine under .claude/routines/ with its schedule state today
-    Routines,
     /// Classify a path under retirement signals (stale/no-consumers/silent)
     Classify {
         #[arg(long)]
@@ -49,17 +47,6 @@ fn silence_state_values() -> Vec<&'static str> {
 
 pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
     let (config, config_path, working_dir) = load_config()?;
-    if matches!(cmd, LifecycleCommand::Routines) {
-        // Routines read the tree and the clock, not the retirement settings —
-        // the query works before a project configures [lifecycle].
-        let root = config_dir(&config_path, &working_dir);
-        let today = jiff::Timestamp::now()
-            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-            .date();
-        let reports = harness_core::routines::states(&root, today)?;
-        write_envelope_success(out, ListResponse::new(reports))?;
-        return Ok(ExitCode::SUCCESS);
-    }
     let lc = config
         .lifecycle
         .as_ref()
@@ -70,7 +57,6 @@ pub fn run<W: Write>(cmd: LifecycleCommand, out: &mut W) -> Result<ExitCode> {
     let root = config_dir(&config_path, &working_dir);
 
     match cmd {
-        LifecycleCommand::Routines => unreachable!("answered before [lifecycle] is required"),
         LifecycleCommand::Retire { window } => {
             let tcfg = config
                 .telemetry

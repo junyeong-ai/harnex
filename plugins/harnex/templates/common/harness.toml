@@ -27,8 +27,6 @@ reject_unknown_keys = true
 [validate.output_styles]
 reject_unknown_keys = true
 
-[validate.routines]
-
 # A budget in characters for what loads into every session, measured by
 # `harnex validate always-loaded`. Where the project is already over it,
 # `budget_base` names the ref from which only growth fails.
@@ -37,8 +35,8 @@ reject_unknown_keys = true
 # [validate]
 # budget_base = "origin/main"
 
-# `harnex check` resolves every claim that a CLAUDE.md, rule, skill, agent,
-# output style or routine marks like this:
+# `harnex check` resolves every claim that a CLAUDE.md, rule, skill, agent or
+# output style marks like this:
 #
 #   [file: pyproject.toml]                the file exists
 #   [file: path/to/thing.py :: def load]  and spells that, exactly once

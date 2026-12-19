@@ -1,6 +1,6 @@
 ---
 description: "Harness hygiene pass: gathers the lessons that recurred since the last pass and the artifacts that may have outlived their use, puts each to the operator, and commits what they decide as rule edits and deletions."
-argument-hint: "[--since <date>]  — omit to start at the last pass"
+argument-hint: "[--since <date>]"
 disable-model-invocation: true
 allowed-tools: Read Edit Write Glob Grep AskUserQuestion Bash(harnex *) Bash(git add *) Bash(git commit *) Bash(git rm *)
 ---
@@ -13,9 +13,9 @@ decision on each and lands it.
 
 ## 1. Gather
 
-The pass starts at the date the invocation gives, or at the commit that last
-moved the `when:` of the routine that schedules this pass. With neither, ask the
-operator for a date.
+The pass starts at the date the invocation gives. With none, ask the operator for
+one, and offer the date of the last commit that landed a promotion or a
+retirement.
 
 - **What the operator repeats.** Take the candidates of the latest
   `/harnex:measure` report that was run with `--project` on this project. Only

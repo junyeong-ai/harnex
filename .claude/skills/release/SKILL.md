@@ -101,6 +101,12 @@ answered here, it costs a re-read rather than a re-tag. Re-read each surface it
 names, and each due to pass the window before the next release is likely, by
 `.claude/rules/spec.md`'s steps — the page whole, not its sets alone.
 
+The hook-bypass floor rests on how git reads a command line, and no gate reads
+git's. Where `git --version` is a newer minor than the one
+`crates/harness-core/src/guard/floor/bypass.rs` names, give the person the
+spellings its docs and tests call measured, to run as the module's doc says. Fix
+a reading that moved before the bump, and move the version there.
+
 Then: bump, commit, tag, push, and watch CI to completion. `gh run watch
 --exit-status` is the form that fails when the run does.
 
