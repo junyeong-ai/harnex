@@ -3,15 +3,12 @@
 <!-- harnex-managed:start constitution-articles -->
 ## I. What must hold is enforced, not written
 
-Secrets, destructive operations, formatting and the end of a session are held
-by `permissions.deny` and the hooks in `.claude/settings.json`, and by
-`hooks/pre-commit`. Read those files for what is blocked. CLAUDE.md and rules
-shape behavior and guarantee none of it, so a constraint that must hold becomes
-a deny rule or a hook, never a sentence.
+When a constraint must hold, put it in `permissions.deny`, a hook or CI. A
+sentence in `CLAUDE.md` or a rule guarantees nothing.
 
-## II. Defaults bend; the floor does not
+## II. A refusal stands until the operator lifts it
 
-Review depth, check-in cadence, fan-out and worktree isolation are defaults:
-an explicit instruction changes them. What this project enforces is the floor:
-it bends for nobody and moves only through break-glass, recorded.
+When a deny rule, a hook, a gate or a test refuses a change, fix what it found
+or report it. Do not reach the same result another way: through another tool, a
+skip flag, an edit to the guard or a special case written for the test.
 <!-- harnex-managed:end constitution-articles -->

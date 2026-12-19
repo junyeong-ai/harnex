@@ -10,17 +10,14 @@ governs:
 
 # Rust conventions
 
-Decisions this project made that its formatter, linter and type checker do not
-hold.
-
 ## Errors
 
-<!-- harnex-fill: error type in use — `thiserror`, `anyhow`, `snafu`, custom -->
-
-## Module shape
-
-<!-- harnex-fill: doc-comment discipline in existing `mod.rs` files, if any -->
+<!-- harnex-fill: which crates return a typed error and which an opaque one, and where a panic is accepted -->
 
 ## Concurrency
 
-<!-- harnex-fill: async runtime in `Cargo.toml` — tokio, async-std, smol, none -->
+<!-- harnex-fill: which code may block or spawn, where the crate mixes async and sync -->
+
+## Module docs
+
+<!-- harnex-fill: what a module's doc comment states here -->

@@ -1,172 +1,80 @@
-# harness oracle configuration.
-#
-# Without this file the oracle answers CONFIG_NOT_FOUND, and `harnex check`,
-# `harnex validate`, `harnex lifecycle` and `harnex telemetry` are all
-# unreachable — including the retirement sweep `governance.md` sends you to.
-# The scaffold ships it so the loop those rules describe is runnable from the
-# first commit rather than after someone notices.
-#
-# Every validator with a subject here is on. The surfaces a fresh scaffold has
-# none of yet stay declared anyway, so the first skill or sub-agent added is
-# checked from its first commit instead of whenever someone remembers to widen
-# this file.
+# Configures the harnex binary. `harnex check` holds the project to it.
 
-# The release this harness was written from, and every later one: a machine
-# holds one harnex for all its repositories, and a newer one reports here what
-# it reads differently. A project whose verdicts must hold still until it
-# decides adds an upper bound at the next minor, since a break ships only in
-# one, and moves it by hand, because a binary outside the range refuses every
-# command that loads this file.
 [meta]
+# The oldest release that reads this harness as it was written. Add an upper
+# bound at the next minor to hold every verdict still until you move it.
 harnex_version = ">=0.43.1"
 
 [validate.rules]
-# The Claude Code memory budget applies to what loads every turn — a rule
-# whose `paths:` scopes nothing. A path-scoped rule's own text costs context
-# only on the files it governs, so `max_scoped_lines` stays unset: a cohesive
-# long rule is not a defect. The slugs below are the artifacts the scaffold
-# emits that are meant to load unconditionally — the laws and the conduct a
-# session is held to, neither of which is truth about a file that could scope
-# it.
 max_lines = 200
+# The rules meant to load in every session. Every other rule needs `paths:`.
 always_loaded_slugs = ["constitution", "agent-conduct"]
-# Every path-scoped rule declares what it is truth ABOUT (`governs:` —
-# concept + live_truth), which is a different question from when it loads
-# (`paths:`). `harnex governs resolve` inverts the declarations into review
-# scope, and `harnex check` flags a declared truth that no longer exists —
-# the drift that makes a rule actively misleading. Always-loaded rules are
-# exempt: they are in every context already, and some have no truth in the
-# tree to declare.
+# Every rule with `paths:` also declares `governs:`, the files it states facts
+# about, and `harnex check` reports it once one of them is gone.
 require_governs = true
 
-# `reject_unknown_keys` is opt-in in the oracle because a hardcoded key list
-# lags the upstream spec, and a stale list turns valid frontmatter into a
-# finding. A harnex harness opts in anyway: Claude Code silently ignores an
-# unknown key, so a typo costs the field it was meant to set with no signal at
-# all, and no harnex release ships a list whose page went unread past its
-# re-read window. Turn one off if a spec addition outpaces a regenerate.
+# Claude Code ignores a misspelled frontmatter key without a word, so the key
+# lists gate. Turn one off where Claude Code accepts a key harnex does not know.
 [validate.skills]
 reject_unknown_keys = true
-# Advisory (Minor, never gating): a description carrying `commit`, `deploy`,
-# `delete`, `submit`, `send`, `publish` or `release` without
-# `disable-model-invocation` is worth a second look, and the check matches prose
-# rather than intent, so a read-only skill that reviews commits trips it. That
-# is why it reports and does not block.
+# Advises, never blocks: a description that says "deploy" or "delete" may belong
+# to a skill Claude should not start by itself.
 flag_side_effect_verbs = true
 
 [validate.agents]
 reject_unknown_keys = true
 
-# Shape gate for .claude/routines/*.md (the routines pattern installs the
-# first ones): a routine without a `when:` fails it. Whether one is due is
-# `harnex lifecycle routines`' answer, never a check finding.
-[validate.routines]
-
 [validate.output_styles]
 reject_unknown_keys = true
 
-# A budget, in characters, over the files the repository puts into every
-# session: the memory files and what they import, the rules whose `paths:`
-# scope nothing, the output style the settings select, and each skill,
-# command and agent listing entry. There is no default — `harnex validate
-# always-loaded` measures the set member by member, and the number is the
-# project's own.
+[validate.routines]
+
+# A budget in characters for what loads into every session, measured by
+# `harnex validate always-loaded`. Where the project is already over it,
+# `budget_base` names the ref from which only growth fails.
 # [validate.always_loaded]
 # max_chars = 40000
-#
-# A project already past a budget declares the number it wants and the ref its
-# work departs from: what was over there is advisory, and only growth gates.
 # [validate]
 # budget_base = "origin/main"
 
-# A rule is worth its context only while what it describes is still there, and
-# the drift that makes one actively misleading is the artifact it cites moving
-# or disappearing. `harnex check` reads every `CLAUDE.md` the project owns and
-# every surface it validates for shape — rules, skills, agents, output styles,
-# routines — and resolves every marked claim against the tree:
+# `harnex check` resolves every claim that a CLAUDE.md, rule, skill, agent,
+# output style or routine marks like this:
 #
 #   [file: pyproject.toml]                the file exists
 #   [file: path/to/thing.py :: def load]  and spells that, exactly once
-#   [file: docs/design.md § Storage]      and spells that heading, exactly once
-#   [file: path/to/thing.py:42]           and that line carries text
+#   [file: docs/design.md § Storage]      and has that heading, exactly once
+#   [file: path/to/thing.py:42]           and that line is not blank
 #
-# Pick the anchor for what it proves. A symbol and a heading are matched
-# against what the file spells, so each fails on the rename that removes the
-# spelling, and one that answers to two places fails as well, because a
-# pointer resolving to both names neither. A line asks only how long the file
-# is and whether that line is blank, so it survives the edit that moved its
-# subject onto another line: reserve it for a place inside a body that no name
-# identifies.
-#
-# Marked rather than inferred, which is what keeps the check out of prose. A
-# bare backtick path is documentation and stays documentation; `api/gateway.io:8443`
-# is a host and a port, and nothing distinguishes that shape from a file and a
-# line. Write the marker whenever a rule states something the code is the truth
-# for.
+# A line number keeps resolving after its subject moves, so name the subject.
 [evidence]
 
-# An expensive or stochastic measurement (a contrast audit, a behaviour
-# eval) never gates on its findings — the freshness of its basis does.
-# Declare one, record it with `harnex evidence record --id <id>`, and
-# `harnex check` flags evidence whose declared inputs or instrument moved.
-# `unattended_remeasure = true` only where the person a push gate blocks
-# can re-measure in the same sitting.
-#
+# A measurement too slow or too variable to gate on, such as a contrast audit.
+# `harnex evidence record --id <id>` stores it, and `harnex check` reports it once
+# an input or the engine has changed since. List a wrapper's lockfile beside it, or
+# a new version of what it calls goes unnoticed. Set `unattended_remeasure` only
+# where the person a push gate stops can measure again on the spot.
 # [[evidence.advisories]]
 # id = "content-contrast"
 # inputs = ["src/styles"]
-# # In-tree content is the instrument's identity; a wrapper that shells out
-# # re-points with no tree diff, so its lockfile stands beside it.
 # engine = ["tools/contrast-audit", "package-lock.json"]
 # unattended_remeasure = false
 
-# The enforcement floor's second half. The first — refusing a git command
-# that would skip the hook stack — is wired for Bash in every scaffold and
-# reads nothing here. The freeze is the enforcement-floor pattern's to arm,
-# only where an agent has been seen weakening a gate, since every gate edit
-# then needs the operator's grant. It arms three things together: this
-# section, the Edit|Write|MultiEdit wiring, and the sandbox.filesystem.denyWrite
-# entry `harnex check` names for each path, since a declared floor is held to
-# its sandbox entries.
-# harness.toml and the two settings files are built in; list the project's
-# own gate-defining files (a trailing / freezes a directory).
+# Freezes the files that define the gates. `/harnex extend pattern
+# enforcement-floor` adds this section with the hook entry and the sandbox
+# entries it needs; alone it guards nothing.
 # [guard.floor]
 # protected_paths = ["hooks/", ".gitleaks.toml"]
 
-# The retirement sweep `governance.md` describes. Every threshold has a
-# default, so the section is declared empty on purpose: the sweep is runnable
-# from the first commit, and the numbers are tuned once the corpus is large
-# enough to have an opinion. Without the section, `harnex lifecycle retire` —
-# the command that rule sends you to — answers CONFIG_INVALID.
-#
-# The sweep's subjects are `[[kinds]]`, which this scaffold declares none of:
-# what a project retires is its own vocabulary. Give a kind
-# `invocation_kind = "<a telemetry Kind>"` only where that Kind's events can
-# name the kind's slugs — the Silent signal then means something for it, and
-# every other kind stays honestly `unmeasured` rather than convicted by a
-# record that could never have named it.
+# `harnex lifecycle retire` sweeps what `[[kinds]]` declares, and this file
+# declares none. Give a kind `invocation_kind` only where that telemetry names
+# the kind's artifacts: otherwise each of them reads as never used.
 [lifecycle]
 
-# Where Claude Code writes the transcripts `/harnex:measure` reads. The oracle
-# ships no default for this — a machine-global path compiled into a binary is
-# the author's layout running on someone else's machine — but a harness written
-# by a Claude Code plugin knows the layout, and without the section `measure`
-# and the skill's retire mode, which read `harnex session facts`, both answer
-# that `[session]` is not configured.
-# Set it to `$CLAUDE_CONFIG_DIR/projects` instead if that variable relocates
-# `~/.claude` here; `~` is the only expansion this field performs.
+# The transcripts `/harnex:measure` reads. Where CLAUDE_CONFIG_DIR is set, name
+# its `projects` directory here instead; only `~` is expanded.
 [session]
 roots = ["~/.claude/projects"]
 
-# `lifecycle retire` derives its Silent verdict from this ledger, so the sweep
-# needs the section even before the project records anything. A project's own
-# event schema is its own vocabulary — declare a `[[telemetry.kinds]]` when
-# there is something domain-specific to count; inventing one here would be the
-# guessing harnex refuses. The telemetry-kinds pattern adds the Kind that
-# records harness-element invocations, together with the hook that feeds it.
-#
-# Keep `.harness/telemetry/` and `.harness/session-baselines.jsonl` out of git,
-# since they measure this machine; a `.gitignore` line of `.harness/` does
-# that.
+# Measures this machine, so keep `.harness/` in .gitignore.
 [telemetry]
 storage_dir = ".harness/telemetry"

@@ -11,17 +11,14 @@ governs:
 
 # TypeScript conventions
 
-Decisions this project made that its formatter, linter and type checker do not
-hold.
+## Errors
+
+<!-- harnex-fill: how a failure is reported and where it is handled — typed Error subclasses, a Result type -->
+
+## Data at the boundary
+
+<!-- harnex-fill: which schema parses input, and where types are derived from it -->
 
 ## Module surface
 
-<!-- harnex-fill: export pattern — barrel `index.ts`, direct deep imports, mixed -->
-
-## Async boundaries
-
-<!-- harnex-fill: async pattern in existing code -->
-
-## Errors
-
-<!-- harnex-fill: error pattern — typed Error subclasses, Result type, none -->
+<!-- harnex-fill: what callers import — a barrel `index.ts`, the module itself -->

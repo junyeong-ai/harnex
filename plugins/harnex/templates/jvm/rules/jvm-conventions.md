@@ -12,26 +12,14 @@ governs:
 
 # JVM conventions
 
-Decisions this project made that its formatter, linter and type checker do not
-hold.
-
 ## Errors
 
-<!-- harnex-fill: exception discipline in use — checked exceptions, a sealed
-     result type, Kotlin `Result`, a library such as Arrow or Vavr -->
+<!-- harnex-fill: how a failure is reported — checked or unchecked exceptions, a sealed result type, Kotlin `Result`, a library -->
 
 ## Nullability
 
-<!-- harnex-fill: how absence is expressed — `Optional`, `@Nullable`/`@NonNull`
-     annotations, Kotlin's own null types, none -->
-
-## Testing
-
-<!-- harnex-fill: framework and assertion library — JUnit 5, JUnit 4, Kotest,
-     Spock; AssertJ, Truth, Hamcrest, kotlin.test -->
+<!-- harnex-fill: how absence crosses a Java and Kotlin boundary — `Optional`, `@Nullable` annotations, Kotlin's null types -->
 
 ## Dependencies
 
-<!-- harnex-fill: how versions are declared — Gradle version catalog
-     (`gradle/libs.versions.toml`), a BOM / dependency-management block,
-     inline coordinates -->
+<!-- harnex-fill: where a version is declared, if not beside the dependency — a version catalog, a BOM -->

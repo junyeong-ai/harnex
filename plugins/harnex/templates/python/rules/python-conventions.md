@@ -10,21 +10,14 @@ governs:
 
 # Python conventions
 
-Decisions this project made that its formatter, linter and type checker do not
-hold.
-
-## Typing
-
-<!-- harnex-fill: type checker in use — mypy, ty, pyright, none -->
-
-## Serialization
-
-<!-- harnex-fill: serialization lib — Pydantic, attrs, dataclasses, msgspec -->
-
 ## Errors
 
-<!-- harnex-fill: error pattern — typed Exception subclasses, error codes, none -->
+<!-- harnex-fill: how a failure is raised and where it is caught — typed exceptions, error codes, a result type -->
 
-## Module shape
+## Data at the boundary
 
-<!-- harnex-fill: public-API convention in existing `__init__.py` files -->
+<!-- harnex-fill: which type parses input and which one the interior passes around — Pydantic, attrs, dataclasses, msgspec -->
+
+## Module surface
+
+<!-- harnex-fill: where a public name is exported from, and what callers import -->
