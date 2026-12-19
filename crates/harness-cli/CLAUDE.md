@@ -10,5 +10,5 @@ command that reports `Finding`s, and change the threshold only in
 runtime failure, invalid arguments included, exits 2.
 
 Derive the values of an option that mirrors a closed enum from that enum's `ALL`
-(`value_parser = silence_state_values()`), never from string literals, which
+(`value_parser = locale_values()`), never from string literals, which
 keep parsing after the enum moves.

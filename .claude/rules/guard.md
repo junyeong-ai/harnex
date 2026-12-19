@@ -24,10 +24,10 @@ command writes on each outcome. What follows holds across them.
   `rm` away. `FloorAuditor::undeclared` stands it up wherever there is no
   declaration to read.
 - **Reaching the hook timeout is a guard failing, not a guard being slow.** The
-  hook is killed, the tool call proceeds, and neither the operator nor the model
-  is told (`plugins/harnex/reference/spec-facts.md`). What a guard reads per
-  call is therefore a correctness property: bound it, as `command_line.rs`
-  bounds its scan and `deliver` leaves the main thread's transcript alone.
+  hook is cancelled, its output is discarded and the tool call proceeds
+  (`plugins/harnex/reference/spec-facts.md`). What a guard reads per call is
+  therefore a correctness property: bound it, as `command_line.rs` bounds its
+  scan and `deliver` leaves the main thread's transcript alone.
 - **Keep "entered" in `session::context::EnteredContext`** and its transcript
   reading in `session::record`. `guard deliver` decides by it and `session
   facts` measures the same question over every window, so two readings would let

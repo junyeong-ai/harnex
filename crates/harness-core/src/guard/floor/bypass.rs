@@ -39,7 +39,7 @@
 //!
 //! The tests hold this module's verdict on a command line, and not that git
 //! still reads the line that way. What git does with each spelling was measured
-//! on git 2.55.0, so a newer minor calls for measuring it again: a spelling
+//! on git 2.56.1, so a newer minor calls for measuring it again: a spelling
 //! whose reading moved is a floor that no longer holds. The floor refuses those
 //! commands to a session, so the operator runs them, in a throwaway repository
 //! whose `pre-commit` exits 1.
@@ -51,7 +51,7 @@ use super::command_line::{SplitError, split_commands};
 /// is not `--no-verify`, which is what stops it being read as one.
 ///
 /// Settled by running each subcommand against a hook that exits, on git
-/// 2.55.0, because `-h` answers neither question reliably: `git pull` does not
+/// 2.56.1, because `-h` answers neither question reliably: `git pull` does not
 /// list the flag it honours, and `git rebase` describes it as "allow pre-rebase
 /// hook to run", which is the reverse of what it does.
 const HOOKED_SUBCOMMANDS: [(&str, &str, &str); 6] = [
@@ -376,7 +376,7 @@ pub fn detect_hook_bypass(words: &[String]) -> Option<String> {
 /// masquerade as the *value* of another token — `git config --add --
 /// core.hooksPath --get` (a write whose value is `--get`, past the terminator)
 /// and `git config set --comment --get core.hooksPath /evil` (a write whose
-/// comment is `--get`) both write on git 2.55, and both would read as
+/// comment is `--get`) both write on git 2.56, and both would read as
 /// diagnostics without this split.
 ///
 /// Options are matched as git resolves them — the exact spelling or any
@@ -444,7 +444,7 @@ fn detect_config_reroute(rest: &[String]) -> Option<String> {
     // positional, or the second when a subcommand leads. Named anywhere else
     // (a `--default core.hooksPath` fallback, or the value written to another
     // key like `--add user.label core.hooksPath`) it is not the subject, and
-    // the command reroutes nothing. The subcommands are git 2.55's exactly
+    // the command reroutes nothing. The subcommands are git 2.56's exactly
     // (the verb forms `get`/`set`/…); `--get-all` and its kin are flags, not
     // subcommands, and a bare `get-all` is read by git as a section-less key.
     const SUBCOMMANDS: [&str; 7] = [
@@ -601,7 +601,7 @@ mod tests {
     }
 
     /// `-n` is `--no-verify` on `commit` and `am`, the dry run on `push`, and
-    /// the suppressed diffstat on `merge` and `rebase` — measured on 2.55.0.
+    /// the suppressed diffstat on `merge` and `rebase` — measured on 2.56.1.
     #[test]
     fn flags_the_short_n_only_where_git_reads_it_as_no_verify() {
         assert!(detect_hook_bypass(&words(&["git", "commit", "-n"])).is_some());
@@ -753,13 +753,13 @@ mod tests {
             &["config", "--replace-all", "core.hooksPath", "/x"],
             &["config", "--file", "/x", "core.hooksPath", "/dev/null"],
             // A write whose value is spelled like a read flag, hidden past the
-            // POSIX terminator — the live git 2.55 evasion the split closes.
+            // POSIX terminator — the live git 2.56 evasion the split closes.
             &["config", "--add", "--", "core.hooksPath", "--get"],
             &["config", "--", "core.hooksPath", "--unset"],
             &["config", "--", "core.hooksPath", "--get"],
             // A write whose value-consuming option swallows the read flag —
             // `--comment` / `--value` take the next token, so `--get` there is
-            // the value, not a diagnostic (both write on git 2.55).
+            // the value, not a diagnostic (both write on git 2.56).
             &[
                 "config",
                 "set",
@@ -778,7 +778,7 @@ mod tests {
             ],
             // A valueless write reached by git's unambiguous-prefix abbreviation
             // — `--unset-a` is `--unset-all`, which an exact-match set would miss
-            // and read as the bare key (both write on git 2.55).
+            // and read as the bare key (both write on git 2.56).
             &["config", "--unset-a", "core.hooksPath"],
             &["config", "--unset-al", "core.hooksPath"],
             &["config", "--ad", "core.hooksPath", "/x"],
@@ -963,7 +963,7 @@ mod tests {
         }
     }
 
-    /// Every spelling measured to apply core.hooksPath on git 2.55.0 — the
+    /// Every spelling measured to apply core.hooksPath on git 2.56.1 — the
     /// pair list in both its quotings and at any position, the indexed triple,
     /// and `--config-env` attached or separated. The separated one also hid a
     /// `--no-verify`, because its value read as the subcommand.

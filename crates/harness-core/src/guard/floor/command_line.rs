@@ -556,11 +556,10 @@ type Resume = (usize, bool, bool);
 /// per reading rather than once per `$(` written on it.
 ///
 /// The difference is not only speed. A line is read inside a `PreToolUse`
-/// hook, and a hook cancelled at its timeout is killed while the tool call
-/// proceeds, with nothing said to the operator or the model
-/// (`plugins/harnex/reference/spec-facts.md`). A read that grows with the
-/// square of the line is a floor that stops holding once a line is long
-/// enough, and reports that to no one.
+/// hook, and one cancelled at its timeout blocks nothing: the tool call
+/// proceeds (`plugins/harnex/reference/spec-facts.md`). A read that grows with
+/// the square of the line is a floor that stops holding once a line is long
+/// enough.
 #[derive(Default)]
 struct Settled {
     read: HashMap<Resume, Result<usize, SplitError>>,
