@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # The verifier body `extend hook` starts from: a PreToolUse check on
-# Edit|Write|MultiEdit that judges a write before it lands. The runner the
-# settings entry dispatches through owns the exit-code safety; this body owns
-# only the project's checks.
+# Edit|Write|MultiEdit that judges a write by where it lands. A check on what
+# the write holds belongs to the stage that reads the finished change: here it
+# would run on every edit, judge a change half made, and miss every file a
+# shell command writes. The runner the settings entry dispatches through owns
+# the exit-code safety; this body owns only the project's checks.
 #
 # Exit 0 allows the write. Exit 2 blocks it, and the plain-text reason on
 # stderr reaches Claude. Any other code is a non-blocking error and the write
 # proceeds, so a finding that should not block exits 0 with a `systemMessage`
 # in stdout JSON instead.
 #
-# The file on disk is the one before the edit. What the write would put there
-# is in `tool_input`: `content` for Write, `old_string` and `new_string` for
-# Edit. Stdin is read once, into INPUT, and every later read pipes from it.
+# The file on disk is the one before the edit. Stdin is read once, into INPUT,
+# and every later read pipes from it.
 # `file_path` is absolute, so FILE is that path relative to the project root,
 # which the runner made the working directory.
 #

@@ -3,6 +3,7 @@
 - [Enforced surfaces](#enforced--deterministic-non-bypassable-by-the-model)
 - [Advisory surfaces](#advisory--shapes-behavior-no-guarantee)
 - [Placement rules](#the-rule-harnex-generates-by)
+- [Stages](#which-stage-refuses-what)
 - [Unmeasured results](#unmeasured-is-not-passed)
 - [Freshness gates](#the-advisory-class--freshness-gates-findings-never-do)
 - [Generated harnesses](#what-this-means-for-a-generated-harness)
@@ -52,6 +53,26 @@ thing that survives a confused, careless, or adversarial agent turn.
    what a control can be: a count of passes bounds nothing a reviewer finds,
    so a review loop returns to the operator on where its findings land, never
    on how many passes ran.
+
+## Which stage refuses what
+
+An enforced check belongs at the latest stage that can still undo what it
+finds, because each earlier one charges its cost to every write or commit that
+had nothing wrong with it.
+
+- **A write is judged by where it lands, never by what it holds** — a frozen
+  file, a path outside the project. A content check there runs on every edit,
+  reads a change that is half made, and never sees what a shell command wrote.
+- **A commit refuses only what no later commit can repair**: a secret, which
+  the history keeps. The next commit repairs format, lint, types and tests, and
+  checking them on every commit makes each one wait.
+- **One later stage owns the rest**, and refuses when it cannot reach a
+  verdict: CI on the branch that lands. A check with two owners drifts between
+  them, so an earlier copy of it only informs.
+
+A project with no CI has no such stage. Its commit owns the checks that finish
+fast enough to wait for, through `hooks/pre-commit.d/`; a slower one is a
+command the project documents, and the report says that nothing enforces it.
 
 ## Unmeasured is not passed
 
