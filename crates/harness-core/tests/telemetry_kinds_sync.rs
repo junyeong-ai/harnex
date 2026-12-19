@@ -3,8 +3,8 @@
 //! Constitution IX: a fact with more than one representation has one owner and
 //! the rest are verified from it. The auto-emit Kind name and payload fields
 //! live in the oracle (`HARNESS_INVOCATION_KIND`, `SURFACE_FIELD`,
-//! `OUTCOME_FIELD`); the pattern's rule declares the Kind for `harness.toml`
-//! and its prose restates them. The tool set the emit reads is the session module's measured
+//! `OUTCOME_FIELD`); the pattern's entry in `reference/patterns.md` declares the
+//! Kind for `harness.toml`. The tool set the emit reads is the session module's measured
 //! authority (`ASSET_TOOL_KEYS`), reused through `asset_of`; the matcher prose
 //! must name exactly those tools. This test fails if a restatement drifts —
 //! and, unlike a substring check, it validates the emit's own payloads against
@@ -40,13 +40,16 @@ fn element_tools() -> Vec<&'static str> {
     tools
 }
 
-/// The scaffold's `harness.toml` with the Kind block the pattern's rule tells
+/// The scaffold's `harness.toml` with the Kind block the pattern's entry tells
 /// the installer to add — the config an installed pattern leaves behind.
 fn installed_config() -> Config {
-    let rule = read("plugins/harnex/templates/patterns/telemetry-kinds/telemetry-kinds.md");
-    let (_, after) = rule
+    let patterns = read("plugins/harnex/reference/patterns.md");
+    let (_, entry) = patterns
+        .split_once("- `telemetry-kinds`")
+        .expect("patterns.md carries the pattern's entry");
+    let (_, after) = entry
         .split_once("```toml\n")
-        .expect("the rule carries the Kind block");
+        .expect("the entry carries the Kind block");
     let (block, _) = after.split_once("```").expect("the Kind block closes");
     let block: String = block.lines().map(|l| format!("{}\n", l.trim())).collect();
     let tmp = tempfile::tempdir().unwrap();

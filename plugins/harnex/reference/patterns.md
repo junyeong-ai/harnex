@@ -37,63 +37,46 @@ blank-page problem in disguise.
   `CODEOWNERS`, the required reviewers of a protected branch, or a contract
   another team consumes. Name them to the operator and ask what is missing,
   since the skill sends a change to a plan by that test.
-- `telemetry-kinds` — the closed-schema ledger the harness measures its own
-  use with: a hook recording each Skill, Task and Agent invocation, and the
-  rule on what may cross into it. Add the `harness_invocation` Kind to
-  `harness.toml` exactly as the pattern's rule spells it — the emit no-ops
-  silently on an undeclared Kind, so the pattern would install looking enabled
-  and record nothing. Do not invent a second Kind. In the same edit, set
-  `invocation_kind = "harness_invocation"` on each `[[kinds]]` whose slugs this
-  record can name — the skill and sub-agent kinds, never a rule kind, whose
-  artifacts are loaded rather than invoked and so appear in no invocation
-  record. That is what retirement measures silence against; a kind without it
-  stays `unmeasured` however full the ledger gets, and a kind wrongly given it
-  has every artifact convicted as soon as anything else runs. Wire `hooks/telemetry-emit.sh` as two
-  `.claude/settings.json` entries — `PostToolUse` and `PostToolUseFailure`,
-  matcher `Skill|Task|Agent` (the tools that invoke a harness element; its slug
-  is what the retirement sweep reads — MCP tools are not harness elements and
-  are deliberately not recorded), with `async: true` so the append never sits
-  on the tool's critical path. Dispatch it through
-  `_runner.sh`, the same as the other session hooks: the runner execs the
-  wrapper via `bash`, so the template ships without an executable bit and a
-  directly-wired `0644` script cannot fail with a permission error. The wrapper
-  delegates to `harnex guard telemetry-emit`, which does its own `harness.toml`
-  discovery and owns the tool→element mapping, the outcome derivation, and every
-  silent skip; the wrapper adds only that an absent oracle is a silent exit 0.
-  It is install-to-enable and silent without the oracle. State whether the
-  retirement sweep should read this ledger; only the element's slug and the
-  outcome ever cross.
-- `routines` — recurring harness work on a cadence, recorded in the commit
-  that does each tick: hygiene routines, the rule they follow, and a
-  SessionStart hook that reports a routine overdue. Schedule the first tick
-  of each shipped routine (`when:`), and add a `[validate.routines]` section
-  to `harness.toml` where it is absent: `check` then fails a routine without
-  a `when:`, and `harnex lifecycle routines` refuses to read the schedule
-  while one is there, so leave out a routine the project will not run rather
-  than ship it unscheduled. Wire `hooks/session-routines.sh` as a SessionStart
-  hook entry in `.claude/settings.json`, alongside the scaffold's own; it is
-  install-to-enable and silent without the oracle.
-- `enforcement-floor` — the freeze that keeps the Edit tools off the files
-  defining the project's gates, and its rule. The tripwire beside it is
-  already wired by every scaffold (`hooks/check-floor.sh`, matcher
-  `Bash` on PreToolUse and on PreSkillShellCommand), so add one entry and
-  never a second `Bash` one. Read
-  `[guard.floor] protected_paths` off the project's own gates: the git hooks
-  directory, the secret-scan config, the configs its linters and formatters
-  read, and the sources of any verifier a hook dispatches (the enforcer sweep
-  already lists them). harness.toml and the two settings files are built into
-  the floor — never list them. Add the `sandbox.filesystem.denyWrite` entry
-  `harnex check` names for each frozen path; what the sandbox already
-  refuses on its own, the settings files among it, needs none. Wire one
-  PreToolUse entry in `.claude/settings.json` running
-  `${CLAUDE_PROJECT_DIR}/hooks/check-floor.sh` with matcher
-  `Edit|Write|MultiEdit`. Offer it only where an agent has been seen weakening
-  a gate to get a change through — a reverted or corrected edit to a gate file
-  in the history, or a correction `harnex session facts` reports — and editing
-  the gate files is not the project's ordinary work. Without that evidence the
-  tripwire is the floor: every gate edit would need the grant, a grant left
-  standing to spare that prints its notice on every one, and the one signal the
-  freeze was bypassed stops being one. Tell the operator the
-  break-glass entry by name, and that the `denyWrite` entries hold only in a
-  session the sandbox runs in; both the grant and turning the sandbox on are
-  theirs, not the agent's.
+- `telemetry-kinds` — a ledger of which skills and agents are invoked, for the
+  retirement sweep to read, and the rule on what may enter it. Add this Kind to
+  `harness.toml` as it stands: the hook drops a record that the schema refuses or
+  whose Kind is not declared, and says nothing.
+
+  ```toml
+  [[telemetry.kinds]]
+  name = "harness_invocation"
+  payload_schema = { type = "object", required = ["surface", "outcome"], properties = { surface = { type = "string" }, outcome = { type = "string", enum = ["ok", "failed"] } } }
+  ```
+
+  Set `invocation_kind = "harness_invocation"` on each `[[kinds]]` of skills or
+  sub-agents. Without it the sweep reads that kind as `unmeasured`. Never set it
+  on a kind of rules: a rule is loaded and not invoked, so the sweep would call
+  every rule silent as soon as one skill runs. Wire `hooks/telemetry-emit.sh`
+  under both `PostToolUse` and `PostToolUseFailure` with matcher
+  `Skill|Task|Agent` and `async: true`. Dispatch it through `hooks/_runner.sh`,
+  because the script has no executable bit.
+- `routines` — recurring harness work on a date, with a SessionStart hook that
+  names what is overdue. Leave out a shipped routine the project will not run:
+  one without a `when:` stops `harnex lifecycle routines` from reading any of
+  them. Give each of the others its first date. Add an empty
+  `[validate.routines]` section to `harness.toml` where there is none, so that
+  `harnex check` fails a routine without a date. Wire
+  `hooks/session-routines.sh` as a SessionStart entry beside the scaffold's own.
+- `enforcement-floor` — a freeze that keeps the edit tools off the files that
+  define the project's gates. Offer it only where an agent was seen weakening a
+  gate to get a change through, in a reverted or corrected edit to a gate file or
+  in a correction that `harnex session facts` reports, and where editing those
+  files is not the project's ordinary work. Elsewhere every gate edit needs the
+  operator's grant, the grant is left standing, and the freeze holds nothing.
+  - List in `[guard.floor] protected_paths` the git hooks directory, the
+    secret-scan configuration, the linter and formatter configurations, and the
+    sources of the checks a hook runs. `harness.toml` and the two settings files
+    are frozen already.
+  - Add the `sandbox.filesystem.denyWrite` entries that `harnex check` then
+    names.
+  - Wire one `PreToolUse` entry with matcher `Edit|Write|MultiEdit` that runs
+    `${CLAUDE_PROJECT_DIR}/hooks/check-floor.sh`. The scaffold already runs that
+    script for `Bash`, so add no second `Bash` entry.
+  - Tell the operator the name of the grant the rule gives, and that the
+    `denyWrite` entries hold only in a session the sandbox runs in. Granting an
+    edit and turning the sandbox on are theirs.
