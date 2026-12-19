@@ -1,5 +1,8 @@
 //! # discovery — declared roots to absolute transcript paths
 //!
+//! It also answers where one subagent's transcript lies, from the path a hook
+//! fired inside that subagent is handed ([`subagent_transcript`]).
+//!
 //! Transcript roots are machine-global (`~/.claude/projects`), which is the
 //! one place this crate reaches outside `${CLAUDE_PROJECT_DIR}`. That path
 //! therefore lives in `harness.toml` and never in source: a built-in default
@@ -130,6 +133,41 @@ fn discover_with_home(roots: &[String], home: Option<&OsStr>) -> Result<Vec<Path
     Ok(found.into_iter().collect())
 }
 
+/// The directory a session's subagent transcripts sit in, every spawn depth
+/// alike, below the directory the session's own transcript is in.
+const SUBAGENTS_DIRECTORY: &str = "subagents";
+
+/// What a subagent's transcript is named, before its `agent_id`.
+const AGENT_TRANSCRIPT_PREFIX: &str = "agent-";
+
+/// The transcript of the subagent `agent_id`, from the `transcript_path` a
+/// hook fired inside it was handed.
+///
+/// The runtime writes a session to `<dir>/<session>.jsonl` and each of its
+/// subagents, at every spawn depth, to
+/// `<dir>/<session>/subagents/agent-<agent_id>.jsonl`. Which of those
+/// `transcript_path` names inside a subagent the hooks page does not say, so
+/// either is read: the subagent's own file is taken as it is, a sibling in the
+/// subagents directory leads to it, and the session's file leads to its
+/// directory. `None` for an `agent_id` that is not one path component, which
+/// names no file of that layout.
+pub fn subagent_transcript(transcript_path: &Path, agent_id: &str) -> Option<PathBuf> {
+    let mut parts = Path::new(agent_id).components();
+    if !matches!(
+        (parts.next(), parts.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    ) {
+        return None;
+    }
+    let name = format!("{AGENT_TRANSCRIPT_PREFIX}{agent_id}.{TRANSCRIPT_EXTENSION}");
+    let dir = transcript_path.parent()?;
+    if dir.file_name() == Some(OsStr::new(SUBAGENTS_DIRECTORY)) {
+        return Some(dir.join(name));
+    }
+    let session = transcript_path.file_stem()?;
+    Some(dir.join(session).join(SUBAGENTS_DIRECTORY).join(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,11 +272,36 @@ mod tests {
 
 #[cfg(test)]
 mod grouping_tests {
-    use super::group_by_session;
+    use super::{group_by_session, subagent_transcript};
     use std::path::PathBuf;
 
     fn p(s: &str) -> PathBuf {
         PathBuf::from(s)
+    }
+
+    #[test]
+    fn subagent_transcript_is_found_from_the_session_s_file_or_any_subagent_s() {
+        let own = p("/c/proj/s1/subagents/agent-a7.jsonl");
+        assert_eq!(
+            subagent_transcript(&p("/c/proj/s1.jsonl"), "a7"),
+            Some(own.clone())
+        );
+        assert_eq!(subagent_transcript(&own, "a7"), Some(own.clone()));
+        assert_eq!(
+            subagent_transcript(&p("/c/proj/s1/subagents/agent-parent.jsonl"), "a7"),
+            Some(own)
+        );
+    }
+
+    #[test]
+    fn subagent_transcript_refuses_an_id_that_is_not_one_file_name() {
+        for id in ["", ".", "..", "../s2", "a/b"] {
+            assert_eq!(
+                subagent_transcript(&p("/c/proj/s1.jsonl"), id),
+                None,
+                "{id:?}"
+            );
+        }
     }
 
     #[test]

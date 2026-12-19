@@ -4,7 +4,9 @@ use std::process::ExitCode;
 
 use clap::Subcommand;
 use harness_core::error::{Error, Result};
-use harness_core::guard::{FloorAuditor, FloorDecision, OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY};
+use harness_core::guard::{
+    Delivery, FloorAuditor, FloorDecision, OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY,
+};
 
 use super::{config_dir, load_config};
 
@@ -18,6 +20,13 @@ pub enum GuardCommand {
     /// prevents evaluation allows with a visible skip notice on the
     /// systemMessage channel.
     Floor,
+    /// PreToolUse instruction delivery. Wire for Read|Edit|Write|MultiEdit;
+    /// needs no harness.toml. Inside a subagent, adds as additionalContext
+    /// each path-scoped rule and nested memory file that loads with the file
+    /// and that the subagent's transcript does not show entering its context.
+    /// Leaves the main thread alone. Always exits 0; a reason it could not
+    /// deliver that the operator can act on goes to the systemMessage channel.
+    Deliver,
     /// PostToolUse / PostToolUseFailure telemetry emit — record one
     /// harness_invocation event (the invoked element's slug + the outcome).
     /// Wire to both events with matcher Skill|Task|Agent, best `async`. Always
@@ -29,6 +38,7 @@ pub enum GuardCommand {
 pub fn run<W: Write>(cmd: GuardCommand, out: &mut W) -> Result<ExitCode> {
     match cmd {
         GuardCommand::Floor => floor(out),
+        GuardCommand::Deliver => deliver(out),
         GuardCommand::TelemetryEmit => telemetry_emit(),
     }
 }
@@ -109,14 +119,48 @@ fn floor<W: Write>(out: &mut W) -> Result<ExitCode> {
     }
 }
 
+/// Delivery's hook contract: exit 0 whatever happens, because delivery adds
+/// context and decides nothing. A delivery is PreToolUse's
+/// `additionalContext`, a reason the operator can act on is a notice, and
+/// anything else is silence.
+fn deliver<W: Write>(out: &mut W) -> Result<ExitCode> {
+    let skipped = |reason: &str| notice_body(&format!("[instruction delivery skipped: {reason}]"));
+    let mut buf = String::new();
+    let body = match std::io::stdin().read_to_string(&mut buf) {
+        Err(e) => Some(skipped(&format!("stdin unreadable: {e}"))),
+        Ok(_) => match harness_core::guard::deliver::deliver(&buf) {
+            Delivery::Quiet => None,
+            Delivery::Skip { reason } => Some(skipped(&reason)),
+            Delivery::Context(context) => Some(serde_json::json!({
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "additionalContext": context,
+                },
+            })),
+        },
+    };
+    // A stdout that cannot be written leaves no channel to report on, and the
+    // error envelope's exit 2 would block the call.
+    if let Some(body) = body {
+        let _ = writeln!(out, "{body}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn notice<W: Write>(out: &mut W, message: &str) -> Result<ExitCode> {
-    let body = serde_json::json!({
-        OPERATOR_CHANNEL_KEY: message,
-        SUPPRESS_OUTPUT_KEY: true,
-    });
+    let body = notice_body(message);
     writeln!(out, "{body}").map_err(|e| Error::IoFailure {
         path: PathBuf::from("(stdout)"),
         source: e,
     })?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// What a guard writes when it allows the event and has something to tell the
+/// operator.
+fn notice_body(message: &str) -> serde_json::Value {
+    serde_json::json!({
+        OPERATOR_CHANNEL_KEY: message,
+        SUPPRESS_OUTPUT_KEY: true,
+    })
 }

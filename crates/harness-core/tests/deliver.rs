@@ -1,0 +1,362 @@
+//! What `guard deliver` puts in front of a subagent opening a file.
+//!
+//! The fixture is the case delivery exists for: a subagent in an isolation
+//! worktree, whose transcript holds what the runtime gave it at launch — the
+//! main checkout's files, attached under the main checkout's paths — while the
+//! rules covering the worktree file it opens never load.
+//! A rule's text, not its path, says whether it entered, so the main
+//! checkout's copy of a rule counts for the worktree's.
+
+use std::path::{Path, PathBuf};
+
+use harness_core::guard::Delivery;
+use harness_core::guard::deliver::deliver;
+use harness_core::session::{EDIT_TOOLS, READ_TOOL};
+
+const AGENT: &str = "a1b2";
+const CLAUDE_MD: &str = "# Project\n\nThe project's own instructions.\n";
+const STYLE: &str =
+    "---\npaths:\n  - \"src/**\"\n---\n\n# Style\n\nEvery source file follows the style.\n";
+const ERRORS: &str =
+    "---\npaths:\n  - \"src/**/*.rs\"\n---\n\n# Errors\n\nEvery failure is a typed error.\n";
+const DOCS: &str = "---\npaths:\n  - \"docs/**\"\n---\n\n# Docs\n\nNot about source.\n";
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    main: PathBuf,
+    worktree: PathBuf,
+    /// The session's own transcript; the subagent's lies below it.
+    session: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().canonicalize().expect("canonical tempdir");
+        let main = root.join("repo");
+        let worktree = main.join(".claude/worktrees/agent-a1b2");
+        for checkout in [&main, &worktree] {
+            put(checkout, "CLAUDE.md", CLAUDE_MD);
+            put(checkout, ".claude/rules/style.md", STYLE);
+            put(checkout, ".claude/rules/errors.md", ERRORS);
+            put(checkout, ".claude/rules/docs.md", DOCS);
+            put(checkout, "src/lib.rs", "pub fn f() {}\n");
+        }
+        std::fs::create_dir_all(main.join(".git")).expect("a repository");
+        put(
+            &worktree,
+            ".git",
+            "gitdir: ../../../.git/worktrees/agent-a1b2\n",
+        );
+        let session = root.join("projects/-repo/s1.jsonl");
+        put(&root, "projects/-repo/s1.jsonl", "");
+        Self {
+            _dir: dir,
+            main,
+            worktree,
+            session,
+        }
+    }
+
+    fn subagent_transcript(&self) -> PathBuf {
+        self.session
+            .with_extension("")
+            .join(format!("subagents/agent-{AGENT}.jsonl"))
+    }
+
+    /// The subagent's transcript, one record per line.
+    fn transcript(&self, records: &[serde_json::Value]) {
+        let lines: Vec<String> = records.iter().map(|r| r.to_string()).collect();
+        let path = self.subagent_transcript();
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("subagents dir");
+        std::fs::write(path, lines.join("\n") + "\n").expect("write transcript");
+    }
+
+    /// The PreToolUse event for a `tool` call on `file` in the worktree.
+    fn call(&self, tool: &str, file: &str, agent: Option<&str>, transcript: &Path) -> String {
+        let mut event = serde_json::json!({
+            "session_id": "s1",
+            "transcript_path": transcript,
+            "cwd": self.worktree,
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool,
+            "tool_input": {"file_path": self.worktree.join(file)},
+        });
+        if let Some(agent) = agent {
+            event["agent_id"] = agent.into();
+            event["agent_type"] = "general-purpose".into();
+        }
+        event.to_string()
+    }
+
+    fn subagent_opens(&self, file: &str) -> Delivery {
+        deliver(&self.call("Edit", file, Some(AGENT), &self.session))
+    }
+}
+
+fn put(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("mkdir");
+    std::fs::write(path, text).expect("write");
+}
+
+fn attachment(body: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "type": "attachment", "isSidechain": true, "agentId": AGENT,
+        "uuid": "u", "timestamp": "2026-12-01T00:00:00Z", "sessionId": "s1",
+        "attachment": body,
+    })
+}
+
+/// What the runtime attaches up front: the main checkout's `CLAUDE.md`, its
+/// trailing newline trimmed.
+fn instructions(main: &Path) -> serde_json::Value {
+    attachment(serde_json::json!({
+        "type": "instructions",
+        "files": [{"path": main.join("CLAUDE.md"), "type": "Project", "content": CLAUDE_MD.trim_end()}],
+    }))
+}
+
+/// A rule as the runtime attaches it when work reaches its paths: the body
+/// past its frontmatter.
+fn nested_memory(path: &Path, text: &str) -> serde_json::Value {
+    let body = text.split_once("---\n\n").map_or(text, |(_, body)| body);
+    attachment(serde_json::json!({
+        "type": "nested_memory", "path": path,
+        "content": {"path": path, "type": "Project", "content": body},
+    }))
+}
+
+fn read(path: &Path) -> serde_json::Value {
+    serde_json::json!({
+        "type": "assistant", "isSidechain": true, "agentId": AGENT,
+        "uuid": "r", "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
+        "message": {"id": "m", "content": [{"type": "tool_use", "id": "t", "name": "Read", "input": {"file_path": path}}]},
+    })
+}
+
+fn compaction() -> serde_json::Value {
+    serde_json::json!({
+        "type": "system", "subtype": "compact_boundary", "isSidechain": true,
+        "uuid": "c", "timestamp": "2026-12-01T00:00:02Z", "sessionId": "s1",
+        "compactMetadata": {"trigger": "auto"},
+    })
+}
+
+fn delivered(delivery: &Delivery) -> &str {
+    match delivery {
+        Delivery::Context(text) => text,
+        other => panic!("expected a delivery, got {other:?}"),
+    }
+}
+
+#[test]
+fn deliver_gives_a_worktree_subagent_each_rule_that_did_not_load_for_it() {
+    let fx = Fixture::new();
+    fx.transcript(&[]);
+    let delivery = fx.subagent_opens("src/lib.rs");
+    let text = delivered(&delivery);
+    for rule in ["style.md", "errors.md"] {
+        let path = fx.worktree.join(".claude/rules").join(rule);
+        assert!(
+            text.contains(&format!("Contents of {}:", path.display())),
+            "{rule} covers the file and never loaded: {text}"
+        );
+    }
+    assert!(text.contains("Every failure is a typed error."), "{text}");
+    assert!(
+        !text.contains("Not about source."),
+        "docs.md covers no file opened"
+    );
+    assert!(
+        !text.contains("The project's own instructions."),
+        "what a session holds from launch is the runtime's to give or withhold"
+    );
+}
+
+/// The context reaches the model next to the call's result, so only a `Read`
+/// carries it ahead of the edit.
+#[test]
+fn deliver_reaches_the_subagent_with_the_read_before_the_edit() {
+    let fx = Fixture::new();
+    fx.transcript(&[]);
+    let on_read = deliver(&fx.call("Read", "src/lib.rs", Some(AGENT), &fx.session));
+    assert!(delivered(&on_read).contains("Every failure is a typed error."));
+    assert_eq!(
+        deliver(&fx.call("Grep", "src/lib.rs", Some(AGENT), &fx.session)),
+        Delivery::Quiet,
+        "a tool the runtime loads no rule on"
+    );
+}
+
+#[test]
+fn deliver_adds_nothing_where_the_runtime_attached_every_governing_rule() {
+    let fx = Fixture::new();
+    let rules = fx.main.join(".claude/rules");
+    fx.transcript(&[
+        instructions(&fx.main),
+        nested_memory(&rules.join("style.md"), STYLE),
+        nested_memory(&rules.join("errors.md"), ERRORS),
+    ]);
+    assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
+}
+
+/// What an earlier delivery put in the window is recorded as hook context,
+/// and a rule the subagent read whole itself is in the window too.
+#[test]
+fn deliver_counts_an_earlier_delivery_and_a_read_as_entered() {
+    let fx = Fixture::new();
+    let Delivery::Context(first) = ({
+        fx.transcript(&[instructions(&fx.main)]);
+        fx.subagent_opens("src/lib.rs")
+    }) else {
+        panic!("the first call delivers");
+    };
+    fx.transcript(&[
+        instructions(&fx.main),
+        attachment(serde_json::json!({
+            "type": "hook_additional_context", "content": [first],
+            "hookName": "PreToolUse:Edit", "hookEvent": "PreToolUse", "toolUseID": "t0",
+        })),
+    ]);
+    assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
+
+    fx.transcript(&[
+        instructions(&fx.main),
+        nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE),
+        read(&fx.worktree.join(".claude/rules/errors.md")),
+    ]);
+    assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
+
+    let mut part = read(&fx.worktree.join(".claude/rules/errors.md"));
+    part["message"]["content"][0]["input"]["limit"] = 2.into();
+    fx.transcript(&[
+        nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE),
+        part,
+    ]);
+    assert!(
+        delivered(&fx.subagent_opens("src/lib.rs")).contains("Every failure is a typed error."),
+        "a rule read in part has not entered"
+    );
+}
+
+#[test]
+fn deliver_starts_over_after_a_compaction() {
+    let fx = Fixture::new();
+    let rules = fx.main.join(".claude/rules");
+    fx.transcript(&[
+        instructions(&fx.main),
+        nested_memory(&rules.join("style.md"), STYLE),
+        nested_memory(&rules.join("errors.md"), ERRORS),
+        compaction(),
+    ]);
+    let delivery = fx.subagent_opens("src/lib.rs");
+    let text = delivered(&delivery);
+    for rule in [".claude/rules/style.md", ".claude/rules/errors.md"] {
+        assert!(
+            text.contains(&fx.worktree.join(rule).display().to_string()),
+            "{rule} left the window with the compaction: {text}"
+        );
+    }
+}
+
+/// The hooks page does not say whether `transcript_path` inside a subagent is
+/// the session's file or the subagent's, so both lead to the same window.
+#[test]
+fn deliver_reads_the_subagent_s_window_from_either_transcript_path() {
+    let fx = Fixture::new();
+    let rules = fx.main.join(".claude/rules");
+    fx.transcript(&[
+        instructions(&fx.main),
+        nested_memory(&rules.join("style.md"), STYLE),
+        nested_memory(&rules.join("errors.md"), ERRORS),
+    ]);
+    for transcript in [fx.session.clone(), fx.subagent_transcript()] {
+        assert_eq!(
+            deliver(&fx.call("Read", "src/lib.rs", Some(AGENT), &transcript)),
+            Delivery::Quiet,
+            "from {}",
+            transcript.display()
+        );
+    }
+}
+
+#[test]
+fn deliver_leaves_the_main_thread_to_the_runtime() {
+    let fx = Fixture::new();
+    fx.transcript(&[]);
+    assert_eq!(
+        deliver(&fx.call("Read", "src/lib.rs", None, &fx.session)),
+        Delivery::Quiet
+    );
+}
+
+/// A duplicate costs characters and a miss costs the rule, so a window it
+/// cannot read is one that holds nothing — and the delivery says why it is
+/// whole.
+#[test]
+fn deliver_gives_everything_when_the_transcript_cannot_be_read() {
+    let fx = Fixture::new();
+    let delivery = deliver(&fx.call("Read", "src/lib.rs", Some("other"), &fx.session));
+    let text = delivered(&delivery);
+    assert!(text.contains("could not be read"), "{text}");
+    assert!(
+        text.contains("Every source file follows the style."),
+        "{text}"
+    );
+}
+
+#[test]
+fn deliver_fails_open_and_reports_only_what_the_operator_can_act_on() {
+    let fx = Fixture::new();
+    fx.transcript(&[]);
+    assert!(
+        matches!(deliver("{not json"), Delivery::Skip { .. }),
+        "a runtime and a binary that disagree on the event are the operator's to settle"
+    );
+    let outside = tempfile::tempdir().expect("tempdir");
+    let mut event: serde_json::Value =
+        serde_json::from_str(&fx.call("Read", "src/lib.rs", Some(AGENT), &fx.session)).unwrap();
+    event["tool_input"]["file_path"] = outside.path().join("notes.md").display().to_string().into();
+    assert_eq!(
+        deliver(&event.to_string()),
+        Delivery::Quiet,
+        "no repository holds the file, so no repository instruction governs it"
+    );
+    put(&fx.worktree, "harness.toml", "[meta]\nnot_a_key = 1\n");
+    let Delivery::Skip { reason } = fx.subagent_opens("src/lib.rs") else {
+        panic!("a harness.toml that does not load is the operator's to fix");
+    };
+    assert!(reason.contains("harness.toml"), "{reason}");
+}
+
+/// The shipped entry fronts exactly the tools delivery acts on: a tool the
+/// matcher leaves out opens its file undelivered, and one delivery does not
+/// act on spawns a hook for nothing.
+#[test]
+fn deliver_is_wired_for_exactly_the_tools_it_acts_on() {
+    let hooks: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../plugins/harnex/templates/common/hooks.json"),
+        )
+        .expect("read hooks.json"),
+    )
+    .expect("hooks.json parses");
+    let matchers: Vec<&str> = hooks["PreToolUse"]
+        .as_array()
+        .expect("PreToolUse entries")
+        .iter()
+        .filter(|entry| {
+            entry["hooks"].as_array().is_some_and(|h| {
+                h.iter().any(|h| {
+                    h["command"]
+                        .as_str()
+                        .is_some_and(|c| c.ends_with("/deliver-instructions.sh"))
+                })
+            })
+        })
+        .filter_map(|entry| entry["matcher"].as_str())
+        .collect();
+    assert_eq!(matchers, [format!("{READ_TOOL}|{}", EDIT_TOOLS.join("|"))]);
+}

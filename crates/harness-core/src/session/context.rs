@@ -15,8 +15,9 @@
 //! attachment carries one file, so it holds the file where its text equals
 //! the file's [`Instruction::text`]; a hook's string can carry several, so it
 //! holds every one whose text it contains; and a `Read` of a whole file holds
-//! the path it named. A compaction starts the window over.
-//! [`DeliveryAnalyzer`] asks it of every window that edited.
+//! the path it named. A compaction starts the window over. `guard deliver`
+//! asks it of a subagent's window as the subagent opens a file, and
+//! [`DeliveryAnalyzer`] of every window that edited.
 //!
 //! ## What this module refuses to do
 //!

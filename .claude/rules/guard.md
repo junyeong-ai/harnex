@@ -84,6 +84,29 @@ spends over a command line is therefore a correctness property, and
 can demand bounded by `MAX_NESTING_DEPTH` — a heredoc body costs two, and what
 nests inside one recurses under that same cap.
 
+`guard::deliver` (`harnex guard deliver`) handles PreToolUse for
+Read|Edit|Write|MultiEdit inside a subagent: it adds, as `additionalContext`,
+each instruction that loads with the file and whose text the subagent's window
+does not hold. Keep `Read` in the matcher: the context arrives next to the
+call's result, so an arm on the edit tools alone delivers after the edit was
+written. Leave out what a session holds from launch, which the runtime gives a
+subagent itself unless the subagent's definition declines it. Keep "entered"
+in `session::context::EnteredContext` and its transcript reading in
+`session::record`, because `session facts` measures the same question over
+every window and two readings would let the arm and its measure disagree. Exit
+0 on every path: delivery decides nothing, so inability to deliver is silence,
+or a `systemMessage` skip where the operator can act on it, and an unreadable
+transcript delivers everything, since a duplicate costs characters and a miss
+costs the rule. Leave the main thread alone: the runtime loads rules for the
+checkout it stands in, and a main transcript is too large to read on every
+call inside the hook's timeout. Hold the result to
+`deliver::MAX_CONTEXT_CHARS`, past which the runtime replaces the string with
+a file path and a preview, and name what does not fit — it has not entered, so
+a later call delivers it, unless it is longer than the cap by itself. It reads
+no configuration, so a repository adopts it with the binary and one settings
+entry, wired through `hooks/deliver-instructions.sh` for the probes
+`check-floor.sh` makes.
+
 `guard::telemetry` (`harnex guard telemetry-emit`) handles PostToolUse /
 PostToolUseFailure: it records one `harness_invocation` event — the invoked
 element's slug and the outcome — through `session::asset_of`, the one owner

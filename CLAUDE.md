@@ -51,7 +51,7 @@ skill composes templates — it never free-generates safety-critical code.
 | `harness-core::audit` | harness-engineering compliance gate; `AuditCheckKind` is the check set |
 | `harness-core::lifecycle` | retirement sweep + consumer detection |
 | `harness-core::session` | reads Claude Code's own transcripts — instructions, interventions, repetition, tool and token use, what entered each context, and what the repository says survived |
-| `harness-core::guard` | Claude Code hook adapter + floor auditor (enforcement-surface freeze and its sandbox projection, hook-bypass tripwire) + telemetry emit (auto-records harness-element invocations) |
+| `harness-core::guard` | Claude Code hook adapter + floor auditor (enforcement-surface freeze and its sandbox projection, hook-bypass tripwire) + instruction delivery (a subagent opening a file gets the path-scoped instructions that did not load for it) + telemetry emit (auto-records harness-element invocations) |
 | `harness-core::governs` | rule `governs:` declarations — what a rule is truth about, resolved and audited |
 | `harness-core::context` | explicit file targets to Claude-owned instructions; no prompt injection or workflow orchestration |
 | `harness-core::ask` | a decision put to the person on a page — the asks file, the sentences harnex puts on the page, the answers that come back, and whether each still holds when it is recorded |

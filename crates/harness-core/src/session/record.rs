@@ -41,7 +41,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use super::context::{EnteredContext, Entry};
 use crate::wire_enum::wire_enum;
@@ -87,7 +87,7 @@ const HOOK_CONTEXT_ATTACHMENT: &str = "hook_additional_context";
 
 /// The tool that reads a file into the window, naming it under
 /// [`FILE_PATH_KEY`].
-const READ_TOOL: &str = "Read";
+pub const READ_TOOL: &str = "Read";
 
 /// The input keys a `Read` asks for part of its file with.
 const PARTIAL_READ_KEYS: &[&str] = &["offset", "limit", "pages"];
@@ -1006,6 +1006,53 @@ fn entries(raw: &RawRecord) -> Vec<Entry<'_>> {
 fn is_compaction(raw: &RawRecord) -> bool {
     raw.kind.as_deref().and_then(ConsumedType::from_str) == Some(ConsumedType::System)
         && raw.subtype.as_deref() == Some(COMPACT_BOUNDARY_SUBTYPE)
+}
+
+/// Every line [`entries`] or [`is_compaction`] can read anything from spells
+/// one of these as a JSON string, so a line holding none is skipped unparsed.
+/// An optimization only: a runtime that escaped a character inside one would
+/// make its records read as absent, the direction a reader of what entered
+/// can afford.
+static ENTRY_LINE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    let needles = [
+        NESTED_MEMORY_ATTACHMENT,
+        INSTRUCTIONS_ATTACHMENT,
+        HOOK_CONTEXT_ATTACHMENT,
+        READ_TOOL,
+        COMPACT_BOUNDARY_SUBTYPE,
+    ]
+    .map(|needle| regex::escape(&format!("\"{needle}\"")));
+    regex::Regex::new(&needles.join("|")).expect("an alternation of literals")
+});
+
+/// What has entered the window a transcript ends in: everything recorded since
+/// its last compaction. `guard deliver` reads a subagent's transcript with it
+/// on every file the subagent opens, which is why a line that cannot carry an
+/// entry is not parsed.
+pub fn entered_in_last_window(path: &Path) -> std::io::Result<EnteredContext> {
+    use std::io::BufRead;
+
+    let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
+    let mut entered = EnteredContext::default();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line)? == 0 {
+            return Ok(entered);
+        }
+        if !ENTRY_LINE.is_match(&line) {
+            continue;
+        }
+        let Ok(raw) = serde_json::from_str::<RawRecord>(&line) else {
+            continue;
+        };
+        if is_compaction(&raw) {
+            entered = EnteredContext::default();
+        }
+        for entry in entries(&raw) {
+            entered.take(entry);
+        }
+    }
 }
 
 fn blocks_of(content: Option<&serde_json::Value>) -> &[serde_json::Value] {

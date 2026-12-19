@@ -151,7 +151,20 @@ at work, which can show either one wrong.
 - **stdin** carries session_id, prompt_id, transcript_path,
   scratchpad_dir (2.1.257+), cwd, permission_mode, hook_event_name, effort
   (PreToolUse adds tool_name, tool_input, tool_use_id). Inside subagents: also
-  agent_id, agent_type.
+  agent_id, agent_type — a subagent's tool calls fire the same configured
+  PreToolUse and PostToolUse hooks. The transcript "is written
+  asynchronously and may lag the in-memory conversation". Whether
+  `transcript_path` inside a subagent names the session's transcript or the
+  subagent's, the page does not say; `guard deliver` reads either.
+- **Transcript layout, as the runtime writes it** (2.1.352; no page documents
+  it): a session at `<dir>/<session_id>.jsonl`, and each of its subagents, at
+  every spawn depth, at `<dir>/<session_id>/subagents/agent-<agent_id>.jsonl`,
+  its records carrying `agentId` and `isSidechain: true`. What reaches a
+  subagent's window is recorded in its own file: a memory file the runtime
+  attached (`nested_memory`, its text under `content.content`; `instructions`,
+  one `files[]` entry per file), and a hook's output (`hook_additional_context`,
+  one string per output in `content`). A rule's attached text is its body
+  past the frontmatter and the blank line after it.
 - **`additionalContext`** injects context on SessionStart, SubagentStart,
   UserPromptSubmit, UserPromptExpansion, the tool events (PreToolUse,
   PostToolUse, PostToolUseFailure, PostToolBatch), PostModelSwitch, and
@@ -160,7 +173,15 @@ at work, which can show either one wrong.
   (`stop_hook_active`, eight consecutive continuations), labelled `Stop hook
   feedback` rather than a hook error. Setup discards it. Write it as factual
   statements, not imperatives (imperative phrasing trips prompt-injection
-  defenses).
+  defenses). On the tool events, PreToolUse included, the model reads it next to
+  the tool result, so it never informs the call it fired on.
+- **A hook's `additionalContext`, `systemMessage` and plain stdout are each
+  capped at 10,000 characters.** Past the cap the runtime saves the string to
+  a file in the session directory and puts its path and a preview of the
+  first 2,000 characters in its place, and "doesn't ask Claude to read the
+  file, so keep anything Claude must always see within the cap". PreCompact
+  stdout is the exception. `guard deliver` holds its delivery under it
+  (`deliver::MAX_CONTEXT_CHARS`).
 - **A hook's channels differ by reader, and Stop carries both.**
   `systemMessage` is the operator's and `hookSpecificOutput.additionalContext`
   is the model's, and on Stop each arrives. Pick by who must act: a
@@ -479,7 +500,14 @@ at work, which can show either one wrong.
   cut, `validate::rules::ON_DEMAND_CUT`, counted the same way.
 - **Path-scoped rules:** `.claude/rules/**/*.md`; with `paths:` frontmatter (glob,
   brace expansion) they load only on matching files; without `paths:` they load
-  every session. The page says nothing of a `paths:` that scopes nothing, so
+  every session. One "loads when Claude uses the Read, Write, or Edit tool on a
+  matching file", and on a Bash command that counts as a read, such as `cat` of
+  a single file. A project rule's patterns are relative to the directory holding
+  its `.claude`, so a session in one worktree loads none for a file in a sibling
+  worktree. "A subagent in its own worktree takes the instruction files it
+  starts with from your main conversation", and under `.claude/worktrees/` it
+  loads neither the `CLAUDE.md` nor the `.claude/rules/` at that worktree's root
+  (/en/worktrees). The page says nothing of a `paths:` that scopes nothing, so
   harnex reads one whose globs, each with a trailing `/**` removed, leave
   nothing or only `**` as no `paths:` at all — the reading that counts and
   judges such a rule as always-loaded — while `["**", "src/**"]` waits for a

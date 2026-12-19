@@ -1,20 +1,28 @@
-//! What the shipped PreToolUse arm does with an oracle it cannot use.
+//! What the shipped PreToolUse arms do with an oracle they cannot use.
 //!
 //! A PreToolUse exit of 2 blocks the agent's action, and it is also what an
-//! argument parser exits on, so the arm stands between the two: a project
-//! whose oracle predates this subcommand would otherwise have every command
-//! it ran refused. The arm is exercised through the template, which is what
-//! adopters receive; this repository's copy is held byte-identical to it by
-//! `adopted_scaffold_matches_templates`.
+//! argument parser exits on, so each arm stands between the two: a project
+//! whose oracle predates the arm's subcommand would otherwise have every tool
+//! call it fronts refused. Both arms answer to one probe contract, so every
+//! case runs over each. They are exercised through the templates, which is
+//! what adopters receive; this repository's copies are held byte-identical to
+//! them by `adopted_scaffold_matches_templates`.
 
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-fn arm() -> PathBuf {
+/// Each arm, and the tag its own skip notice opens with.
+const ARMS: [(&str, &str); 2] = [
+    ("check-floor.sh", "floor-check skipped"),
+    ("deliver-instructions.sh", "instruction delivery skipped"),
+];
+
+fn arm(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins/harnex/templates/common/check-floor.sh")
+        .join("../../plugins/harnex/templates/common")
+        .join(name)
 }
 
 /// A stand-in oracle: `body` runs for every invocation, so a case decides
@@ -43,9 +51,9 @@ fn bash() -> PathBuf {
         .expect("no bash on PATH")
 }
 
-fn run(path: &str, cwd: &Path) -> Output {
+fn run(name: &str, path: &str, cwd: &Path) -> Output {
     Command::new(bash())
-        .arg(arm())
+        .arg(arm(name))
         .current_dir(cwd)
         .env("PATH", path)
         .output()
@@ -57,9 +65,9 @@ fn run(path: &str, cwd: &Path) -> Output {
 const TOOL_CALL: &str =
     r#"{"tool_name":"Bash","tool_input":{"command":"git commit --no-verify -m x"}}"#;
 
-fn run_with_stdin(path: &str, cwd: &Path, input: &str) -> Output {
+fn run_with_stdin(name: &str, path: &str, cwd: &Path, input: &str) -> Output {
     let mut child = Command::new(bash())
-        .arg(arm())
+        .arg(arm(name))
         .current_dir(cwd)
         .env("PATH", path)
         .stdin(Stdio::piped())
@@ -78,13 +86,15 @@ fn run_with_stdin(path: &str, cwd: &Path, input: &str) -> Output {
 
 #[test]
 fn an_absent_oracle_leaves_the_tool_call_alone() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let output = run("", dir.path());
-    assert_eq!(output.status.code(), Some(0));
-    assert!(
-        output.stdout.is_empty() && output.stderr.is_empty(),
-        "and says nothing about it"
-    );
+    for (name, _) in ARMS {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let output = run(name, "", dir.path());
+        assert_eq!(output.status.code(), Some(0), "{name}");
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{name} says nothing about it"
+        );
+    }
 }
 
 #[test]
@@ -96,23 +106,25 @@ fn an_oracle_without_this_subcommand_leaves_the_tool_call_alone() {
         "if [ \"${1:-}\" = --help ]; then exit 0; fi\n\
          echo \"error: unrecognized subcommand\" >&2; exit 2",
     );
-    let output = run(&path, dir.path());
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "a parser's usage error is not a floor violation"
-    );
-    assert!(
-        output.stdout.is_empty() && output.stderr.is_empty(),
-        "and says nothing: an oracle predating the subcommand is the ordinary \
-         state this arm exists for, not a fault to report on every tool call"
-    );
+    for (name, _) in ARMS {
+        let output = run(name, &path, dir.path());
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{name}: a parser's usage error is not a refusal"
+        );
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{name} says nothing: an oracle predating the subcommand is the ordinary \
+             state this arm exists for, not a fault to report on every tool call"
+        );
+    }
 }
 
 /// The state `command -v` cannot tell from a working oracle: a version
 /// manager's shim with no version selected, a dangling symlink, an install cut
-/// short. The floor is down and the operator has every reason to believe it is
-/// standing, so this is the one skip the arm spends a notice on.
+/// short. The arm's guard is down and the operator has every reason to
+/// believe it is standing, so this is the one skip the arm spends a notice on.
 ///
 /// On stdout, as the control JSON the runtime reads from a hook that exits 0.
 /// A hook's stderr is read only where it exits 2, so the same words written
@@ -120,24 +132,26 @@ fn an_oracle_without_this_subcommand_leaves_the_tool_call_alone() {
 #[test]
 fn an_oracle_that_does_not_run_says_so_on_the_operators_channel() {
     let (dir, path) = with_oracle("exit 1");
-    let output = run(&path, dir.path());
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "an unusable oracle is still not a floor violation"
-    );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let notice: serde_json::Value =
-        serde_json::from_str(stdout.trim()).unwrap_or_else(|e| panic!("{stdout:?}: {e}"));
-    let message = notice["systemMessage"].as_str().unwrap_or_default();
-    assert!(
-        message.contains("floor-check skipped"),
-        "silence here reads as a standing floor: {stdout}"
-    );
-    assert!(
-        message.contains(&path),
-        "and names which binary, since the operator has more than one: {stdout}"
-    );
+    for (name, tag) in ARMS {
+        let output = run(name, &path, dir.path());
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{name}: an unusable oracle is still not a refusal"
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let notice: serde_json::Value =
+            serde_json::from_str(stdout.trim()).unwrap_or_else(|e| panic!("{stdout:?}: {e}"));
+        let message = notice["systemMessage"].as_str().unwrap_or_default();
+        assert!(
+            message.contains(tag),
+            "{name}: silence here reads as a guard standing: {stdout}"
+        );
+        assert!(
+            message.contains(&path),
+            "{name} names which binary, since the operator has more than one: {stdout}"
+        );
+    }
 }
 
 /// A path is interpolated into that JSON, and a directory name may hold any
@@ -154,25 +168,27 @@ fn a_path_that_could_break_the_json_does_not() {
     std::fs::write(&stub, "#!/bin/sh\nexit 1\n").expect("write stub");
     std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
 
-    let output = run(&bin.display().to_string(), dir.path());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let notice: serde_json::Value =
-        serde_json::from_str(stdout.trim()).unwrap_or_else(|e| panic!("{stdout:?}: {e}"));
-    let message = notice["systemMessage"].as_str().expect("a string");
-    assert!(
-        message.contains("say \"hi\"\\ok"),
-        "what only needs escaping survives it: {message:?}"
-    );
-    assert!(
-        !message.chars().any(|c| (c as u32) < 0x20),
-        "what a string body cannot carry at all is gone: {message:?}"
-    );
+    for (name, _) in ARMS {
+        let output = run(name, &bin.display().to_string(), dir.path());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let notice: serde_json::Value =
+            serde_json::from_str(stdout.trim()).unwrap_or_else(|e| panic!("{stdout:?}: {e}"));
+        let message = notice["systemMessage"].as_str().expect("a string");
+        assert!(
+            message.contains("say \"hi\"\\ok"),
+            "{name}: what only needs escaping survives it: {message:?}"
+        );
+        assert!(
+            !message.chars().any(|c| (c as u32) < 0x20),
+            "{name}: what a string body cannot carry at all is gone: {message:?}"
+        );
+    }
 }
 
 /// Both probes run before the oracle does, and the oracle reads the tool call
 /// off stdin. A probe that consumed it, or a redirection that replaced it,
-/// would hand the floor an empty command — and a floor shown no command has
-/// nothing to refuse.
+/// would hand the oracle an empty event — a floor shown no command has nothing
+/// to refuse, and a delivery shown no file has nothing to deliver.
 #[test]
 fn the_probes_leave_stdin_for_the_oracle() {
     // A real oracle answers either `--help` from its parser without reading
@@ -188,33 +204,54 @@ fn the_probes_leave_stdin_for_the_oracle() {
          read -r line\n\
          case \"$line\" in *--no-verify*) exit 2 ;; \"\") exit 3 ;; *) exit 4 ;; esac",
     );
-    let output = run_with_stdin(&path, dir.path(), TOOL_CALL);
-    assert_eq!(
-        output.status.code(),
-        Some(2),
-        "the oracle read the whole tool call off stdin; 3 is a stdin already \
-         spent by a probe, 4 is one that arrived altered"
-    );
+    for (name, _) in ARMS {
+        let output = run_with_stdin(name, &path, dir.path(), TOOL_CALL);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{name}: the oracle read the whole tool call off stdin; 3 is a stdin \
+             already spent by a probe, 4 is one that arrived altered"
+        );
+    }
 }
 
+/// `exec` hands the oracle the arm's process, so whatever it answers — a
+/// floor's block on stderr with exit 2, a delivery on stdout — is the arm's
+/// answer unchanged.
 #[test]
-fn a_block_from_the_oracle_reaches_the_runtime_intact() {
+fn the_oracle_s_answer_reaches_the_runtime_intact() {
     let (dir, path) = with_oracle(
         "if [ \"${3:-}\" = --help ]; then exit 0; fi\n\
-         echo '✗ floor-integrity: the reason' >&2\nexit 2",
+         echo '{\"answer\":1}'\necho '✗ the reason' >&2\nexit 2",
     );
-    let output = run(&path, dir.path());
-    assert_eq!(output.status.code(), Some(2), "the block passes through");
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("floor-integrity"),
-        "with its reason"
-    );
+    for (name, _) in ARMS {
+        let output = run(name, &path, dir.path());
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{name}: the exit passes through"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "{\"answer\":1}\n",
+            "{name}: and stdout"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("the reason"),
+            "{name}: and stderr"
+        );
+    }
 }
 
 #[test]
 fn an_allowance_from_the_oracle_passes_through_silently() {
     let (dir, path) = with_oracle("exit 0");
-    let output = run(&path, dir.path());
-    assert_eq!(output.status.code(), Some(0));
-    assert!(output.stdout.is_empty() && output.stderr.is_empty());
+    for (name, _) in ARMS {
+        let output = run(name, &path, dir.path());
+        assert_eq!(output.status.code(), Some(0), "{name}");
+        assert!(
+            output.stdout.is_empty() && output.stderr.is_empty(),
+            "{name}"
+        );
+    }
 }

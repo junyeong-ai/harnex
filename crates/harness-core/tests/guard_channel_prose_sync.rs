@@ -35,13 +35,16 @@ const CHANNEL_RESTATEMENTS: [&str; 1] = [".claude/rules/guard.md"];
 /// the writers: each reports where the binary could not — because it never
 /// ran, or because it was never reached — and an arm on another channel
 /// reports to no one.
-const OWNER: [&str; 9] = [
+const OWNER: [&str; 12] = [
     "crates/harness-core/src/guard/mod.rs",
     "crates/harness-cli/src/commands/guard.rs",
     "crates/harness-cli/tests/guard_floor.rs",
-    "crates/harness-core/tests/floor_arm.rs",
+    "crates/harness-cli/tests/guard_deliver.rs",
+    "crates/harness-core/tests/guard_arms.rs",
     "hooks/check-floor.sh",
     "plugins/harnex/templates/common/check-floor.sh",
+    "hooks/deliver-instructions.sh",
+    "plugins/harnex/templates/common/deliver-instructions.sh",
     "crates/harness-core/tests/runner_arm.rs",
     "hooks/_runner.sh",
     "plugins/harnex/templates/common/_runner.sh",

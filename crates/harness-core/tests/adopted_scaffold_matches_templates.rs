@@ -39,7 +39,7 @@ use harness_core::scaffold::{Artifact, Content, ScaffoldManifest};
 const AUTHORED: &[&str] = &[];
 
 /// Adopted machinery held to its scaffold templates.
-const ADOPTED_ARTIFACT_COUNT: usize = 8;
+const ADOPTED_ARTIFACT_COUNT: usize = 9;
 
 /// The `merge` fragments this repo has adopted into `.claude/settings.json`.
 ///

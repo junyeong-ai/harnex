@@ -71,8 +71,8 @@ pub use harness::{
 pub use intervention::{Intervention, InterventionFacts, InterventionKind};
 pub use prompt::{PromptFacts, RepeatedBlock, Repetition};
 pub use record::{
-    ASSET_TOOL_KEYS, Authorship, Citation, Compaction, Coverage, EDIT_TOOLS, TokenUse, ToolUse,
-    asset_of,
+    ASSET_TOOL_KEYS, Authorship, Citation, Compaction, Coverage, EDIT_TOOLS, READ_TOOL, TokenUse,
+    ToolUse, asset_of, entered_in_last_window,
 };
 pub use repository::{CommitFate, CommitOutcome, HarnessState, RepositoryFacts};
 pub use rework::{PostCommitReedit, ReworkFacts};

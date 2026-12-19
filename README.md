@@ -220,6 +220,11 @@ harnex lifecycle retire [--window N]
 harnex guard floor                                    # PreToolUse / PreSkillShellCommand:
                                                       # blocks hook-skipping git commands
                                                       # and protected-path writes
+harnex guard deliver                                  # PreToolUse on Read|Edit|Write|
+                                                      # MultiEdit: a subagent gets the
+                                                      # path-scoped rules of the file it
+                                                      # opens that did not load for it
+                                                      # (never blocks)
 harnex guard telemetry-emit                           # PostToolUse: record a harness-element
                                                       # invocation (silent, never blocks)
 
@@ -300,6 +305,25 @@ scope, not Claude's runtime loading limits. This is not Claude's memory
 runtime: imports, memory exclusions, user memory, output styles, a Project
 instructions value other than the default, hooks and lifecycle orchestration
 remain the caller's responsibility.
+
+`guard deliver` loads path-scoped rules where Claude Code does not. The runtime
+matches a rule's `paths:` below the directory holding its `.claude`, so a
+session working in a worktree that dispatches a subagent into a worktree of its
+own gives it none of the rules that cover the files there. Wired as a
+PreToolUse hook on `Read|Edit|Write|MultiEdit`, it resolves the file as
+`context resolve` does, reads the subagent's own transcript for what its
+context already holds, and adds each path-scoped rule and nested memory file
+that has not entered it, as Claude Code would load it. It arrives next to the
+call's result, so a file read before it is edited is edited under its rules.
+One hook message carries 10,000 characters; what does not fit is named and
+left to a later call, or to the subagent's own `Read` where a single file is
+longer than that. The main thread is left to the runtime, and so is what every
+session loads at launch. Adopting it takes the binary and one settings entry,
+running `hooks/deliver-instructions.sh` as every scaffold wires it, and no
+`harness.toml`. It never blocks a call: a failure the operator can act on is a
+notice to them, and any other is silent. `session facts` reports, under
+`delivery`, how many of the instructions that load with each window's edited
+files had entered it before the edit, the main thread and subagents apart.
 
 `baseline save` records what the window was measured under as well as what it
 measured: the build, the paragraph floor, and — where the window was scoped to

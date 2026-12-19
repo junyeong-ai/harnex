@@ -28,7 +28,8 @@ governs:
 | `baseline` | frozen rates, the refusal to compare overlapping windows,
   which rates a comparison will withhold, and the trend that lays one
   scope's windows side by side without subtracting |
-| `discovery` | the roots, absolute and deduplicated |
+| `discovery` | the roots, absolute and deduplicated, and where a subagent's
+  transcript lies |
 
 Each module doc argues its own refusals. Read the doc before changing the
 behaviour it argues for; do not restate it here.
