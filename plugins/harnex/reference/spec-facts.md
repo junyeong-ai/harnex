@@ -12,17 +12,20 @@ before a guard rests on a fact from it.
   SessionStart, SessionEnd, Setup, UserPromptSubmit, UserPromptExpansion,
   PreSkillShellCommand, PreToolUse, PostToolUse, PostToolUseFailure,
   PostToolBatch,
-  PermissionRequest, PermissionDenied, Stop, StopFailure, SubagentStart,
-  SubagentStop, Notification, MessageDisplay, PreCompact, PostCompact,
+  PermissionRequest, PermissionDenied, Stop, StopFailure, Interrupt,
+  SubagentStart, SubagentStop, Notification, MessageDisplay, PreCompact,
+  PostCompact,
   PreModelSwitch, PostModelSwitch,
   InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged,
   WorktreeCreate, WorktreeRemove, TaskCreated, TaskCompleted, TeammateIdle,
   Elicitation, ElicitationResult.
   <!-- harnex-managed:end spec-facts-hook-events -->
-- **Only exit 2 blocks.** Exit 1 and every other code report an error and let
-  the action through. Nobody sees what a hook that exits 0 writes to stderr.
-  After `PostToolUse` the tool has already run, so exit 2 there only tells
-  Claude.
+- **Only exit 2 blocks, and only on an event that can be blocked.** Exit 1 and
+  every other code report an error and let the action through. After
+  `PostToolUse` the tool has already run, so exit 2 there only tells Claude, and
+  on others, such as `Interrupt`, it does nothing: the page's table of exit code
+  2 per event says which. What a hook that exits 0 writes to stderr goes to the
+  debug log alone.
 - **A hook that reaches its timeout blocks nothing.** The call goes ahead, so a
   guard that becomes slow enough stops guarding. `onFailure: "block"` (2.1.295)
   makes a failure or a timeout act as exit 2. It does nothing on `Stop`,
@@ -56,8 +59,9 @@ before a guard rests on a fact from it.
 - **Write `additionalContext` as facts, not as instructions.** Text that reads
   like a system command can trigger Claude's defence against injected prompts,
   and Claude then shows it to the operator instead of using it.
-- **`if` is evaluated on the tool events, the permission events and
-  `PreSkillShellCommand`.** On any other event a hook that sets it never runs.
+- **`if` is evaluated on `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+  `PermissionRequest`, `PermissionDenied` and `PreSkillShellCommand`.** On any
+  other event a hook that sets it never runs.
   `once` is ignored in a settings file.
 - **A command that a skill injects as it loads** (`` !`cmd` ``) fires
   `PreSkillShellCommand` (2.1.332) and not `PreToolUse`. Wire a check on shell
