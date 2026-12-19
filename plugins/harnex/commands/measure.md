@@ -251,6 +251,14 @@ attaching, the always-loaded set among it. Read the files its rows name before
 calling a paragraph uninstalled: a paragraph retyped in another language can
 be an always-loaded rule file, in force the whole time.
 
+**Then ask whether it belongs to this project at all.** Under `--project`, a
+paragraph can recur because the operator types it in every repository they
+work in — a way of working rather than a constraint of this code. Look for it
+in `harnex session facts` run without `--project`: one that recurs in other
+projects' sessions too belongs in the operator's own memory
+(`~/.claude/CLAUDE.md`) or output style, and is tagged `report`. A project
+rule would install it once per repository and still miss the next one.
+
 **Then report what survived as candidates — and record nothing.** What is
 left is a candidate for the promotion gate the harness's governance rule sets:
 an `across_sessions` paragraph the reading above found to be a constraint, in

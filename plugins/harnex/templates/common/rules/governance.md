@@ -37,6 +37,12 @@ keeps typing, in the transcripts through `harnex session facts`. Recurrence is
 judged by the reader who finds the second sighting, so one claim in two
 wordings is still one lesson seen twice.
 
+A promoted lesson replaces the text that already owns its subject rather than
+landing beside it, and it lands where the files it governs load it:
+`harnex context resolve <paths>` names the instruction files a read of those
+paths brings in, so a lesson placed in one of them reaches that work and no
+other. A home chosen by judgment is one the next pass moves it out of.
+
 Do not record lessons in always-loaded memory — that pays context cost every
 session for a candidate that has not earned a rule yet.
 
@@ -70,6 +76,13 @@ so it clears a HIGHER bar: the four above PLUS
    test, not as hand-authored control flow.
 7. **Human-approved** — a person signs off; an enforced guardrail that
    misfires blocks real work, so it is never promoted by the model alone.
+
+**Either kind names its exit.** The body of the commit that lands it states
+the failure it targets and the measurement that will decide whether it stays
+— what it caught over a stated window, read from git, telemetry or the
+transcripts. It is not rewritten until that measurement reads: a control
+redesigned within hours of its last version was judged on no evidence either
+time, and one with no exit only accumulates.
 
 ## Surfacing candidates (the loop)
 

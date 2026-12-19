@@ -69,6 +69,11 @@ no lens can reach if the file is not open.
    judgment is reported, never edited: that citation is the author's own
    opt-out. A pre-existing finding is reported, never edited
    ([file: .claude/skills/review-lenses/SKILL.md § What a finding blocks]).
+   A fix covers every site of the cause its finding names — the callers, the
+   sibling branches, every spelling of the same condition — and records them
+   as a `- sites:` bullet beneath the finding's row; a site that only shares
+   the pattern stays out. A fix written for the witnessed case alone is the
+   one the next pass finds again, one case over.
 5. **Run the project's fast gate over the pass's fixes.** A failure is triaged
    to the offending fix, which is undone by applying the inverse of the edit
    that produced it — the loop knows exactly what it changed, and no git
@@ -127,6 +132,17 @@ costs more than it catches. Every convergence report carries a
 `Terminal verify:` line — the reviewer's verdict, or the skip with its
 reason. The state is never implicit.
 
+**Run the project's full gate beside it.** When the reviewer is dispatched,
+start the gate that CI or the landing step runs over the same files, and read
+both results before the first fix that follows. A failure only the full gate
+finds belongs to this round: found after the review, it costs another. The
+report carries a `Full gate:` line — its verdict, or that the project runs no
+gate beyond the fast one.
+
+<!-- harnex-fill: the full gate the terminal pass runs beside the reviewer —
+     the command CI or the landing step runs — named here and granted in
+     allowed-tools above, or "none beyond the fast gate" -->
+
 **A completion is not a result.** A reviewer that found nothing says so in
 the close its contract mandates; a spawn that finished without a report did
 not run the walk, and it satisfies "no Critical or Blocker" the same way a
@@ -152,8 +168,10 @@ fixed and verified, the loop ends disputed and hands it to the operator
 ## Report
 
 Per iteration: the coverage, the findings by severity, what was fixed, and what
-the next pass reads. At the end: converged or why not, the `Terminal verify:`
-line, the fixes made after the terminal read and the pass that verified them,
-and every finding still open. Write nothing outside the files the fixes
-touch — persistence of residual findings belongs to whatever invoked this, not
-to the loop.
+the next pass reads. At the end: converged or why not, the state it converged
+on — `git rev-parse HEAD` and the files `git status --short` lists, since a
+change after it is outside the convergence — the `Terminal verify:` and
+`Full gate:` lines, the fixes made after the terminal read and the pass that
+verified them, and every finding still open. Write nothing outside the files
+the fixes touch — persistence of residual findings belongs to whatever invoked
+this, not to the loop.

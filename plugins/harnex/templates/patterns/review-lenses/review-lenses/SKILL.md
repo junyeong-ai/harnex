@@ -43,6 +43,33 @@ its severity, as follow-up. The loop never fixes it and never counts it
 toward convergence — folding it in widens the change, and every file it adds is
 one more the passes and the terminal read must cover.
 
+## A blocking finding names its harm
+
+A witness shows that a defect is real; a harm says why it may stop the
+change. A Critical or Blocker names one harm from this list, with the party it
+reaches, the input and the wrong result. A finding that names none is Major at
+most, however sure its witness:
+
+| Harm | The change would |
+|---|---|
+| `user` | give a person using the product a wrong result, or lose their work |
+| `data` | corrupt or expose data, or widen what a permission or credential reaches |
+| `release` | break the build, a release, a deploy or a migration |
+| `contract` | break an interface, schema or approved decision another party relies on |
+| `instruction` | ship an instruction or claim that, followed as written, leads an agent or a person into one of the harms above |
+
+<!-- harnex-fill: harms this project adds — a regulated record, a published
+     SLA, a cost ceiling — or "none observed yet — the five above" -->
+
+Wording, formatting, a record's shape, a plan's prose and a test that guards
+nothing a reader relies on reach no party, so they are Minor. `instruction`
+is no wider door for them: it holds only where the harm it leads to would
+qualify on its own, and the finding names that harm too.
+
+The list is closed so a finding can be checked by exact match: whatever reads
+the findings treats a blocking one without a harm as malformed, rather than
+weighing its prose.
+
 ## Authorities
 
 An authority is something other than the reviewing context that can confirm a
@@ -153,12 +180,13 @@ second one.
 ## Finding format
 
 ```
-- **[<severity>]** path:line — <what is wrong> [<authority-id>|judgment]
+- **[<severity>]** path:line — <what is wrong> [<authority-id>|judgment] harm:<harm>
 ```
 
 The citation is a bare id from the authorities column — any source, its
-prefix left to lens anchors — or `judgment`. For a Critical or Blocker,
-`<what is wrong>` names its witness.
+prefix left to lens anchors — or `judgment`. `harm:` is a Critical or
+Blocker's, from the harm list, and absent below them. For a Critical or
+Blocker, `<what is wrong>` names its witness and the party the harm reaches.
 
 ## Default lenses
 
