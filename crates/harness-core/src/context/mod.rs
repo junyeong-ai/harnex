@@ -614,7 +614,8 @@ pub(crate) struct ReadLoads {
 }
 
 /// Every name a read of each of a project's files goes by: the one it is
-/// listed under and, for a link within the repository, the file's it leads to.
+/// listed under and, where that passes a link within the repository, the one
+/// of the file it leads to.
 pub(crate) struct ReadNames {
     names: Vec<String>,
     /// The file each name reads, as an index into those given.
@@ -629,9 +630,20 @@ impl ReadNames {
         let root = &checkout.project;
         let mut names = files.to_vec();
         let mut named: Vec<usize> = (0..files.len()).collect();
+        // Where each directory leads, resolved once for all it holds.
+        let mut directories: HashMap<&Path, Option<PathBuf>> = HashMap::new();
         for (file, listed) in files.iter().enumerate() {
+            let listed_path = Path::new(listed);
             let path = root.join(listed);
-            if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_symlink()) {
+            let directory = listed_path.parent().unwrap_or(Path::new(""));
+            let linked = directories
+                .entry(directory)
+                .or_insert_with(|| {
+                    let written = root.join(directory);
+                    written.canonicalize().ok().filter(|real| *real != written)
+                })
+                .is_some();
+            if !linked && !path.is_symlink() {
                 continue;
             }
             let Ok(real) = path.canonicalize() else {

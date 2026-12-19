@@ -718,7 +718,7 @@ impl PathsReachAuditor {
                     "`{piece}` loads this rule for no file until one matches it: point it at the \
                      files the rule governs, or remove it if they are gone. The project's files \
                      are those git tracks or would track, so a file `.gitignore` excludes is not \
-                     one"
+                     one, and a name through more than one link is not looked for"
                 )),
             })
             .collect()

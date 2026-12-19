@@ -439,6 +439,26 @@ fn over_budget(cfg: &Config, root: &Path) -> Vec<(String, Severity, String)> {
         .collect()
 }
 
+/// A rule can name what lies under a linked directory by the link, and a file
+/// opened by that name loads it.
+#[test]
+fn first_read_budget_counts_a_rule_scoped_through_a_linked_directory() {
+    let (tmp, cfg) = first_read_project(Some(200));
+    write(&tmp.path().join("lib/x.rs"), "");
+    std::os::unix::fs::symlink("lib", tmp.path().join("alias")).unwrap();
+    write(
+        &tmp.path().join(".claude/rules/linked.md"),
+        &format!(
+            "---\npaths: [\"alias/**/*.rs\"]\n---\n{}\n",
+            "R".repeat(5000)
+        ),
+    );
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    let over = over_first_read(&outcome);
+    let heaviest = tmp.path().join("alias/x.rs");
+    assert_eq!(over[0].0, heaviest.to_str().unwrap(), "{over:#?}");
+}
+
 /// The severities of both budgets' findings, the one every session holds
 /// first.
 fn budget_severities(cfg: &Config, root: &Path) -> [Option<Severity>; 2] {
@@ -963,6 +983,16 @@ fn check_names_each_paths_entry_that_reaches_no_project_file() {
     write(&tmp.path().join("notes/b.md"), "");
     let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
     assert!(unmatched(&outcome).is_empty(), "{:#?}", outcome.findings);
+
+    std::os::unix::fs::symlink("src", tmp.path().join("app")).unwrap();
+    write(
+        &tmp.path().join(".claude/rules/web.md"),
+        "---\npaths: [\"app/*.ts\", \"app/*.rs\"]\n---\n# Web\n",
+    );
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    let reported = unmatched(&outcome);
+    assert_eq!(reported.len(), 1, "{reported:#?}");
+    assert!(reported[0].1.contains("`app/*.rs`"), "{}", reported[0].1);
 }
 
 /// The governs arm ignores `--since`: the defect is created by a change to a

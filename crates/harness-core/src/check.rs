@@ -650,14 +650,46 @@ impl<'a> ProjectChecker<'a> {
     /// tracked file deleted from the tree, and none is a file Claude Code
     /// reads — less a file whose path holds a line terminator, which no
     /// reading of `paths:` answers for (`path_globs::is_answerable`).
+    ///
+    /// A file below a link to a directory of the project is listed by its name
+    /// through the link as well: git lists the link alone, and a session can
+    /// open the file, and a rule scope it, by either name. A name through a
+    /// second link is left out.
     fn project_files(&self) -> std::result::Result<Vec<String>, git::Failure> {
-        Ok(git::owned_files(self.working_dir, &[])?
-            .iter()
-            .filter(|path| std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_dir()))
-            .filter_map(|file| file.strip_prefix(self.working_dir).ok()?.to_str())
-            .filter(|file| path_globs::is_answerable(file))
-            .map(str::to_string)
-            .collect())
+        let mut files = Vec::new();
+        let mut links = Vec::new();
+        for path in git::owned_files(self.working_dir, &[])? {
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            let name = path.strip_prefix(self.working_dir).ok();
+            let Some(name) = name.and_then(Path::to_str) else {
+                continue;
+            };
+            if meta.is_dir() || !path_globs::is_answerable(name) {
+                continue;
+            }
+            if meta.is_symlink() && path.is_dir() {
+                links.push((name.to_string(), path.canonicalize()));
+            }
+            files.push(name.to_string());
+        }
+        let root = self.working_dir.canonicalize();
+        let mut through_links = Vec::new();
+        for (link, target) in &links {
+            let (Ok(root), Ok(target)) = (&root, target) else {
+                continue;
+            };
+            let Ok(target) = target.strip_prefix(root) else {
+                continue;
+            };
+            through_links.extend(files.iter().filter_map(|file| {
+                let below = Path::new(file).strip_prefix(target).ok()?.to_str()?;
+                Some(format!("{link}/{below}"))
+            }));
+        }
+        files.extend(through_links);
+        Ok(files)
     }
 
     /// Every project skill an agent preloads can be preloaded. Shares the
