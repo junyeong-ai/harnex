@@ -45,6 +45,7 @@ wire_enum! {
         LifecycleGitFailure => "LIFECYCLE_GIT_FAILURE",
         GovernsQueryUnresolvable => "GOVERNS_QUERY_UNRESOLVABLE",
         ContextTargetInvalid => "CONTEXT_TARGET_INVALID",
+        ContextPageMissing => "CONTEXT_PAGE_MISSING",
         SessionRootUnreadable => "SESSION_ROOT_UNREADABLE",
         SessionCoverageBelowFloor => "SESSION_COVERAGE_BELOW_FLOOR",
         SessionWindowUnattributed => "SESSION_WINDOW_UNATTRIBUTED",
@@ -137,6 +138,9 @@ pub enum Error {
     #[error("context target {:?} refused: {message}", .location.path)]
     ContextTargetInvalid { location: Location, message: String },
 
+    #[error("there is no page {number}; the text has {pages}, counted from 1")]
+    ContextPageMissing { number: usize, pages: usize },
+
     #[error("session root {path} unreadable: {message}")]
     SessionRootUnreadable { path: PathBuf, message: String },
 
@@ -199,6 +203,7 @@ impl Error {
             Self::LifecycleGitFailure { .. } => ErrorCode::LifecycleGitFailure,
             Self::GovernsQueryUnresolvable { .. } => ErrorCode::GovernsQueryUnresolvable,
             Self::ContextTargetInvalid { .. } => ErrorCode::ContextTargetInvalid,
+            Self::ContextPageMissing { .. } => ErrorCode::ContextPageMissing,
             Self::SessionRootUnreadable { .. } => ErrorCode::SessionRootUnreadable,
             Self::SessionCoverageBelowFloor { .. } => ErrorCode::SessionCoverageBelowFloor,
             Self::SessionWindowUnattributed { .. } => ErrorCode::SessionWindowUnattributed,
@@ -228,6 +233,9 @@ impl Error {
             }
             Self::ContextTargetInvalid { .. } => Some(
                 "name each file the work touches, relative to the project or absolute, inside a repository",
+            ),
+            Self::ContextPageMissing { .. } => Some(
+                "start at page 1: the text may have changed since the page that named this one",
             ),
             Self::PathSymlinkRefused { .. } => {
                 Some("delete the symlink or write to a non-symlink path")

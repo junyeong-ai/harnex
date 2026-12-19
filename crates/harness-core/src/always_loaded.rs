@@ -327,16 +327,17 @@ fn walk_under(
             read.counted = walk.counted.clone();
             read.on_read = true;
             read.memory_file(path, *kind, 0);
-            read.members
+            read.loaded.into_iter().map(|file| file.member).collect()
         })
         .collect();
 
     let Walk {
-        mut members,
+        loaded,
         unmeasured,
         punctuated,
         ..
     } = walk;
+    let mut members: Vec<Member> = loaded.into_iter().map(|file| file.member).collect();
     members.sort_by(|a, b| b.chars.cmp(&a.chars).then_with(|| a.path.cmp(&b.path)));
     let set = AlwaysLoaded {
         total_chars: members.iter().map(|m| m.chars).sum(),
@@ -346,6 +347,41 @@ fn walk_under(
         punctuated_imports: punctuated.into_iter().collect(),
     };
     Ok((set, added))
+}
+
+/// What `reads` put into a session beyond what `held` put there, in the order
+/// they load: each memory file with every file its imports reach, canonical,
+/// with its text as the runtime injects it — the body past its frontmatter,
+/// trimmed, and a `CLAUDE.md`'s or `AGENTS.md`'s without its top-level comment
+/// blocks. That is the text a transcript records a window receiving for the
+/// file, so where the reading here departs from the runtime's, a file that
+/// entered reads as one that did not, and never the other way round.
+///
+/// `project` is the directory whose settings apply, and both lists hold paths
+/// under the repository it lies in.
+pub(crate) fn injected(
+    project: &Path,
+    held: &[(PathBuf, MemberKind)],
+    reads: &[(PathBuf, MemberKind)],
+) -> Result<Vec<(PathBuf, String)>> {
+    let project = canonical_root(project)?;
+    let settings = ProjectSettings::read(&project)?;
+    let top = checkout_top(&project).unwrap_or(&project);
+    let mut walk = Walk::new(top, &project, &settings);
+    walk.on_read = true;
+    for (path, kind) in held {
+        walk.memory_file(path, *kind, 0);
+    }
+    let held = walk.loaded.len();
+    for (path, kind) in reads {
+        walk.memory_file(path, *kind, 0);
+    }
+    Ok(walk
+        .loaded
+        .into_iter()
+        .skip(held)
+        .map(|file| (file.target, file.text))
+        .collect())
 }
 
 /// Whether `dir` is the top of a repository: it holds `.git` — the directory,
@@ -698,6 +734,14 @@ fn canonical_root(root: &Path) -> Result<PathBuf> {
     })
 }
 
+/// A member the walk counted, with the text it counts.
+struct LoadedFile {
+    member: Member,
+    /// Canonical.
+    target: PathBuf,
+    text: String,
+}
+
 struct Walk<'a> {
     /// The repository's top, canonical, so a member's content is the
     /// repository's exactly when its own canonical path starts with this.
@@ -723,7 +767,7 @@ struct Walk<'a> {
     /// name is the nearest level's.
     listed: HashSet<PathBuf>,
     agents: HashSet<String>,
-    members: Vec<Member>,
+    loaded: Vec<LoadedFile>,
     /// Ordered as the result lists them, which also makes each insert a
     /// lookup rather than a scan of everything named so far.
     unmeasured: BTreeSet<Unmeasured>,
@@ -746,7 +790,7 @@ impl<'a> Walk<'a> {
             examined: BTreeSet::new(),
             listed: HashSet::new(),
             agents: HashSet::new(),
-            members: Vec::new(),
+            loaded: Vec::new(),
             unmeasured: BTreeSet::new(),
             punctuated: BTreeSet::new(),
             on_read: false,
@@ -791,10 +835,14 @@ impl Walk<'_> {
             self.unmeasured(kind, name, UnmeasuredReason::OutsideProject);
             return false;
         }
-        self.members.push(Member {
-            kind,
-            path: name,
-            chars: text.chars().count(),
+        self.loaded.push(LoadedFile {
+            member: Member {
+                kind,
+                path: name,
+                chars: text.chars().count(),
+            },
+            target: target.to_path_buf(),
+            text: text.to_owned(),
         });
         true
     }
@@ -1124,24 +1172,6 @@ impl Written {
     fn tokens(&self) -> impl Iterator<Item = (usize, &str)> {
         self.ats.iter().map(|&at| (at, &self.text[at + 1..]))
     }
-}
-
-/// A memory file's text as the runtime injects it into a context window: the
-/// body past its frontmatter, trimmed, with the top-level comment blocks of a
-/// file named as a `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` removed. It
-/// is what a transcript records a window receiving for that file — the text a
-/// rule's attachment carries is its body, and a `CLAUDE.md`'s has lost those
-/// comments — so where the reading here departs from the runtime's, a file
-/// that entered reads as one that did not, and never the other way round.
-pub(crate) fn injected_text(path: &Path, content: &str) -> String {
-    let (_, body) = frontmatter::split(content);
-    let memory = path.file_name().is_some_and(|name| {
-        SESSION_CLAUDE_NAMES
-            .iter()
-            .chain(AGENTS_MEMORY_NAMES)
-            .any(|known| Path::new(known).file_name() == Some(name))
-    });
-    runtime_trim(&read_memory(body, memory).text).to_string()
 }
 
 /// `body` as the runtime injects it, and the imports it names. With
@@ -2009,24 +2039,44 @@ mod tests {
     }
 
     /// The shapes a transcript records for each: a rule's body from the line
-    /// after its frontmatter's blank line, and a nested `CLAUDE.md` without
-    /// the comment blocks its file holds.
+    /// after its frontmatter's blank line, a nested `CLAUDE.md` without the
+    /// comment blocks its file holds, and the file it imports beside it.
     #[test]
-    fn injected_text_is_what_a_window_records_receiving_trimmed() {
-        assert_eq!(
-            injected_text(
-                Path::new("/r/.claude/rules/x.md"),
-                "---\npaths:\n  - src/**\n---\n\n# X\n\n<!-- kept -->\nbody\n"
+    fn injected_is_what_a_window_records_receiving() {
+        let dir = project(&[
+            (
+                ".claude/rules/x.md",
+                "---\npaths:\n  - apps/**\n---\n\n# X\n\n<!-- kept -->\nbody\n",
             ),
-            "# X\n\n<!-- kept -->\nbody"
-        );
-        assert_eq!(
-            injected_text(
-                Path::new("/r/apps/CLAUDE.md"),
-                "# <!-- name -->\n\n<!-- para -->\n\n## Layout\n\n<!-- m:start -->\n## E\n\n\
-                 text.\n<!-- m:end -->\n"
+            (
+                "apps/CLAUDE.md",
+                "# <!-- name -->\n\n<!-- para -->\n\n## E\n\ntext.\n@terms.md\n@../held.md\n",
             ),
-            "# <!-- name -->\n\n## Layout\n\n## E\n\ntext."
+            ("apps/terms.md", "# Terms\n"),
+            ("CLAUDE.md", "@held.md\n"),
+            ("held.md", "# Held\n"),
+        ]);
+        let root = dir.path().canonicalize().unwrap();
+        let at = |path: &str, kind| (root.join(path), kind);
+        assert_eq!(
+            injected(
+                &root,
+                &[at("CLAUDE.md", MemberKind::Memory)],
+                &[
+                    at(".claude/rules/x.md", MemberKind::Rule),
+                    at("apps/CLAUDE.md", MemberKind::Memory),
+                ],
+            )
+            .unwrap(),
+            [
+                (".claude/rules/x.md", "# X\n\n<!-- kept -->\nbody"),
+                (
+                    "apps/CLAUDE.md",
+                    "# <!-- name -->\n\n## E\n\ntext.\n@terms.md\n@../held.md"
+                ),
+                ("apps/terms.md", "# Terms"),
+            ]
+            .map(|(path, text)| (root.join(path), text.to_owned()))
         );
     }
 

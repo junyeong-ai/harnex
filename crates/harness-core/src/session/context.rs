@@ -13,11 +13,12 @@
 //! [`EnteredContext`] answers the same question for one window and one
 //! instruction file: whether the file's current text is in it. A memory
 //! attachment carries one file, so it holds the file where its text equals
-//! the file's [`Instruction::text`]; a hook's string can carry several, so it
-//! holds every one whose text it contains; and a `Read` of a whole file holds
-//! the path it named. A compaction starts the window over. `guard deliver`
-//! asks it of a subagent's window as the subagent opens a file, and
-//! [`DeliveryAnalyzer`] of every window that edited.
+//! the file's [`Instruction::text`]; a hook's string and a page `context read`
+//! printed can carry parts of several, so each holds every part it contains;
+//! and a `Read` of a whole file holds the path it named. A compaction starts
+//! the window over. `guard deliver` asks it of a subagent's window as the
+//! subagent opens a file, and [`DeliveryAnalyzer`] of every window that
+//! edited.
 //!
 //! ## What this module refuses to do
 //!
@@ -29,7 +30,8 @@
 //!   sets on it, an attachment by the type it names.
 //! - Never take a read through the shell for a read. A command's text says
 //!   what it runs, not what reached the window, and reading it would be the
-//!   wording match above.
+//!   wording match above. A page of `context read` is judged by its output,
+//!   which holds the text itself.
 //! - Never resolve a file the tree no longer holds. A window's edits are
 //!   resolved against the tree as it is now, so a file gone since — a removed
 //!   worktree's — is counted apart rather than resolved against whatever
@@ -43,8 +45,7 @@ use serde::{Deserialize, Serialize};
 
 use super::record::{Authorship, EditCall, Record};
 use crate::always_loaded;
-use crate::context::Project;
-use crate::error::{Error, Result};
+use crate::context::{self, Instruction, Project};
 use crate::wire_enum::wire_enum;
 
 wire_enum! {
@@ -221,41 +222,14 @@ impl ContextAnalyzer {
     }
 }
 
-/// An instruction file and the text it puts into a window.
-#[derive(Debug, Clone)]
-pub struct Instruction {
-    /// Canonical.
-    pub path: PathBuf,
-    /// Its current content as the runtime injects it
-    /// ([`always_loaded::injected_text`]).
-    pub text: String,
-}
-
-/// The instructions that load with `file` — of what `context resolve` names
-/// for it, all but what a session holds from launch — each read now.
-pub fn governing(project: &Project, file: &str) -> Result<Vec<Instruction>> {
-    crate::context::on_read(project, file)?
-        .into_iter()
-        .map(|path| {
-            let content = std::fs::read(&path).map_err(|source| Error::IoFailure {
-                path: path.clone(),
-                source,
-            })?;
-            Ok(Instruction {
-                text: always_loaded::injected_text(&path, &String::from_utf8_lossy(&content)),
-                path,
-            })
-        })
-        .collect()
-}
-
 /// One thing a transcript record says entered its window.
 #[derive(Debug, Clone, Copy)]
 pub enum Entry<'a> {
     /// A memory file's text, as the runtime attached it.
     Memory(&'a str),
-    /// One string a hook added to the window.
-    HookContext(&'a str),
+    /// One string that can carry parts of several instructions: what a hook
+    /// added to the window, or a page `context read` printed into it.
+    Carried(&'a str),
     /// The path a `Read` call named and asked for whole.
     Read(&'a str),
 }
@@ -270,8 +244,7 @@ pub struct EnteredContext {
     /// Each memory text, trimmed as [`Instruction::text`] is, so a file's
     /// attachment and its current text compare whole.
     memory: HashSet<Arc<str>>,
-    /// Each string a hook added.
-    hooks: Vec<Arc<str>>,
+    carried: Vec<Arc<str>>,
     /// Each path read whole, `.` and `..` resolved and links left as
     /// written: a read through a link to an instruction reads as one that did
     /// not happen, which costs a second delivery and never a missed one.
@@ -284,7 +257,7 @@ impl EnteredContext {
             Entry::Memory(text) => {
                 self.memory.insert(always_loaded::runtime_trim(text).into());
             }
-            Entry::HookContext(text) => self.hooks.push(text.into()),
+            Entry::Carried(text) => self.carried.push(text.into()),
             Entry::Read(path) => {
                 if let Some(path) = always_loaded::normalize(Path::new(path)) {
                     self.reads.insert(path);
@@ -298,11 +271,13 @@ impl EnteredContext {
     pub fn holds(&self, instruction: &Instruction) -> bool {
         instruction.text.is_empty()
             || self.memory.contains(instruction.text.as_str())
-            || self
-                .hooks
-                .iter()
-                .any(|carried| carried.contains(instruction.text.as_str()))
             || self.reads.contains(&instruction.path)
+            || instruction.parts().iter().all(|part| self.carries(part))
+    }
+
+    /// Whether something that carries parts of instructions carried `part`.
+    pub fn carries(&self, part: &str) -> bool {
+        self.carried.iter().any(|carried| carried.contains(part))
     }
 }
 
@@ -319,7 +294,8 @@ pub struct InstructionDelivery {
     /// and left out of the two counts below.
     pub unresolved_files: usize,
     /// Path-scoped rules and nested memory files that load with the files
-    /// resolved, one per file and instruction, read as they stand now. An
+    /// resolved, with what they import, one per file and instruction, read as
+    /// they stand now. An
     /// instruction edited since the window ran is held to its current text,
     /// which that window never saw.
     pub governing: usize,
@@ -345,7 +321,7 @@ pub struct DeliveryAnalyzer {
     /// The transcript, the window within it and the file, for each file
     /// counted.
     counted: HashSet<(PathBuf, usize, PathBuf)>,
-    /// What [`governing`] answers for each file, `None` where it cannot.
+    /// What [`context::texts`] answers for each file, `None` where it cannot.
     resolved: HashMap<PathBuf, Option<Arc<[Instruction]>>>,
     facts: DeliveryFacts,
 }
@@ -405,8 +381,8 @@ fn resolve_now(edit: &EditCall) -> Option<Arc<[Instruction]>> {
         .or(edit.path.parent())
         .expect("an absolute file path has a parent");
     let project = Project::find(from).ok()?;
-    let file = edit.path.to_str()?;
-    governing(&project, file).ok().map(Arc::from)
+    let file = edit.path.to_str()?.to_owned();
+    context::texts(&project, &[file]).ok().map(Arc::from)
 }
 
 #[cfg(test)]

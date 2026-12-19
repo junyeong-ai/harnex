@@ -9,6 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
+use harness_core::context::Project;
+use harness_core::context::text::read;
 use harness_core::guard::Delivery;
 use harness_core::guard::deliver::deliver;
 use harness_core::session::{EDIT_TOOLS, READ_TOOL};
@@ -127,7 +129,7 @@ fn nested_memory(path: &Path, text: &str) -> serde_json::Value {
     }))
 }
 
-fn read(path: &Path) -> serde_json::Value {
+fn read_call(path: &Path) -> serde_json::Value {
     serde_json::json!({
         "type": "assistant", "isSidechain": true, "agentId": AGENT,
         "uuid": "r", "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
@@ -189,6 +191,54 @@ fn deliver_reaches_the_subagent_with_the_read_before_the_edit() {
     );
 }
 
+/// The runtime attaches a nested `CLAUDE.md` with the files it imports, so a
+/// delivery of the importer alone would hand over a line naming a file.
+#[test]
+fn deliver_carries_what_a_nested_memory_file_imports() {
+    let fx = Fixture::new();
+    fx.transcript(&[]);
+    put(&fx.worktree, "src/CLAUDE.md", "# Source\n\n@terms.md\n");
+    put(&fx.worktree, "src/terms.md", "A term means one thing.\n");
+    let delivery = fx.subagent_opens("src/lib.rs");
+    assert!(
+        delivered(&delivery).contains("A term means one thing."),
+        "{delivery:?}"
+    );
+}
+
+/// The message names the command that prints what it left out, and the page
+/// the subagent then prints is in its window as a tool result.
+#[test]
+fn deliver_counts_a_printed_page_as_entered() {
+    let fx = Fixture::new();
+    let project = Project::find(&fx.worktree).expect("the worktree is a project");
+    let page = read(&project, &["src/lib.rs".into()], 1).expect("a page");
+    let result = |content: serde_json::Value| {
+        serde_json::json!({
+            "type": "user", "isSidechain": true, "agentId": AGENT,
+            "uuid": "p", "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
+            "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t", "content": content},
+            ]},
+        })
+    };
+    for content in [
+        serde_json::json!(page.text),
+        serde_json::json!([{"type": "text", "text": page.text}]),
+    ] {
+        fx.transcript(&[result(content)]);
+        assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
+    }
+    let cut = page.text.replace("Every failure is a typed error.", "");
+    fx.transcript(&[result(serde_json::json!(cut))]);
+    let delivery = fx.subagent_opens("src/lib.rs");
+    let text = delivered(&delivery);
+    assert!(
+        text.contains("Every failure is a typed error.") && !text.contains("follows the style"),
+        "a page the host cut holds only what is left of it: {text}"
+    );
+}
+
 #[test]
 fn deliver_adds_nothing_where_the_runtime_attached_every_governing_rule() {
     let fx = Fixture::new();
@@ -224,11 +274,11 @@ fn deliver_counts_an_earlier_delivery_and_a_read_as_entered() {
     fx.transcript(&[
         instructions(&fx.main),
         nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE),
-        read(&fx.worktree.join(".claude/rules/errors.md")),
+        read_call(&fx.worktree.join(".claude/rules/errors.md")),
     ]);
     assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
 
-    let mut part = read(&fx.worktree.join(".claude/rules/errors.md"));
+    let mut part = read_call(&fx.worktree.join(".claude/rules/errors.md"));
     part["message"]["content"][0]["input"]["limit"] = 2.into();
     fx.transcript(&[
         nested_memory(&fx.main.join(".claude/rules/style.md"), STYLE),

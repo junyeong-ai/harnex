@@ -107,3 +107,57 @@ fn context_answers_in_a_repository_without_harness_toml() {
         serde_json::json!(["CLAUDE.md"])
     );
 }
+
+/// A host that loads no path-scoped rule prints what one file brings in, and
+/// follows the pages to the end.
+#[test]
+fn context_read_prints_every_instruction_across_pages_the_host_does_not_cut() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = std::fs::canonicalize(temp.path()).unwrap().join("repo");
+    let long: String = (0..2_000).map(|i| format!("Rule {i} holds.\n\n")).collect();
+    for (path, text) in [
+        ("CLAUDE.md", "held from launch\n".to_owned()),
+        (
+            ".claude/rules/code.md",
+            format!("---\npaths: ['src/**']\n---\n\n{long}"),
+        ),
+        ("src/CLAUDE.md", "the last of them\n".into()),
+    ] {
+        write_atomic(&repo.join(path), text.as_bytes()).unwrap();
+    }
+    std::fs::create_dir(repo.join(".git")).unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_harnex"))
+            .current_dir(&repo)
+            .args(["context", "read"])
+            .args(args)
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let envelope = |args: &[&str]| -> (Option<i32>, serde_json::Value) {
+        let (exit, text) = run(args);
+        (exit, serde_json::from_str(&text).unwrap())
+    };
+
+    let (exit, first) = envelope(&["src/new.rs"]);
+    assert_eq!(exit, Some(0), "{first}");
+    let pages = first["data"]["pages"].as_u64().unwrap();
+    assert!(pages > 1);
+    let mut all = String::new();
+    for page in 1..=pages {
+        let (exit, text) = run(&["--raw", "--page", &page.to_string(), "src/new.rs"]);
+        assert_eq!(exit, Some(0));
+        assert!(text.len() <= harness_core::context::text::PAGE_BYTES + 1);
+        assert!(text.starts_with(&format!("harnex context read: page {page} of {pages}\n")));
+        assert_eq!(text.contains(&format!("--page {}", page + 1)), page < pages);
+        all.push_str(&text);
+    }
+    assert!((0..2_000).all(|i| all.matches(&format!("Rule {i} holds.")).count() == 1));
+    assert!(all.contains("the last of them") && !all.contains("held from launch"));
+
+    assert!(run(&["--raw"]).1.contains("held from launch"));
+    let (exit, past) = envelope(&["--page", "99", "src/new.rs"]);
+    assert_eq!(exit, Some(2));
+    assert_eq!(past["error"]["code"], "CONTEXT_PAGE_MISSING");
+}

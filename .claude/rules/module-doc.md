@@ -7,6 +7,7 @@ governs:
     - crates/harness-core/src/ask
     - crates/harness-core/src/audit
     - crates/harness-core/src/config
+    - crates/harness-core/src/context
     - crates/harness-core/src/evidence
     - crates/harness-core/src/guard
     - crates/harness-core/src/lifecycle

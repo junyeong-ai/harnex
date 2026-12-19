@@ -42,6 +42,8 @@ without extending this list:
   artifact (schema JSON / shell script) for committing to disk or sourcing.
   The default (no `--raw`) wraps in an envelope; `--raw` is the explicit
   opt-out for non-programmatic consumers.
+- `context read --raw`: prints one page as text. The page is read by an agent
+  in its command output, where an envelope would hand it one escaped line.
 - `guard floor`: speaks the PreToolUse hook contract instead of the envelope —
   a Block exits 2 with its reason on stderr (the documented feedback channel),
   a skip or grant emits one `{systemMessage, suppressOutput}` object, and a

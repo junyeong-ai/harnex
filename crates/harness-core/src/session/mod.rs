@@ -62,8 +62,7 @@ pub use baseline::{
     MetricDelta, MetricPoint, MetricSeries, SessionMetric,
 };
 pub use context::{
-    ContextSource, ContextSourceKind, DeliveryFacts, EnteredContext, Instruction,
-    InstructionDelivery, governing,
+    ContextSource, ContextSourceKind, DeliveryFacts, EnteredContext, Entry, InstructionDelivery,
 };
 pub use harness::{
     AssetInvocation, BlockedCall, DenialGroup, HarnessFacts, HookCost, RuleLoadGroup,

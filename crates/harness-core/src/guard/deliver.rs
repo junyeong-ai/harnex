@@ -7,11 +7,13 @@
 //! /en/worktrees). Where that conversation itself stands in a worktree, the
 //! subagent's is beside it, so no path-scoped rule covers a file there, and the
 //! change is written without the rules its review holds it to. [`deliver`]
-//! resolves the file a call names as `context resolve` does, reads the
-//! subagent's own transcript for what its window already holds
-//! ([`session::entered_in_last_window`]), and returns the text of every
-//! instruction that has not entered, as the runtime would inject it. What it
-//! returns is recorded in that transcript, so a later call finds it there.
+//! takes the text that loads with the file a call names ([`context::texts`]),
+//! reads the subagent's own transcript for what its window already holds
+//! ([`session::entered_in_last_window`]), and returns what has not entered, as
+//! the runtime would inject it. What it returns is recorded in that
+//! transcript, so a later call finds it there and goes on from it: one message
+//! carries [`MAX_CONTEXT_CHARS`], and the rules of a large repository take
+//! several.
 //!
 //! It acts where the runtime loads a rule: on `Read` as on the edit tools.
 //! `additionalContext` reaches the model next to the call's result, so a
@@ -32,9 +34,10 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use crate::always_loaded;
-use crate::context::Project;
+use crate::context::text::Passages;
+use crate::context::{self, Instruction, Project};
 use crate::error::{Error, ErrorCode};
-use crate::session::{self, EnteredContext, Instruction, discovery};
+use crate::session::{self, EnteredContext, discovery};
 
 /// The most one `additionalContext` string carries into the window. Past it
 /// the runtime saves the string to a file and puts its path and a preview of
@@ -94,14 +97,15 @@ pub fn deliver(event: &str) -> Delivery {
     else {
         return Delivery::Quiet;
     };
-    let instructions =
-        match Project::find(&event.cwd).and_then(|project| session::governing(&project, file)) {
-            Ok(instructions) => instructions,
-            // A target the resolver refuses — outside any repository, a directory
-            // — is one no repository instruction governs.
-            Err(e) if e.code() == ErrorCode::ContextTargetInvalid => return Delivery::Quiet,
-            Err(e) => return skip(&e),
-        };
+    let instructions = match Project::find(&event.cwd)
+        .and_then(|project| context::texts(&project, &[file.to_owned()]))
+    {
+        Ok(instructions) => instructions,
+        // A target the resolver refuses — outside any repository, a directory
+        // — is one no repository instruction governs.
+        Err(e) if e.code() == ErrorCode::ContextTargetInvalid => return Delivery::Quiet,
+        Err(e) => return skip(&e),
+    };
     let transcript = event
         .transcript_path
         .as_deref()
@@ -126,7 +130,7 @@ pub fn deliver(event: &str) -> Delivery {
     if pending.is_empty() {
         return Delivery::Quiet;
     }
-    Delivery::Context(compose(file, &pending, unread.as_deref()))
+    Delivery::Context(compose(file, &pending, &entered, unread.as_deref()))
 }
 
 /// A skip naming the file it failed on, where the error carries one.
@@ -139,16 +143,20 @@ fn skip(error: &Error) -> Delivery {
     }
 }
 
-/// The `additionalContext` for `pending`, held to [`MAX_CONTEXT_CHARS`]: each
-/// instruction whole wherever it still fits, in the order `context resolve`
-/// names them, and every one that does not, named by path. A named one has
-/// not entered, so a later call carries it once those before it have; one
-/// longer than the cap by itself is only ever named, for the subagent to read.
+/// The `additionalContext` for `pending`, held to [`MAX_CONTEXT_CHARS`]: the
+/// parts of each that `entered` lacks, in the order they load, as far as they
+/// fit. What does not is named, and the next call on a file it governs goes on
+/// with it.
 ///
 /// Statements of fact rather than instructions to the model, which the hooks
 /// page asks of `additionalContext`. Only a list of names longer than the cap
 /// by itself passes it.
-fn compose(file: &str, pending: &[&Instruction], unread: Option<&str>) -> String {
+fn compose(
+    file: &str,
+    pending: &[&Instruction],
+    entered: &EnteredContext,
+    unread: Option<&str>,
+) -> String {
     let mut head = format!(
         "Instructions governing {file} that had not entered this context, from the \
          repository's own files as Claude Code loads them."
@@ -159,43 +167,29 @@ fn compose(file: &str, pending: &[&Instruction], unread: Option<&str>) -> String
              governing the file counts as not entered."
         ));
     }
-    let left_out = |names: &[&Instruction]| -> String {
-        match names {
-            [] => String::new(),
-            names => format!(
-                "\n\nLeft out of this message by the hook output limit, and so still not in \
-                 this context: {}.",
-                names
-                    .iter()
-                    .map(|i| i.path.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        }
+    let left_out = |names: &str| match names {
+        "" => String::new(),
+        names => format!(
+            "\n\nStill not in this context, past what one message carries: {names}. The next \
+             call that opens a file they govern carries more of them, and `harnex context read \
+             --raw` with that file prints them all, a page at a time."
+        ),
     };
-    // Room for the texts is what the cap leaves once every one is named, which
-    // only shrinks as more are included.
+    let names: Vec<String> = pending
+        .iter()
+        .map(|instruction| instruction.path.display().to_string())
+        .collect();
+    let mut waiting = Passages::default();
+    for (name, instruction) in names.iter().zip(pending) {
+        waiting.queue(name, &instruction.parts(), |part| !entered.carries(part));
+    }
+    // Room for the text is what the cap leaves once everything waiting is
+    // named, which only shrinks as more of it is carried.
     let room = MAX_CONTEXT_CHARS
         .saturating_sub(always_loaded::utf16_len(&head))
-        .saturating_sub(always_loaded::utf16_len(&left_out(pending)));
-    let mut used = 0;
-    let mut included = String::new();
-    let mut named = Vec::new();
-    for instruction in pending {
-        let block = format!(
-            "\n\nContents of {}:\n\n{}",
-            instruction.path.display(),
-            instruction.text
-        );
-        let size = always_loaded::utf16_len(&block);
-        if used + size <= room {
-            used += size;
-            included.push_str(&block);
-        } else {
-            named.push(*instruction);
-        }
-    }
-    format!("{head}{included}{}", left_out(&named))
+        .saturating_sub(always_loaded::utf16_len(&left_out(&waiting.named())));
+    let carried = waiting.take(room, always_loaded::utf16_len);
+    format!("{head}{carried}{}", left_out(&waiting.named()))
 }
 
 #[cfg(test)]
@@ -209,42 +203,66 @@ mod tests {
         }
     }
 
-    #[test]
-    fn compose_includes_every_instruction_that_fits_whole() {
-        let a = instruction("/r/.claude/rules/a.md", "# A\n\nfirst rule");
-        let b = instruction("/r/CLAUDE.md", "# B\n\nsecond");
-        let text = compose("/r/src/x.rs", &[&a, &b], None);
-        assert!(text.contains("Contents of /r/.claude/rules/a.md:\n\n# A\n\nfirst rule"));
-        assert!(text.contains("Contents of /r/CLAUDE.md:\n\n# B\n\nsecond"));
-        assert!(!text.contains("Left out"), "{text}");
+    fn part_count(text: &str) -> usize {
+        text.matches("\nRule ").count()
     }
 
     #[test]
-    fn compose_names_what_the_cap_leaves_out_and_stays_under_it() {
-        let large = instruction("/r/.claude/rules/large.md", &"x".repeat(6_000));
-        let second = instruction("/r/.claude/rules/second.md", &"y".repeat(6_000));
-        let small = instruction("/r/.claude/rules/small.md", "short rule");
-        let text = compose("/r/src/x.rs", &[&large, &second, &small], None);
-        assert!(always_loaded::utf16_len(&text) <= MAX_CONTEXT_CHARS);
-        assert!(
-            text.contains(&"x".repeat(6_000)),
-            "the first that fits is whole"
+    fn compose_carries_every_instruction_that_fits() {
+        let (a, b) = (
+            instruction("a.md", "Rule a."),
+            instruction("b.md", "Rule b."),
         );
-        assert!(!text.contains("yy"), "the one past the cap is not cut into");
-        assert!(
-            text.contains("short rule"),
-            "a smaller one after it still fits"
-        );
-        assert!(text.contains("/r/.claude/rules/second.md."), "{text}");
+        let text = compose("src/x.rs", &[&a, &b], &EnteredContext::default(), None);
+        assert!(text.contains("Contents of a.md:\n\nRule a."), "{text}");
+        assert!(text.contains("Contents of b.md:\n\nRule b."), "{text}");
+        assert!(!text.contains("Still not in this context"), "{text}");
+    }
+
+    /// The repository whose rules a single message cannot carry: each message
+    /// goes on from what the ones before it put in the window, until a rule
+    /// longer than the cap has entered whole.
+    #[test]
+    fn compose_goes_on_from_what_entered_until_a_rule_past_the_cap_is_whole() {
+        let long: String = (0..700)
+            .map(|i| format!("\nRule {i} 는 지킨다.\n"))
+            .collect();
+        let (long, short) = (instruction("a.md", &long), instruction("b.md", "Rule b."));
+        assert!(always_loaded::utf16_len(&long.text) > MAX_CONTEXT_CHARS);
+        let mut entered = EnteredContext::default();
+        let mut rules = 0;
+        for message in 1.. {
+            assert!(message < 5, "each message carries most of the cap");
+            let pending: Vec<&Instruction> = [&long, &short]
+                .into_iter()
+                .filter(|instruction| !entered.holds(instruction))
+                .collect();
+            if pending.is_empty() {
+                break;
+            }
+            let text = compose("src/x.rs", &pending, &entered, None);
+            assert!(always_loaded::utf16_len(&text) <= MAX_CONTEXT_CHARS);
+            assert_eq!(
+                text.contains("b.md. The next call"),
+                !text.contains("Rule b."),
+                "what does not fit is named: {text}"
+            );
+            rules += part_count(&text);
+            entered.take(session::Entry::Carried(&text));
+        }
+        assert_eq!(rules, 701, "nothing is carried twice");
     }
 
     #[test]
     fn compose_says_when_the_transcript_went_unread() {
-        let a = instruction("/r/CLAUDE.md", "a");
-        let text = compose("/r/x", &[&a], Some("/t/agent-1.jsonl could not be read"));
-        assert!(
-            text.contains("/t/agent-1.jsonl could not be read"),
-            "{text}"
+        let a = instruction("a.md", "Rule a.");
+        let text = compose(
+            "src/x.rs",
+            &[&a],
+            &EnteredContext::default(),
+            Some("gone.jsonl could not be read"),
         );
+        assert!(text.contains("gone.jsonl could not be read"), "{text}");
+        assert!(text.contains("Rule a."), "{text}");
     }
 }

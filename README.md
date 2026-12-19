@@ -204,6 +204,7 @@ harnex governs resolve <paths...>                     # the rules that are truth
                                                       # about each path
 harnex context resolve [paths...]                     # instructions to read;
                                                       # no paths = foundation
+harnex context read [paths...] [--page N] [--raw]     # their text, a page at a time
 
 harnex session index  [--since <t>] [--project <dir>] [--session <id>]
 harnex session facts  [--since <t>] [--with-text]      # counts + citations, no judgement
@@ -306,6 +307,16 @@ runtime: imports, memory exclusions, user memory, output styles, a Project
 instructions value other than the default, hooks and lifecycle orchestration
 remain the caller's responsibility.
 
+`context read` prints the text behind that list, for a host that loads no
+path-scoped rule itself, such as Codex: given files, what reading them adds to
+what a session starts with; given none, what it starts with. A file an
+instruction imports comes with it, and `claudeMdExcludes` is honoured. Each page
+holds at most 24,000 bytes, which neither host cuts from a command's output at
+its default limit, says which page of how many it is, and names the next. An
+instruction file that tells such a host to run `harnex context read --raw
+<files>` to its last page before editing gives it the rules Claude Code would
+have loaded.
+
 `guard deliver` loads path-scoped rules where Claude Code does not. The runtime
 matches a rule's `paths:` below the directory holding its `.claude`, so a
 session working in a worktree that dispatches a subagent into a worktree of its
@@ -315,11 +326,12 @@ PreToolUse hook on `Read|Edit|Write|MultiEdit`, it resolves the file as
 context already holds, and adds each path-scoped rule and nested memory file
 that has not entered it, as Claude Code would load it. It arrives next to the
 call's result, so a file read before it is edited is edited under its rules.
-One hook message carries 10,000 characters; what does not fit is named and
-left to a later call, or to the subagent's own `Read` where a single file is
-longer than that. The main thread is left to the runtime, and so is what every
-session loads at launch. Adopting it takes the binary and one settings entry,
-running `hooks/deliver-instructions.sh` as every scaffold wires it, and no
+One hook message carries 10,000 characters, so rules longer than that arrive in
+parts: each message goes on from what the earlier ones carried, names what is
+still missing, and names `context read`, which prints it at once. The main
+thread is left to the runtime, and so is what every session loads at launch.
+Adopting it takes the binary and one settings entry, running
+`hooks/deliver-instructions.sh` as every scaffold wires it, and no
 `harness.toml`. It never blocks a call: a failure the operator can act on is a
 notice to them, and any other is silent. `session facts` reports, under
 `delivery`, how many of the instructions that load with each window's edited

@@ -44,6 +44,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use super::context::{EnteredContext, Entry};
+use crate::context::text::PAGE_HEADING;
 use crate::wire_enum::wire_enum;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -982,7 +983,7 @@ fn entries(raw: &RawRecord) -> Vec<Entry<'_>> {
                 return blocks_of(attachment.get("content"))
                     .iter()
                     .filter_map(serde_json::Value::as_str)
-                    .map(Entry::HookContext)
+                    .map(Entry::Carried)
                     .collect();
             }
             memory_texts(name, attachment)
@@ -997,6 +998,20 @@ fn entries(raw: &RawRecord) -> Vec<Entry<'_>> {
             })
             .filter_map(|(_, input)| file_path_of(input).map(Entry::Read))
             .collect(),
+        Some(ConsumedType::User) => {
+            blocks_of(raw.message.as_ref().and_then(|m| m.content.as_ref()))
+                .iter()
+                .filter(|block| {
+                    block.get("type").and_then(serde_json::Value::as_str) == Some("tool_result")
+                })
+                .flat_map(|block| match block.get("content") {
+                    Some(serde_json::Value::String(text)) => vec![text.as_str()],
+                    parts => blocks_of(parts).iter().filter_map(text_block).collect(),
+                })
+                .filter(|text| text.contains(PAGE_HEADING))
+                .map(Entry::Carried)
+                .collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -1009,7 +1024,8 @@ fn is_compaction(raw: &RawRecord) -> bool {
 }
 
 /// Every line [`entries`] or [`is_compaction`] can read anything from spells
-/// one of these as a JSON string, so a line holding none is skipped unparsed.
+/// one of these as a JSON string or holds [`PAGE_HEADING`], so a line holding
+/// none is skipped unparsed.
 /// An optimization only: a runtime that escaped a character inside one would
 /// make its records read as absent, the direction a reader of what entered
 /// can afford.
@@ -1022,7 +1038,12 @@ static ENTRY_LINE: LazyLock<regex::Regex> = LazyLock::new(|| {
         COMPACT_BOUNDARY_SUBTYPE,
     ]
     .map(|needle| regex::escape(&format!("\"{needle}\"")));
-    regex::Regex::new(&needles.join("|")).expect("an alternation of literals")
+    regex::Regex::new(&format!(
+        "{}|{}",
+        needles.join("|"),
+        regex::escape(PAGE_HEADING)
+    ))
+    .expect("an alternation of literals")
 });
 
 /// What has entered the window a transcript ends in: everything recorded since

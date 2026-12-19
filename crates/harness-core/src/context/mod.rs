@@ -1,7 +1,7 @@
-//! Resolve repository-owned instructions for explicit file targets.
+//! # context — the instructions that govern explicit file targets
 //!
-//! The result names files to read; it neither injects prompts nor interprets
-//! prose, imports, user settings, permissions, or workflow state.
+//! [`resolve`] names the files to read, and [`texts`] and [`text::read`] give
+//! their text for a reader no runtime hands it to.
 //!
 //! A target is answered by the repository holding the file it resolves to:
 //! the innermost of the call's [`Project`] and the checkouts around that file
@@ -15,10 +15,21 @@
 //! the matcher or whether case is folded, and a rule named that does not load
 //! costs a reader less than one left out that does.
 //!
-//! [`resolve`] answers for this machine's sessions, a developer's own
-//! `CLAUDE.local.md` included. [`read_loads`] answers what a read of each of
-//! a repository's files loads beyond launch for every clone of it, which is
+//! [`resolve`] and [`texts`] answer for this machine's sessions, a developer's
+//! own `CLAUDE.local.md` included. [`read_loads`] answers what a read of each
+//! of a repository's files loads beyond launch for every clone of it, which is
 //! what a gate holds to a budget.
+//!
+//! ## What this module refuses to do
+//!
+//! - Never interpret prose, user settings, permissions or workflow state: what
+//!   governs a file is its path, the rules' `paths:` and the directories above
+//!   it.
+//! - Never name documents that merely concern a target. Which record or guide
+//!   describes a file is the project's own document index to answer.
+//! - Never take a target out of a command or a patch. The caller names files.
+
+pub mod text;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
@@ -29,6 +40,8 @@ use crate::always_loaded::{self, MemberKind};
 use crate::config::{self, Config};
 use crate::error::{Error, Result, with_causes};
 use crate::validate::{frontmatter, path_globs, rules};
+
+pub use text::Instruction;
 
 #[derive(Debug, Serialize)]
 pub struct Resolution {
@@ -246,15 +259,37 @@ fn query(root: Option<&Path>, input: &str) -> Result<Query> {
     })
 }
 
-fn memory(root: &Path, relative: &Path, output: &mut Vec<PathBuf>) -> Result<()> {
+/// One instruction file an answer names.
+struct Named {
+    /// Canonical.
+    path: PathBuf,
+    kind: MemberKind,
+    /// Whether every session holds it from launch, rather than a read of a
+    /// target bringing it in.
+    at_launch: bool,
+}
+
+/// The instruction file at `relative`, where there is one, appended to
+/// `output` at its first occurrence.
+fn memory(
+    root: &Path,
+    relative: &Path,
+    kind: MemberKind,
+    at_launch: bool,
+    output: &mut Vec<Named>,
+) -> Result<()> {
     let path = root.join(relative);
     let real = contained(root, &path)?;
     if let Some(meta) = optional_metadata(&real)? {
         if !meta.is_file() {
             return Err(invalid(&path, "instruction path must be a file"));
         }
-        if !output.contains(&real) {
-            output.push(real);
+        if !output.iter().any(|named| named.path == real) {
+            output.push(Named {
+                path: real,
+                kind,
+                at_launch,
+            });
         }
     }
     Ok(())
@@ -305,83 +340,112 @@ fn owners(project: &Project, inputs: &[String]) -> Result<(Option<PathBuf>, Owne
 /// The instructions each target names, read by the repository holding it,
 /// and the project's always-loaded foundation when no target is named.
 pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
-    let (root, mut owners) = owners(project, inputs)?;
-    let root = root.as_deref();
-    if let (Some(root), true) = (root, inputs.is_empty()) {
-        owners.insert(root.to_path_buf(), Vec::new());
-    }
-    let mut targets = BTreeSet::new();
-    let mut required = Vec::new();
-    for (owner, queries) in &owners {
-        for query in queries {
-            targets.insert(shown(root, &owner.join(&query.logical))?);
-        }
-        instructions(owner, queries, Extent::Whole, &mut required)?;
-    }
+    let answer = Answer::of(project, inputs)?;
     Ok(Resolution {
-        targets: targets.into_iter().collect(),
-        required_instructions: required
+        required_instructions: answer
+            .named
             .iter()
-            .map(|path| shown(root, path))
+            .flat_map(|(_, named)| named)
+            .map(|named| shown(answer.root.as_deref(), &named.path))
             .collect::<Result<_>>()?,
+        targets: answer.targets,
     })
 }
 
-/// The instructions that load with `file` on this machine, canonical: of what
-/// [`resolve`] names for it, the rules whose `paths:` cover it and the memory
-/// files of the directories above it, without what a session holds from
-/// launch.
-pub(crate) fn on_read(project: &Project, file: &str) -> Result<Vec<PathBuf>> {
-    let (_, owners) = owners(project, &[file.to_owned()])?;
-    let mut output = Vec::new();
-    for (owner, queries) in &owners {
-        instructions(owner, queries, Extent::OnRead, &mut output)?;
+/// The text behind what [`resolve`] names, as the runtime puts it into a
+/// window: with targets, what a read of them adds to what a session holds from
+/// launch, and with none, that foundation itself. A file an instruction
+/// imports loads with it, so it is here beside it, where [`resolve`] names
+/// only the importer.
+pub fn texts(project: &Project, inputs: &[String]) -> Result<Vec<Instruction>> {
+    Answer::of(project, inputs)?.texts()
+}
+
+/// What the repositories holding a call's targets ask a reader to read.
+struct Answer {
+    /// The project's canonical directory, where there is one.
+    root: Option<PathBuf>,
+    targets: Vec<String>,
+    named: Vec<(PathBuf, Vec<Named>)>,
+}
+
+impl Answer {
+    fn of(project: &Project, inputs: &[String]) -> Result<Self> {
+        let (root, mut owners) = owners(project, inputs)?;
+        if let (Some(root), true) = (&root, inputs.is_empty()) {
+            owners.insert(root.clone(), Vec::new());
+        }
+        let mut targets = BTreeSet::new();
+        let mut named = Vec::new();
+        for (owner, queries) in owners {
+            for query in &queries {
+                targets.insert(shown(root.as_deref(), &owner.join(&query.logical))?);
+            }
+            let instructions = instructions(&owner, &queries)?;
+            named.push((owner, instructions));
+        }
+        Ok(Self {
+            root,
+            targets: targets.into_iter().collect(),
+            named,
+        })
     }
-    Ok(output)
+
+    fn texts(&self) -> Result<Vec<Instruction>> {
+        let mut texts = Vec::new();
+        for (owner, named) in &self.named {
+            let [launch, reads] = [true, false].map(|at_launch| -> Vec<(PathBuf, MemberKind)> {
+                named
+                    .iter()
+                    .filter(|named| named.at_launch == at_launch)
+                    .map(|named| (named.path.clone(), named.kind))
+                    .collect()
+            });
+            let loaded = match self.targets.is_empty() {
+                true => always_loaded::injected(owner, &[], &launch)?,
+                false => always_loaded::injected(owner, &launch, &reads)?,
+            };
+            texts.extend(
+                loaded
+                    .into_iter()
+                    .map(|(path, text)| Instruction { path, text }),
+            );
+        }
+        Ok(texts)
+    }
 }
 
-/// How much of what governs a target an answer holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Extent {
-    /// What every session holds from launch, and what a read of it adds.
-    Whole,
-    /// What a read of it adds.
-    OnRead,
-}
-
-/// What the repository at `root` asks a reader of `queries` to read, appended
-/// to `output` canonical and at first occurrence.
-fn instructions(
-    root: &Path,
-    queries: &[Query],
-    extent: Extent,
-    output: &mut Vec<PathBuf>,
-) -> Result<()> {
+/// What the repository at `root` asks a reader of `queries` to read: what
+/// every session holds from launch, and what a read of them adds.
+fn instructions(root: &Path, queries: &[Query]) -> Result<Vec<Named>> {
+    let mut output = Vec::new();
     let scope: BTreeSet<&String> = queries
         .iter()
         .flat_map(|query| [&query.logical, &query.real])
         .collect();
     let sessions = Sessions::ThisMachine;
     let reads_agents_md = sessions.read_agents_md(root);
-    if extent == Extent::Whole {
-        for name in always_loaded::SESSION_CLAUDE_NAMES {
-            memory(root, Path::new(name), output)?;
-        }
-        if reads_agents_md {
-            for name in always_loaded::AGENTS_MEMORY_NAMES {
-                memory(root, Path::new(name), output)?;
-            }
-        }
+    let mut launch = always_loaded::SESSION_CLAUDE_NAMES.to_vec();
+    if reads_agents_md {
+        launch.extend(always_loaded::AGENTS_MEMORY_NAMES);
+    }
+    for name in launch {
+        memory(root, Path::new(name), MemberKind::Memory, true, &mut output)?;
     }
     for rule in rules(root)? {
-        let covered = match &rule.scope {
-            None => extent == Extent::Whole,
-            Some(scopes) => scope
+        let covered = rule.scope.as_ref().is_none_or(|scopes| {
+            scope
                 .iter()
-                .any(|target| scopes.iter().any(|paths| paths.matches(target))),
-        };
+                .any(|target| scopes.iter().any(|paths| paths.matches(target)))
+        });
         if covered {
-            memory(root, &rule.path, output)?;
+            memory(
+                root,
+                &rule.path,
+                MemberKind::Rule,
+                rule.scope.is_none(),
+                &mut output,
+            )?;
         }
     }
     let mut directories = BTreeSet::new();
@@ -398,9 +462,9 @@ fn instructions(
         }
     }
     for directory in directories {
-        nested_memory(root, &directory, sessions, reads_agents_md, output)?;
+        nested_memory(root, &directory, sessions, reads_agents_md, &mut output)?;
     }
-    Ok(())
+    Ok(output)
 }
 
 /// Whose sessions an answer holds for.
@@ -452,10 +516,14 @@ fn nested_memory(
     directory: &Path,
     sessions: Sessions,
     reads_agents_md: bool,
-    output: &mut Vec<PathBuf>,
+    output: &mut Vec<Named>,
 ) -> Result<()> {
+    let mut read = |name: &str| {
+        let path = directory.join(name);
+        memory(root, &path, MemberKind::Memory, false, output)
+    };
     for name in sessions.nested_names() {
-        memory(root, &directory.join(name), output)?;
+        read(name)?;
     }
     // A directory's `AGENTS.md` loads with a file under it unless the
     // directory holds a CLAUDE file of its own.
@@ -465,7 +533,7 @@ fn nested_memory(
         .any(|name| root.join(directory).join(name).is_file());
     if reads_agents_md && !claude_here {
         for name in always_loaded::AGENTS_MEMORY_NAMES {
-            memory(root, &directory.join(name), output)?;
+            read(name)?;
         }
     }
     Ok(())
@@ -612,9 +680,9 @@ pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
             continue;
         }
         let mut found = Vec::new();
-        memory(&root, &rule.path, &mut found)?;
-        for path in found {
-            let at = index(path, MemberKind::Rule);
+        memory(&root, &rule.path, MemberKind::Rule, false, &mut found)?;
+        for instruction in found {
+            let at = index(instruction.path, instruction.kind);
             for name in (0..names.len()).filter(|&name| covered[name]) {
                 loads[named[name]].insert(at);
             }
@@ -633,7 +701,7 @@ pub(crate) fn read_loads(root: &Path, files: &[String]) -> Result<ReadLoads> {
                 nested_memory(&root, directory, sessions, reads_agents_md, &mut found)?;
                 let found = found
                     .into_iter()
-                    .map(|path| index(path, MemberKind::Memory))
+                    .map(|named| index(named.path, named.kind))
                     .collect();
                 by_directory.insert(directory, found);
             }
@@ -1039,17 +1107,35 @@ mod tests {
     }
 
     #[test]
-    fn on_read_names_what_loads_with_a_file_and_not_what_a_session_starts_with() {
+    fn texts_hold_what_a_read_adds_and_with_no_target_what_a_session_starts_with() {
         let temp = fixture();
         let root = temp.path().canonicalize().unwrap();
+        put(
+            &root,
+            ".claude/rules/web/style.md",
+            "---\npaths: ['apps/web/**/*.{ts,tsx}']\n---\n# Style\n",
+        );
+        put(&root, "apps/web/CLAUDE.md", "# Web\n@AGENTS.md\n");
+        let files = |inputs: &[String]| -> Vec<PathBuf> {
+            texts(&at(&root), inputs)
+                .unwrap()
+                .into_iter()
+                .map(|instruction| instruction.path)
+                .collect()
+        };
+        let under = |paths: &[&str]| paths.iter().map(|path| root.join(path)).collect::<Vec<_>>();
         assert_eq!(
-            on_read(&at(&root), "apps/web/page.ts").unwrap(),
-            [
+            files(&["apps/web/page.ts".into()]),
+            under(&[
                 ".claude/rules/web/style.md",
                 "apps/CLAUDE.md",
                 "apps/web/CLAUDE.md",
-            ]
-            .map(|path| root.join(path))
+                "apps/web/AGENTS.md",
+            ])
+        );
+        assert_eq!(
+            files(&[]),
+            under(&["CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/always.md"])
         );
     }
 
