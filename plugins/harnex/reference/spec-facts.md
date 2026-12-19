@@ -35,7 +35,9 @@ before a guard rests on a fact from it.
   unanchored regex, so `Edit.*` also matches `NotebookEdit`. On `FileChanged`
   and `StopFailure` only `|` separates names. `mcp__<server>` is a name no tool
   has: write `mcp__<server>__.*`. `Bash` also matches what the Monitor tool
-  runs, and never a PowerShell call.
+  runs, and never a PowerShell call. The tool that starts a subagent is `Agent`,
+  and the page does not say that a matcher with its old name, `Task`, still
+  matches.
 - **`SessionStart` sources.** A hook that injects context matches all of them,
   because after `compact`, `clear` and `fork` what it injected before is gone:
   <!-- harnex-managed:start spec-facts-session-start-sources -->
@@ -51,6 +53,9 @@ before a guard rests on a fact from it.
   the first 2,000.
 - **`additionalContext` from `PreToolUse` arrives with the tool's result**, so
   it cannot change the call it fired on.
+- **Write `additionalContext` as facts, not as instructions.** Text that reads
+  like a system command can trigger Claude's defence against injected prompts,
+  and Claude then shows it to the operator instead of using it.
 - **`if` is evaluated on the tool events, the permission events and
   `PreSkillShellCommand`.** On any other event a hook that sets it never runs.
   `once` is ignored in a settings file.
@@ -60,6 +65,9 @@ before a guard rests on a fact from it.
 - **A child process keeps its hook open.** One started with `&` that inherits
   stdout and stderr holds the hook for up to 10 seconds, and blocks the call
   when the hook had printed an allow. Redirect both streams.
+- **`WorktreeCreate` makes the worktree and does not announce it.** Claude Code
+  reads the hook's stdout as the new path, and any non-zero exit fails the
+  creation.
 - **A hook starts in the session's current directory.** Name its script from
   `${CLAUDE_PROJECT_DIR}`, with `args`, so that a path holding a space stays one
   argument.

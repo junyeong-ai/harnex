@@ -96,5 +96,8 @@ is. Beyond what was written, tell the operator:
 - the sweep's count, and each enforced invariant no rule names, as an
   `extend rule` they can ask for;
 - the checks nothing enforces, where the project has no CI;
+- in a monorepo, that a session started in a package reads none of the root
+  `.claude/settings.json`, so its denies and hooks hold only in sessions started
+  at the root;
 - `/harnex:measure --project <dir>`, where Claude Code has been used here
   before: what the operator keeps correcting is the evidence for what to add.
