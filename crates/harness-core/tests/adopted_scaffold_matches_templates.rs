@@ -23,6 +23,7 @@
 //! this repo undrifted while holding another language's formatter — ruff in a
 //! Rust repo, which is the meta-failure the language matrix exists to prevent.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use harness_core::policy::PermissionProfile;
@@ -107,6 +108,14 @@ fn every_adopted_scaffold_artifact_matches_its_template() {
                  happens to sit at a scaffold destination, in which case name \
                  it in AUTHORED. Do not reach for `managed` in scaffold.toml: \
                  that changes the shipped product to describe a local choice.",
+                destination.display(),
+            );
+            // Git skips a hook that is not executable, with a hint and no
+            // failure, and Claude Code reports one as an error and goes on.
+            let mode = std::fs::metadata(&adopted).expect("metadata").permissions();
+            assert!(
+                !artifact.executable || mode.mode() & 0o100 != 0,
+                "{} is not executable, so it never runs",
                 destination.display(),
             );
         }

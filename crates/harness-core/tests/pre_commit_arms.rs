@@ -232,6 +232,26 @@ fn an_arm_keeps_the_repository_git_would_not_find_without_the_variables() {
     );
 }
 
+/// A work tree named for the commit can lie inside the repository's own, where
+/// git finds the same repository without the variables and a different tree.
+#[test]
+fn an_arm_keeps_the_work_tree_the_commit_names() {
+    let arm = "#!/bin/sh\ngit rev-parse --show-toplevel >judged\n";
+    let repository = armed_repository(arm);
+    let root = repository.path().canonicalize().expect("a real path");
+    let nested = root.join("nested");
+    std::fs::create_dir(&nested).expect("nested");
+    std::fs::write(nested.join("staged"), "x").expect("staged");
+    let git_dir = format!("--git-dir={}", root.join(".git").display());
+    let work_tree = format!("--work-tree={}", nested.display());
+    git(&nested, &[&git_dir, &work_tree, "add", "staged"]);
+    git(&nested, &[&git_dir, &work_tree, "commit", "-qm", "x"]);
+    assert_eq!(
+        std::fs::read_to_string(nested.join("judged")).expect("the arm asked git"),
+        format!("{}\n", nested.display())
+    );
+}
+
 /// Every run above sets `HARNEX_SKIP_GITLEAKS`, so the code the scan reports
 /// findings under is read off the template rather than exercised.
 #[test]
