@@ -265,6 +265,12 @@ pub struct ValidateConfig {
     /// whose instructions cannot be measured, is an error.
     #[serde(default)]
     pub budget_base: Option<String>,
+    /// Opt-in: a rule's `paths:` entry that matches none of the project's
+    /// files (`rule-paths-unmatched`), or a rule's or skill's `paths:` that
+    /// Claude Code may read otherwise than as written
+    /// (`paths-reading-differs`), fails the check instead of advising.
+    #[serde(default)]
+    pub strict_paths: bool,
 }
 
 /// A budget over everything the repository puts into every session
@@ -524,7 +530,24 @@ impl Config {
         self.validate_session()?;
         self.validate_first_read()?;
         self.validate_budget_base()?;
+        self.validate_strict_paths()?;
         Ok(())
+    }
+
+    /// It grades what the two sections holding `paths:` report, and means
+    /// nothing without either.
+    fn validate_strict_paths(&self) -> Result<()> {
+        match &self.validate {
+            Some(v) if v.strict_paths && v.rules.is_none() && v.skills.is_none() => {
+                Err(Error::ConfigInvalid {
+                    message: "[validate] strict_paths grades the `paths:` of [validate.rules] and \
+                              [validate.skills], and neither is declared"
+                        .to_owned(),
+                    location: None,
+                })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The ref is an argument git reads, so it is one word that git cannot
@@ -1200,6 +1223,15 @@ mod tests {
                 "`{bad}` must be rejected"
             );
         }
+    }
+
+    #[test]
+    fn strict_paths_needs_a_section_that_holds_paths() {
+        let strict = "[validate]\nstrict_paths = true\n";
+        for section in ["[validate.rules]", "[validate.skills]"] {
+            assert!(parse(&format!("{strict}{section}\n")).is_ok(), "{section}");
+        }
+        assert_eq!(parse(strict).unwrap_err().code(), ErrorCode::ConfigInvalid);
     }
 
     #[test]

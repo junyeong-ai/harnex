@@ -34,6 +34,10 @@ reject_unknown_keys = true
 # max_chars = 40000
 # [validate]
 # budget_base = "origin/main"
+# `harnex check` only advises of a rule's `paths:` entry that matches no file of
+# the project, and of a `paths:` that Claude Code may read otherwise than as
+# written. This makes both fail.
+# strict_paths = true
 
 # `harnex check` resolves every claim that a CLAUDE.md, rule, skill, agent or
 # output style marks like this:

@@ -348,6 +348,11 @@
             "null"
           ],
           "default": null
+        },
+        "strict_paths": {
+          "description": "Opt-in: a rule's `paths:` entry that matches none of the project's\nfiles (`rule-paths-unmatched`), or a rule's or skill's `paths:` that\nClaude Code may read otherwise than as written\n(`paths-reading-differs`), fails the check instead of advising.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false

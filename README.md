@@ -435,7 +435,8 @@ patterns covered out of the box:
   a rule or skill that covers other files of
   the project with its trailing `/**` dropped than as written is named with
   a spelling that reads alike both ways, and a rule's entry that matches no
-  file of the project is named as loading the rule for nothing
+  file of the project is named as loading the rule for nothing. Both advise,
+  and `[validate] strict_paths` makes them gate
 - A character budget over the files the repository puts into every session
   — memory files and their imports, rules whose `paths:` scope nothing, the
   selected output style, each skill, command and agent listing entry — read

@@ -709,11 +709,12 @@ impl DroppingPaths {
 /// out, and loads nothing either way.
 pub(crate) struct PathsReachAuditor {
     files: ProjectFiles,
+    severity: Severity,
 }
 
 impl PathsReachAuditor {
-    pub(crate) fn new(files: ProjectFiles) -> Self {
-        Self { files }
+    pub(crate) fn new(files: ProjectFiles, severity: Severity) -> Self {
+        Self { files, severity }
     }
 
     /// One finding per piece of `paths` that reaches no file.
@@ -731,7 +732,7 @@ impl PathsReachAuditor {
             })
             .map(|(piece, _)| Finding {
                 slug: "rule-paths-unmatched".into(),
-                severity: Severity::Minor,
+                severity: self.severity,
                 location: paths.location.clone(),
                 message: format!(
                     "`paths:` entry `{piece}` matches none of the project's files under any \
@@ -741,7 +742,9 @@ impl PathsReachAuditor {
                     "`{piece}` loads this rule for no file until one matches it: point it at the \
                      files the rule governs, or remove it if they are gone. The project's files \
                      are those git tracks or would track, so a file `.gitignore` excludes is not \
-                     one, and a name through more than one link is not looked for"
+                     one, and a name through more than one link is not looked for. A folder that \
+                     is empty at times keeps its entry matched by one file that stays there and \
+                     that the entry matches"
                 )),
             })
             .collect()
@@ -754,15 +757,20 @@ impl PathsReachAuditor {
 pub(crate) struct PathsReadingAuditor {
     files: Vec<String>,
     segments: Vec<Vec<Vec<u16>>>,
+    severity: Severity,
 }
 
 impl PathsReadingAuditor {
     /// `files` are the project's, project-relative and written with `/`; a
     /// file outside what the readings answer for is not compared.
-    pub(crate) fn new(mut files: Vec<String>) -> Self {
+    pub(crate) fn new(mut files: Vec<String>, severity: Severity) -> Self {
         files.retain(|file| is_answerable(file));
         let segments = files.iter().map(|file| units(file)).collect();
-        Self { files, segments }
+        Self {
+            files,
+            segments,
+            severity,
+        }
     }
 
     /// The finding for `paths`, if its readings part on a project file.
@@ -876,7 +884,7 @@ impl PathsReadingAuditor {
         }
         Some(Finding {
             slug: "paths-reading-differs".into(),
-            severity: Severity::Minor,
+            severity: self.severity,
             location: paths.0.location.clone(),
             message: format!(
                 "`paths:` covers other files with a trailing `/**` dropped than as written, and \
@@ -2220,8 +2228,8 @@ mod tests {
             &format!("---\npaths: {paths}\n---\nBody\n"),
             Path::new(".claude/rules/probe.md"),
         )?;
-        PathsReadingAuditor::new(files.iter().map(|file| (*file).to_string()).collect())
-            .audit(&dropping)
+        let files = files.iter().map(|file| (*file).to_string()).collect();
+        PathsReadingAuditor::new(files, Severity::Minor).audit(&dropping)
     }
 
     #[test]

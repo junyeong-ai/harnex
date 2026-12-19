@@ -995,6 +995,31 @@ fn check_names_each_paths_entry_that_reaches_no_project_file() {
     assert!(reported[0].1.contains("`app/*.rs`"), "{}", reported[0].1);
 }
 
+#[test]
+fn strict_paths_makes_what_the_paths_arms_advise_of_fail() {
+    let tmp = project();
+    write(
+        &tmp.path().join(".claude/rules/docs.md"),
+        "---\npaths: [\"plans/*.md\", \"docs/**\"]\n---\n# Docs\n",
+    );
+    write(&tmp.path().join("docs/a.md"), "");
+    write(&tmp.path().join("apps/docs/b.md"), "");
+    let refused = |validate: &str| -> Vec<String> {
+        let cfg = load_cfg(&tmp, &format!("{validate}\n{}", minimal_config_toml()));
+        let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+        let gating = outcome
+            .findings
+            .into_iter()
+            .filter(|f| f.severity.fails_gate());
+        gating.map(|finding| finding.slug).collect()
+    };
+    assert!(refused("").is_empty());
+    assert_eq!(
+        refused("[validate]\nstrict_paths = true"),
+        ["paths-reading-differs", "rule-paths-unmatched"]
+    );
+}
+
 /// The governs arm ignores `--since`: the defect is created by a change to a
 /// declared truth, not to the rule that declares it, so a diff-windowed rule
 /// filter would read a deleted truth as nothing-to-check.

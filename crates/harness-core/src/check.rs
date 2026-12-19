@@ -525,7 +525,7 @@ impl<'a> ProjectChecker<'a> {
                     return Ok(());
                 }
             };
-            let auditor = PathsReadingAuditor::new(files);
+            let auditor = PathsReadingAuditor::new(files, self.paths_severity());
             findings.extend(dropping.iter().filter_map(|paths| auditor.audit(paths)));
         }
         run.push("paths-reading".into());
@@ -575,7 +575,7 @@ impl<'a> ProjectChecker<'a> {
                     return Ok(());
                 }
             };
-            let auditor = PathsReachAuditor::new(ProjectFiles::new(&files));
+            let auditor = PathsReachAuditor::new(ProjectFiles::new(&files), self.paths_severity());
             findings.extend(scoped.iter().flat_map(|paths| auditor.audit(paths)));
         }
         run.push("paths-reach".into());
@@ -637,6 +637,19 @@ impl<'a> ProjectChecker<'a> {
         }
         run.push("first-read".into());
         Ok(())
+    }
+
+    /// What a `paths:` the project's files put in question costs.
+    fn paths_severity(&self) -> Severity {
+        match self
+            .config
+            .validate
+            .as_ref()
+            .is_some_and(|v| v.strict_paths)
+        {
+            true => Severity::Major,
+            false => Severity::Minor,
+        }
     }
 
     fn budget_base(&self) -> Option<&str> {
