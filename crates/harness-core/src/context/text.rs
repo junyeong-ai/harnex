@@ -111,31 +111,36 @@ impl<'a> Passages<'a> {
         self.0.is_empty()
     }
 
-    /// As many of the waiting parts as `room` carries, from the first, each
-    /// run of one instruction's parts under a heading naming it. `size`
-    /// measures text as the channel does.
-    pub(crate) fn take(&mut self, room: usize, size: impl Fn(&str) -> usize) -> String {
-        let mut taken = String::new();
-        for count in 1..=self.0.len() {
-            let longer = rendered(self.0.iter().take(count));
-            if size(&longer) > room {
-                self.0.drain(..count - 1);
-                return taken;
+    /// The most waiting parts, from the first, whose message `fits`, each run
+    /// of one instruction's parts under a heading naming it. `fits` is asked
+    /// with the text carried and what would still wait beside it, since a
+    /// message that names the rest is sized by both, and an instruction carried
+    /// in part is named at greater length than one not begun.
+    pub(crate) fn take(&mut self, fits: impl Fn(&str, &[String]) -> bool) -> String {
+        let (mut count, mut taken) = (0, String::new());
+        for more in 1..=self.0.len() {
+            let text = rendered(self.0.iter().take(more));
+            if fits(&text, &names(self.0.iter().skip(more))) {
+                (count, taken) = (more, text);
+            } else if !fits(&text, &[]) {
+                break;
             }
-            taken = longer;
         }
-        self.0.clear();
+        self.0.drain(..count);
         taken
     }
 
     /// What still waits, each instruction once.
-    pub(crate) fn named(&self) -> String {
-        runs(self.0.iter())
-            .iter()
-            .map(|(part, numbers, _)| label(part, numbers))
-            .collect::<Vec<_>>()
-            .join(", ")
+    pub(crate) fn named(&self) -> Vec<String> {
+        names(self.0.iter())
     }
+}
+
+fn names<'p, 'a: 'p>(parts: impl Iterator<Item = &'p Part<'a>>) -> Vec<String> {
+    runs(parts)
+        .iter()
+        .map(|(part, numbers, _)| label(part, numbers))
+        .collect()
 }
 
 /// `parts` gathered into runs that follow on from each other in one
@@ -213,7 +218,7 @@ pub fn read(project: &Project, inputs: &[String], number: usize) -> Result<Page>
     let room = PAGE_BYTES - frame(usize::MAX - 1, usize::MAX, "").len();
     let mut bodies = Vec::new();
     while !waiting.is_empty() {
-        bodies.push(waiting.take(room, str::len));
+        bodies.push(waiting.take(|text, _| text.len() <= room));
     }
     if bodies.is_empty() {
         bodies.push("\n\nNo instruction loads here.".to_owned());
@@ -278,13 +283,13 @@ mod tests {
         waiting.queue("long.md", &parts, |part| part != parts[0]);
         waiting.queue("short.md", &["Short."], |_| true);
 
-        let first = waiting.take(4_200, str::len);
+        let first = waiting.take(|text, _| text.len() <= 4_200);
         assert!(first.starts_with("\n\nContents of long.md (parts 2 to 3 of 4):\n\n"));
         assert!(first.ends_with(parts[2]) && first.contains(parts[1]));
-        assert_eq!(waiting.named(), "long.md (part 4 of 4), short.md");
-        assert_eq!(waiting.take(10, str::len), "", "no part fits");
+        assert_eq!(waiting.named(), ["long.md (part 4 of 4)", "short.md"]);
+        assert_eq!(waiting.take(|text, _| text.len() <= 10), "", "no part fits");
 
-        let rest = waiting.take(4_200, str::len);
+        let rest = waiting.take(|text, _| text.len() <= 4_200);
         assert!(rest.contains("Contents of short.md:\n\nShort."), "{rest}");
         assert!(waiting.is_empty());
     }

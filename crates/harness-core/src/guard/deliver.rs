@@ -5,8 +5,11 @@
 //! rule's `.claude`, and a subagent in a worktree of its own keeps the
 //! instruction files of the conversation that dispatched it (/en/memory,
 //! /en/worktrees). Where that conversation itself stands in a worktree, the
-//! subagent's is beside it, so no path-scoped rule covers a file there, and the
-//! change is written without the rules its review holds it to. [`deliver`]
+//! subagent's is beside it, and the change can be written without the rules its
+//! review holds it to. Transcripts show the runtime loading those rules for
+//! some such subagents and not for others, and nothing on the event says which,
+//! so the rules go to every subagent: one the runtime loads as well arrives
+//! twice, which costs characters where a missing one costs the rule. [`deliver`]
 //! takes the text that loads with the file a call names ([`context::texts`]),
 //! reads the subagent's own transcript for what its window already holds
 //! ([`session::entered_in_last_window`]), and returns what has not entered, as
@@ -45,6 +48,10 @@ use crate::session::{self, EnteredContext, discovery};
 /// file (/en/hooks), so an instruction cut there arrives as a fragment. Counted
 /// in UTF-16 code units, never fewer than its characters.
 pub const MAX_CONTEXT_CHARS: usize = 10_000;
+
+/// The most of it spent on naming what is left out. A list past it ends in a
+/// count, so that however many instructions wait, the message carries some.
+const MAX_NAMES_CHARS: usize = 1_500;
 
 /// What one call gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,8 +156,7 @@ fn skip(error: &Error) -> Delivery {
 /// with it.
 ///
 /// Statements of fact rather than instructions to the model, which the hooks
-/// page asks of `additionalContext`. Only a list of names longer than the cap
-/// by itself passes it.
+/// page asks of `additionalContext`.
 fn compose(
     file: &str,
     pending: &[&Instruction],
@@ -167,12 +173,13 @@ fn compose(
              governing the file counts as not entered."
         ));
     }
-    let left_out = |names: &str| match names {
-        "" => String::new(),
-        names => format!(
-            "\n\nStill not in this context, past what one message carries: {names}. The next \
-             call that opens a file they govern carries more of them, and `harnex context read \
-             --raw` with that file prints them all, a page at a time."
+    let message = |carried: &str, waiting: &[String]| match waiting {
+        [] => format!("{head}{carried}"),
+        waiting => format!(
+            "{head}{carried}\n\nStill not in this context, past what one message carries: {}. \
+             The next call that opens a file they govern carries more of them, and `harnex \
+             context read --raw` with that file prints them all, a page at a time.",
+            listed(waiting)
         ),
     };
     let names: Vec<String> = pending
@@ -183,13 +190,29 @@ fn compose(
     for (name, instruction) in names.iter().zip(pending) {
         waiting.queue(name, &instruction.parts(), |part| !entered.carries(part));
     }
-    // Room for the text is what the cap leaves once everything waiting is
-    // named, which only shrinks as more of it is carried.
-    let room = MAX_CONTEXT_CHARS
-        .saturating_sub(always_loaded::utf16_len(&head))
-        .saturating_sub(always_loaded::utf16_len(&left_out(&waiting.named())));
-    let carried = waiting.take(room, always_loaded::utf16_len);
-    format!("{head}{carried}{}", left_out(&waiting.named()))
+    let carried = waiting.take(|carried, waiting| {
+        always_loaded::utf16_len(&message(carried, waiting)) <= MAX_CONTEXT_CHARS
+    });
+    message(&carried, &waiting.named())
+}
+
+/// `names` in order, as many as [`MAX_NAMES_CHARS`] holds and then how many
+/// more there are.
+fn listed(names: &[String]) -> String {
+    let mut listed = String::new();
+    for (at, name) in names.iter().enumerate() {
+        let separator = if at == 0 { "" } else { ", " };
+        let longer = format!("{listed}{separator}{name}");
+        if always_loaded::utf16_len(&longer) > MAX_NAMES_CHARS {
+            let more = names.len() - at;
+            return match at {
+                0 => format!("{more} files"),
+                _ => format!("{listed} and {more} more"),
+            };
+        }
+        listed = longer;
+    }
+    listed
 }
 
 #[cfg(test)]
@@ -219,38 +242,56 @@ mod tests {
         assert!(!text.contains("Still not in this context"), "{text}");
     }
 
-    /// The repository whose rules a single message cannot carry: each message
-    /// goes on from what the ones before it put in the window, until a rule
-    /// longer than the cap has entered whole.
+    /// A repository whose rules a single message cannot carry: each message
+    /// goes on from what the ones before it put in the window, within the cap,
+    /// until every rule has entered whole.
     #[test]
-    fn compose_goes_on_from_what_entered_until_a_rule_past_the_cap_is_whole() {
-        let long: String = (0..700)
-            .map(|i| format!("\nRule {i} 는 지킨다.\n"))
-            .collect();
-        let (long, short) = (instruction("a.md", &long), instruction("b.md", "Rule b."));
-        assert!(always_loaded::utf16_len(&long.text) > MAX_CONTEXT_CHARS);
-        let mut entered = EnteredContext::default();
-        let mut rules = 0;
-        for message in 1.. {
-            assert!(message < 5, "each message carries most of the cap");
-            let pending: Vec<&Instruction> = [&long, &short]
-                .into_iter()
-                .filter(|instruction| !entered.holds(instruction))
+    fn compose_goes_on_from_what_entered_until_every_rule_is_whole() {
+        let rule = |name: &str, lines: usize| {
+            let text: String = (0..lines)
+                .map(|i| format!("\nRule {i} of {name} 는 지킨다.\n"))
                 .collect();
-            if pending.is_empty() {
-                break;
+            instruction(&format!("{name}.md"), &text)
+        };
+        let long_name = |i: usize| format!("{i:03}-{}", "x".repeat(150));
+        let shapes: [Vec<Instruction>; 4] = [
+            vec![rule("a", 700), rule("b", 1)],
+            // One rule just past the cap, by every size near it: the names left
+            // over grow when a rule is carried in part.
+            (375..425).map(|lines| rule("edge", lines)).collect(),
+            (0..90).map(|i| rule(&long_name(i), 1)).collect(),
+            (0..12).map(|i| rule(&long_name(i), 120)).collect(),
+        ];
+        let [several, edges, many, large] = shapes;
+        let alone = edges.into_iter().map(|rule| vec![rule]);
+        for rules in [several, many, large].into_iter().chain(alone) {
+            let total: usize = rules.iter().map(|rule| part_count(&rule.text)).sum();
+            let mut entered = EnteredContext::default();
+            let mut carried = 0;
+            loop {
+                let pending: Vec<&Instruction> = rules
+                    .iter()
+                    .filter(|instruction| !entered.holds(instruction))
+                    .collect();
+                if pending.is_empty() {
+                    break;
+                }
+                let text = compose("src/x.rs", &pending, &entered, None);
+                let size = always_loaded::utf16_len(&text);
+                assert!(size <= MAX_CONTEXT_CHARS, "{size}");
+                let more = part_count(&text);
+                assert!(more > 0, "every message carries some: {text}");
+                carried += more;
+                entered.take(session::Entry::Carried(&text));
+                let left = rules.iter().any(|rule| !entered.holds(rule));
+                assert_eq!(
+                    text.contains("Still not in this context"),
+                    left,
+                    "what does not fit is named: {text}"
+                );
             }
-            let text = compose("src/x.rs", &pending, &entered, None);
-            assert!(always_loaded::utf16_len(&text) <= MAX_CONTEXT_CHARS);
-            assert_eq!(
-                text.contains("b.md. The next call"),
-                !text.contains("Rule b."),
-                "what does not fit is named: {text}"
-            );
-            rules += part_count(&text);
-            entered.take(session::Entry::Carried(&text));
+            assert_eq!(carried, total, "nothing is carried twice");
         }
-        assert_eq!(rules, 701, "nothing is carried twice");
     }
 
     #[test]
