@@ -22,24 +22,21 @@ blank-page problem in disguise.
   for a defect that keeps coming back, and write it as a lens question. Name
   the fast gate and the full gate in the review skill, and grant each command
   in its `allowed-tools`, or the loop stops at a permission prompt.
-- `design-plan` — one design file per change that another person must approve
-  before it lands or that lands in more than one commit, written by a skill
-  whose description every session lists, so the decision to write one is made
-  with it in view; the file holds the design alone and its last landing
-  deletes it, and every other change is planned in the session and recorded
-  in its commit body. Look for a directory already holding design documents —
-  `specs/`, `docs/adr/`, `plans/` — and read what each document holds. One
-  whose change is still in flight becomes a `plans/<slug>.md` in the form the
-  skill writes, carrying its design alone; one whose change has landed is
-  deleted, git history keeping it. A record of a decision that outlives its change, which an ADR directory
-  keeps, stays where it is: a plan is gone once its change lands, so it cannot
-  replace one. A `plans/` directory is joined as it stands, once what there is
-  not one change's design has moved out: every file there is one a landing
-  deletes. Then find which changes here need another person's approval before
-  they land — a `CODEOWNERS` file, required reviewers on a protected branch, a
-  contract another team consumes — and name them to the operator: the skill
-  sends a change to a plan by that test, and only the operator knows whether
-  the list is whole.
+- `design-plan` — one design file, `plans/<slug>.md`, for a change that another
+  person must approve before it lands or that lands across several commits,
+  written by a skill and deleted when its last work lands. Find a directory
+  that already holds design documents (`specs/`, `docs/adr/`, `plans/`) and
+  read what each document is:
+  - The design of a change still in flight becomes a `plans/<slug>.md` in the
+    form the skill writes.
+  - The design of a change that has landed is deleted, once git holds it.
+  - A decision that outlives its change, as an ADR records, stays where it is.
+    Move one out of `plans/`: every file there is deleted when its work lands.
+
+  Then find which changes need another person's approval before they land, in
+  `CODEOWNERS`, the required reviewers of a protected branch, or a contract
+  another team consumes. Name them to the operator and ask what is missing,
+  since the skill sends a change to a plan by that test.
 - `telemetry-kinds` — the closed-schema ledger the harness measures its own
   use with: a hook recording each Skill, Task and Agent invocation, and the
   rule on what may cross into it. Add the `harness_invocation` Kind to
