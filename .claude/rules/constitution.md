@@ -5,8 +5,7 @@
 No async runtime. No network at command time, except `harnex ask serve`: it
 listens on 127.0.0.1 for one answer set from the person, under a time limit
 it cannot run without, and opens no outbound connection. No AI / agent /
-server dependencies. `rayon` is the only permitted concurrency primitive (and
-not yet used).
+server dependencies. `rayon` is the only permitted concurrency primitive.
 
 ## II. JSON envelope is the only output contract
 
@@ -48,14 +47,12 @@ ships in.
 Source code carries no project-specific names, slugs, or thresholds.
 Every project-specific shape derives from `harness.toml`.
 
-## VIII. No human-pedagogical prose in rule files
+## VIII. A sentence stays only for what goes wrong without it
 
-Rule files (`.claude/rules/*.md`) use imperatives carrying the mechanism
-that makes each one true, in a line — a reader generalises from the
-mechanism and cannot from a bare order. What leaves is provenance: how a
-rule was arrived at, what was tried first, which measurement session
-settled it. That belongs in commit bodies, not in a body Claude re-reads
-every session.
+An instruction file here or in the plugin holds a sentence only where a current
+model would get something wrong without it that no compiler, test or command
+output would show. What is rare and hard to undo, or silent when it fails,
+outranks what is frequent. How a rule was arrived at belongs to the commit body.
 `plugins/harnex/reference/keep-soften-cut.md` owns where the line falls.
 
 ## IX. Single source of truth, guarded by a test

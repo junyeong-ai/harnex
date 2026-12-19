@@ -10,91 +10,51 @@ governs:
 
 # session — reading Claude Code's own transcripts
 
-## Who owns what
-
-| module | owns |
-|---|---|
-| `record` | the transcript vocabulary, and every constant measured out of it |
-| `submission` | the instruction boundary, decided once for every analyser |
-| `prompt` | exact-paragraph repetition, across sessions and inside one — a
-  paragraph is usually both and is counted in both, since the two failures
-  want opposite fixes |
-| `intervention` | steering and marked interrupts |
-| `harness` | what the project's harness did, and what it cost |
-| `context` | what entered a context window, by what carried it there, and
-  whether an instruction's current text is among it |
-| `rework` | edits to a file after the commit that shipped it |
-| `repository` | what became of a commit, through git, project scope only |
-| `baseline` | frozen rates, the refusal to compare overlapping windows,
-  which rates a comparison will withhold, and the trend that lays one
-  scope's windows side by side without subtracting |
-| `discovery` | the roots, absolute and deduplicated, and where a subagent's
-  transcript lies |
-
-Each module doc argues its own refusals. Read the doc before changing the
-behaviour it argues for; do not restate it here.
-
-## Every constant states what the runtime does
+Each module's doc argues what it refuses. Read it before changing the behaviour
+it argues for.
 
 An upstream string — a prompt source, a record subtype, a tool name, an input
 key — is a guess until transcripts show the runtime writing it. Its doc comment
 states the runtime behaviour it stands for, not a count taken on one machine's
-transcripts, which describes that machine rather than the runtime. A signal the
-runtime writes on only part of a population is published as a floor, and named
-for that.
+transcripts. A signal the runtime writes on only part of a population is
+published as a floor, and named for that.
 
-## Invariants that a change can break silently
+## Invariants a change can break silently
 
 - **A transcript's own order is authoritative; its timestamps are not.** A
-  session's files are interleaved by `interleave_by_time`
-  ([file: crates/harness-core/src/session/mod.rs :: fn interleave_by_time]), which never reorders within
-  one, because a record can carry a timestamp earlier than the one before it.
-  Sorting the concatenation is the shape that looks equivalent and is not.
-- **One rule decides whether a rate can be compared.** `Measurement::supports`
-  ([file: crates/harness-core/src/session/baseline.rs :: pub fn supports]) is what `diff` withholds
-  on and what `baseline save` discloses; a second copy of the floor check in
-  either place drifts silently, because both still return plausible answers.
+  record can carry a timestamp earlier than the one before it, so
+  `interleave_by_time`
+  ([file: crates/harness-core/src/session/mod.rs :: fn interleave_by_time])
+  never reorders within one file. Sorting the concatenation looks equivalent and
+  is not.
+- **One rule decides whether a rate can be compared.** `diff` withholds on
+  `Measurement::supports`
+  ([file: crates/harness-core/src/session/baseline.rs :: pub fn supports]) and
+  `baseline save` discloses by it; a second copy of the floor check still
+  returns plausible answers.
 - **Coverage counts the window, not the file.** `read_transcript` applies
-  `since` and `project` before counting, because `require_coverage` gates on
-  the ratio coverage publishes.
+  `since` and `project` before counting, because `require_coverage` gates on the
+  ratio coverage publishes.
 - **One word, one meaning across the envelope.** `authored` in
-  `Coverage::user_turns_by_authorship` and `PromptFacts::authored_turns` are
-  the same population; a test asserts they agree rather than asserting either
-  number.
+  `Coverage::user_turns_by_authorship` and `PromptFacts::authored_turns` are the
+  same population.
 - **Verbatim operator content is opt-in.** Prompt text, and the input of a
-  refused call, appear only under `with_text`; grouping happens on them either
-  way. A harness element's own name is not operator content and is reported
-  plainly.
+  refused call, appear only under `with_text`. A harness element's own name is
+  not operator content.
 - **`serde_json` is `preserve_order` here**, pulled in by `schemars`, so a
-  `Value` serialises in insertion order. Canonicalise before using one as a
-  map key — `canonical` ([file: crates/harness-core/src/session/harness.rs :: fn canonical]) does,
-  and its test asserts the ordering it exists for.
+  `Value` serialises in insertion order. Canonicalise before using one as a map
+  key, as `canonical`
+  ([file: crates/harness-core/src/session/harness.rs :: fn canonical]) does.
 - **A commit is a floor, not a count.** The runtime attaches `gitOperation` to
-  some commits and not others. Anything
-  denominated in commits reads high, and `repository.authored_in_span` reports
-  what the floor is a floor against so a consumer can see the gap.
-- **Never pipe stdin to a subprocess that also writes stdout.** A piped write
-  deadlocks once the child's output fills the kernel buffer and it blocks
-  writing while this blocks writing. The one query here that needs stdin
+  some commits and not others, so anything denominated in commits reads high;
+  `repository.authored_in_span` reports what it is a floor against.
+- **Never pipe stdin to a subprocess that also writes stdout.** Both sides block
+  once the child's output fills the kernel buffer. The query that needs stdin
   passes it as a file
   ([file: crates/harness-core/src/session/repository.rs :: fn stdin_query]).
+- **A name already written to a ledger keeps its meaning.** `SessionMetric`,
+  `InterventionKind` and `CommitFate` are read back by later builds, so renaming
+  one orphans every baseline that holds it.
 
-## Adding to a closed set
-
-`SessionMetric`, `InterventionKind` and `CommitFate` are wire vocabularies: a
-baseline written by one build is read by another, and a report is written
-against the names. Add one line to the `wire_enum!` block (it writes `ALL`, `from_str` and
-`as_str`, and the exhaustive match forces the rest). Where a shipped document
-depends on the new name, add it to the `CONTRACTS` table
-([file: crates/harness-core/tests/plugin_prose_sync.rs :: const CONTRACTS]) as `Type.field`
-and cite it in a code span: the guard fails when the type stops carrying the
-field or the document stops citing it.
-
-A variant no input can produce is deleted rather than kept.
-
-## What the oracle does not do
-
-Judging belongs to the judge ([file: plugins/harnex/agents/session-judge.md]).
-Nothing here scores a prompt, names a cause, or identifies a turn by its
-wording. A metric whose name implies a verdict is the defect, not the number
-under it.
+Nothing here scores a prompt, names a cause or identifies a turn by its wording.
+Judging is the judge's ([file: plugins/harnex/agents/session-judge.md]).

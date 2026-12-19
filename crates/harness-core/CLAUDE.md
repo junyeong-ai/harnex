@@ -25,71 +25,31 @@ first line of its doc.
 | the `${CLAUDE_PROJECT_DIR}` anchor in a hook | [file: crates/harness-core/src/guard/project_dir.rs] |
 | which artifacts a harness contains | [file: crates/harness-core/src/scaffold.rs] |
 
-## Recurring patterns
+## Patterns no compiler holds
 
-### Closed-set discriminator enum (single source of truth)
+- Declare a vocabulary harnex owns with `wire_enum!`
+  ([file: crates/harness-core/src/wire_enum.rs]) and never beside it in a
+  `KNOWN_*` const, which drifts. The `KNOWN_*` slices under `validate` are
+  another owner: they mirror Claude Code's vocabularies
+  (`.claude/rules/spec.md`). An enum that derives `Serialize` with `rename_all`
+  spells its wire strings twice, so give it a
+  `<type>_spells_itself_the_same_way_twice` test.
+- Refuse in `Config::validate` whatever value of a new config key the runtime
+  cannot honor, with a test that asserts the `ErrorCode`.
+- Give every `Finding` a `hint` that says what to do, and a new `Error` variant an
+  arm in `Error::hint` where the caller can act on it. Both are optional, so
+  nothing else notices one without it.
+- Use `jiff` for time, never raw `SystemTime` arithmetic. A span of days on a
+  `Timestamp` is `SignedDuration::from_hours(days * 24)`, because `Timestamp`
+  arithmetic refuses calendar units at run time.
 
-Every discriminator vocabulary harnex owns is declared with `wire_enum!` ([file: crates/harness-core/src/wire_enum.rs]),
-which generates the variants, `ALL`, `as_str` and `from_str` from one list.
-Config validation parses the string into the enum, and every consumer
-matches on it. No `KNOWN_*` const restating a
-`wire_enum!`'s values — that pattern is forbidden because it drifts. The
-`KNOWN_*` slices under `validate` are a different owner: they mirror Claude
-Code's own vocabularies, and `SpecSurface` stamps each against its page
-(`.claude/rules/spec.md`).
+Name a class that judges an input or composes an artifact by what it does:
 
-One that derives `Serialize` with `rename_all` gets a
-`<type>_spells_itself_the_same_way_twice` test.
-
-**Suffix is chosen for what the type names**, not for the pattern:
-`Kind` for storage / shape (`StorageKind`, `PermissionFindingKind`);
-`Profile` for composable policy (`PermissionProfile`); `Target` for output
-destination (`SchemaTarget`); `Outcome` for terminal state (`EmitOutcome`);
-`Severity` for finding rank. The pattern is the SSoT + exhaustive match, not
-the suffix.
-
-### Finding-producer naming convention
-
-A class that judges an input or composes an artifact, whatever type it
-returns, follows this domain-suffix convention:
-
-| Suffix | Means | Examples |
-|---|---|---|
-| `Validator` | frontmatter / structural shape check on a single file | `RuleValidator`, `SkillValidator`, `SettingsValidator`, `CommitMsgValidator` |
-| `Auditor` | cross-input semantic / policy compliance check | `PermissionAuditor`, `ProjectAuditor`, `FloorAuditor` |
-| `Classifier` | enrichment that assigns a category | `RetirementClassifier` |
-| `Sweeper` | top-level driver that fans out classifiers over kinds | `RetirementSweeper` |
-| `Generator` | composes config-declared inputs into one artifact | `PermissionGenerator` |
-| `Checker` | orchestrator that runs producers and aggregates, or a pass/fail gate | `ProjectChecker`, `VersionChecker` |
-
-When introducing a new finding-producer, pick the suffix from this
-table — never invent a new one without extending this table first.
-
-### Adding an `ErrorCode` variant
-
-1. Add one `Variant => "WIRE_STRING"` line to the `wire_enum!` block above
-   `error::Error`; the schema derives from its `ALL`.
-2. Add a typed variant to `error::Error` with `#[error(...)]` mapping, the
-   matching `code()` arm, and a `hint()` arm where the caller can act on it.
-
-### Adding a config section
-
-1. Add the field to `Config` and its substruct, the substruct carrying
-   `#[serde(deny_unknown_fields)]` (`every_section_refuses_a_key_it_does_not_declare`).
-2. Add a validation arm to `Config::validate`.
-3. Add a unit test in `config/mod.rs` that constructs an invalid config
-   and asserts the matching `ErrorCode`.
-4. Regenerate `schemas/harness.schema.json` (`schema_sync`).
-
-### Adding a finding emit site
-
-Every `Finding` must carry an actionable `hint`. There are no
-`hint: None` production sites — the audit guard is that the absence is
-visible at code review time.
-
-### Time
-
-`jiff` only, never raw `SystemTime` arithmetic. Today is
-`Timestamp::now().to_zoned_datetime(TimeZone::UTC).date()`, and a span of days
-on a `Timestamp` is `SignedDuration::from_hours(days * 24)`, because `Timestamp`
-arithmetic refuses calendar units.
+| Suffix | Means |
+|---|---|
+| `Validator` | shape of a single file |
+| `Auditor` | compliance read across inputs |
+| `Classifier` | assigns a category |
+| `Sweeper` | fans classifiers out over kinds |
+| `Generator` | composes declared inputs into one artifact |
+| `Checker` | runs producers and aggregates, or answers pass or fail |

@@ -20,16 +20,9 @@ governs:
 
 # Module documentation
 
-Every `mod.rs` ships a `//!` doc block with (`lib.rs` is exempt — it only
-declares modules, with no behavior to document):
+A `mod.rs` doc opens with what the module is for in one sentence, then how its
+types divide the work, then `## What this module refuses to do`, which is the
+part that stops a later change from widening it.
 
-1. **WHAT** — one-sentence module purpose.
-2. **HOW** — key types and their responsibility (concise).
-3. **WHAT THIS MODULE REFUSES TO DO** — explicit negative space.
-
-The negative-space section is non-optional. It defines the module's
-contract by what it deliberately excludes.
-
-A module's doc argues its behaviour; a rule in `.claude/rules/` holds only what
-crosses files and the steps no compiler or test forces, so neither restates the
-other.
+A module's doc argues its behaviour. A rule in `.claude/rules/` holds only what
+crosses files and what no compiler or test forces. Neither restates the other.

@@ -82,7 +82,7 @@ require_governs = true
 # member by member in `harnex validate always-loaded` — held a little above
 # its size, so growing it is a decision rather than drift.
 [validate.always_loaded]
-max_chars = 9500
+max_chars = 7000
 
 [session]
 roots = ["~/.claude/projects"]
