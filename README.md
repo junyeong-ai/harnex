@@ -32,8 +32,8 @@ at `.claude-plugin/marketplace.json`. Install, then drive it by mode:
 /plugin marketplace add junyeong-ai/harnex
 /plugin install harnex@harnex
 
-/harnex scaffold      # greenfield: compose a full harness from templates
-/harnex extend        # brownfield: add one guardrail in the incumbent idiom
+/harnex scaffold      # no harness.toml yet: compose the harness, keeping what is there
+/harnex extend        # add one guardrail in the incumbent idiom
 /harnex retire        # evidence for removing one, with the limit stated
 /harnex audit         # read-only: gap report (drift, over-constraint, prose-only musts)
 /harnex regenerate    # re-derive against the current Claude Code spec
@@ -48,10 +48,13 @@ it they say so and stop rather than estimating from the logs. What a window
 finds recurring it reports as candidates for the governance rule's promotion
 gate, and `/harnex extend` is one decision away from each.
 
-It also comes last. `measure` answers whether a harness earns its place and
-what the operator repeats every session, so it has something to say once there
-is a harness and a few weeks of transcripts — `scaffold` is where a project
-without one starts.
+A new project starts with `scaffold` and has something to measure after a few
+weeks of transcripts. A project that has used Claude Code for a while starts
+with `scaffold` too, and its transcripts already hold the evidence: `scaffold`
+reports where the project's own instructions and git hooks conflict with what
+it is about to add, leaves each to you before writing anything it touches, and
+`measure` then says which additions past the foundation the repeated
+corrections call for.
 
 It detects the stack from lockfile + manifest (TypeScript/Node, Python/uv,
 Rust/cargo, JVM/Gradle-Maven for Java and Kotlin) and composes the harness

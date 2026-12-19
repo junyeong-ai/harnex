@@ -5,7 +5,7 @@ The patterns `extend pattern` offers, one entry per `[[pattern]]` in
 one set, and the manifest owns each pattern's files. An entry opens with what
 the pattern gives a project, then says what its Step-2 analysis must observe;
 read it after the manifest entry and skeleton
-([file: SKILL.md § Mode: extend (brownfield, additive — closed verb menu)]
+([file: SKILL.md § Mode: extend (additive — closed verb menu)]
 owns the flow). Every instruction here is about reading the target project — a
 fill resolved from the model's priors instead of an observation is the
 blank-page problem in disguise.

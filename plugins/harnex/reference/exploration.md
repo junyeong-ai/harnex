@@ -5,7 +5,7 @@
 - [Module exploration](#phase-3--module-exploration-fan-out-only-when-it-pays)
 - [Module map](#module-map-artifact-the-structured-aggregation-point)
 - [Synthesis](#phase-4--synthesis-single-agent)
-- [Existing harnesses](#brownfield-respect-extend--audit)
+- [Existing harnesses](#existing-harnesses)
 
 How harnex builds a map of a repo before generating or auditing a harness.
 Two orthogonal axes: **what concern areas to analyze** (phases 1–2) and
@@ -34,7 +34,7 @@ Read only these, in order, and extract structural facts:
    `[workspace].members`, `turbo.json`.
 3. **Toolchain config** → formatter / typecheck / gate runner: `biome.json`,
    `ruff`/`ty` in `pyproject.toml`, `Justfile`, `.pre-commit-config.yaml`.
-4. **Existing harness** (brownfield signal) → `.claude/settings.json`
+4. **Existing harness** → `.claude/settings.json`
    (hooks + permissions), `.claude/rules/`, `.claude/skills/`, `hooks/`,
    `CLAUDE.md` (root + count), `autoMemoryEnabled`.
 
@@ -191,13 +191,14 @@ A single JSON file the synthesis step reads (not the transcripts):
 
 Read the artifact (never the raw exploration transcripts). Decide the harness
 plan: which language profiles, which template files to emit, the project-fit
-content for each from the `profile` block, and — in brownfield — which
+content for each from the `profile` block, and which
 incumbent artifacts to respect and never overwrite. Generation is single-agent
 and sequential; code changes are stateful, so do not parallelize them.
 
-## Brownfield respect (extend / audit)
+## Existing harnesses
 
-When `existing_harness` is present, match the incumbent idiom. Extract these
+When `existing_harness` is present, match the incumbent idiom in every mode
+that writes. Extract these
 fields first so two operators reach the SAME decision (not one appends, one
 wraps): per hook — `event`, `matcher`, `command`/`runner` shape, `args`,
 `timeout`; per permission — the `deny`/`ask`/`allow` rule and its order; plus

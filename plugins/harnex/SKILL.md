@@ -1,6 +1,6 @@
 ---
 name: harnex
-description: Generates and maintains project-fit, project-native Claude Code harness tooling — hooks, settings.json, CLAUDE.md, path-scoped rules — in the target project's own language, from verified spec-correct templates. Use to scaffold a harness in a fresh repo, extend one with a closed-verb additive change, retire an element on the evidence and the operator's decision, audit an existing harness for spec drift, or regenerate the managed regions against the current Claude Code spec.
+description: Generates and maintains project-fit, project-native Claude Code harness tooling — hooks, settings.json, CLAUDE.md, path-scoped rules — in the target project's own language, from verified spec-correct templates. Use to scaffold a harness in a repo that has none of harnex's, keeping the instructions it already has, extend one with a closed-verb additive change, retire an element on the evidence and the operator's decision, audit an existing harness for spec drift, or regenerate the managed regions against the current Claude Code spec.
 disable-model-invocation: true
 argument-hint: "scaffold | extend <verb> <args> | retire <verb> <args> | audit | regenerate"
 ---
@@ -98,9 +98,11 @@ operator decides on.
    that comes first. A scaffold writing `harness.toml` fresh writes the
    templates' pin.
 
-## Mode: scaffold (greenfield)
+## Mode: scaffold (no `harness.toml` yet)
 
-A repo with no `.claude/`.
+A repo with no `harness.toml`, whether or not it has a `.claude/` of its own.
+Where the file exists the foundation is in place: `extend` adds to it, `audit`
+reports what it lacks, and `regenerate` re-derives its managed regions.
 
 ### Step 1 — Deep project analysis
 
@@ -111,7 +113,43 @@ blank placeholders. For a monorepo, analyze per workspace member when packages
 differ in toolchain or test framework (Phase 3) — a single root profile
 flattens real per-package differences.
 
-### Step 2 — Compose artifacts from templates + analysis
+### Step 2 — Compare with what already instructs the agent
+
+Skip this step in a repo that instructs no agent and runs no git hook yet.
+Elsewhere, read what a session there is given before writing anything:
+`harnex context resolve` with no target names the files every session loads
+where the binary is installed, and they are otherwise `CLAUDE.md` or
+`AGENTS.md`, what it imports, and each rule whose `paths:` scope nothing. Read
+the path-scoped rules and the skills after them. Hold each against what Step 3
+would add, the rules with no `paths:` first because they load beside the
+project's own in every session, and report each conflict with both sides
+quoted:
+
+- **Two instructions that cannot both be followed** — a project that asks
+  before every commit, beside `agent-conduct.md`, under which a commit to a
+  working branch proceeds without asking.
+- **One instruction stated twice** — every session pays for both, and the two
+  drift apart.
+- **A command the project tells the agent to run that a `permissions.deny`
+  entry refuses.**
+- **A convention the seeded `harness.toml` holds the project's own rules to** —
+  a rule without `paths:` missing from `always_loaded_slugs`, or path-scoped
+  rules that declare no `governs:` under `require_governs`. Left alone, each is
+  a Major finding on the first `harnex check`; listing the rule, and
+  `require_governs = false` until the rules declare one, are what settle them.
+- **Git hooks that already run from elsewhere** — a hook manager, or a
+  `core.hooksPath` set to another directory. Git runs one hook directory, so
+  arming `hooks/` turns those off. Either their checks move into
+  `hooks/pre-commit.d/`, or `hooks/pre-commit` and `hooks/commit-msg` are left
+  out; with neither there the session-start hook has nothing to arm and says
+  nothing.
+
+The operator settles each: theirs stands and the template's side is left out,
+theirs changes, or both stay. Write nothing a conflict touches before that
+answer, write the rest, and never edit a project's instruction on your own
+reading of a conflict. A rule left out leaves `always_loaded_slugs` as well.
+
+### Step 3 — Compose artifacts from templates + analysis
 
 **The file set is `${CLAUDE_SKILL_DIR}/templates/scaffold.toml`, not this
 list.** Read it and emit every artifact it declares, dispatching on
@@ -125,10 +163,10 @@ single home for that set — a second list here would be the one that drifts,
 and the fixture test builds from the same declaration. Verify the generated
 output before finishing.
 
-**Check every destination before writing it.** A repo with no `.claude/` — the
-repo scaffold mode is for — usually still has a `CLAUDE.md`, because Claude
-Code reads one without any `.claude/` directory, and a repo with git hooks
-already has `hooks/`. An existing file is the project's: keep it, emit nothing
+**Check every destination before writing it.** Even a repo with no `.claude/`
+usually has a `CLAUDE.md`, because Claude Code reads one without that
+directory, and a repo with git hooks may
+already have `hooks/`. An existing file is the project's: keep it, emit nothing
 there, and say so. `merge` is the only kind that writes into an occupied
 destination, because it never owns one. Report every collision you left in
 place, naming the template the operator can merge from by hand.
@@ -146,7 +184,7 @@ it because their content comes from the project rather than from a template:
   a different style than `cargo fmt` (language-matrix).
 - Composing into `permissions` the strict profiles exploration Phase 2's
   cloud and infrastructure CLI row names for the CLIs it found.
-- The gate-driver grant, from the task declaration Step 1 already read (the
+- The gate-driver grant, from the task declaration Step 1 read (the
   language-matrix fingerprint table). A project whose gates run through `just`,
   `make`, `poe` or `task` prompts on every gate invocation without it, and the
   language toolchain grant does not cover the runner that wraps it. No signal,
@@ -179,11 +217,12 @@ Content the manifest cannot supply, because it comes from Step 1's analysis:
 - Optionally one `<lang>/rules/<lang>-conventions.md` as a starting
   path-scoped rule — customize to the detected test framework, toolchain.
 
-### Step 3 — Finalize
+### Step 4 — Finalize
 
 Set hook scripts executable (0o755), the extensionless git hooks included.
-Point git at the version-controlled hooks: `git config core.hooksPath hooks` (state
-this command for the operator to run; do not run git config silently).
+Where Step 3 wrote the git hooks, state the command that points git at them,
+`git config core.hooksPath hooks`, for the operator to run; do not run git
+config silently.
 Report the enforced invariants Phase 2 found — the guards this project already
 runs that no rule names yet. Each is an `extend rule <slug> <paths-glob>` worth
 making, and naming them is what turns a floor into this project's harness.
@@ -202,13 +241,19 @@ at `v0.35.0`). The installer puts it on the machine directly rather than behind
 a tool manager's shim that every hook call would pass through; the skill never
 installs it. On a repo that already had artifacts, the scaffolded `harness.toml`
 points validators at them for the first time, so report those findings as part
-of what the scaffold revealed rather than leaving them to be discovered — a
-brownfield harness typically has some, and they are the reason the scaffold was
-worth running. Report what was generated and suggest `extend pattern` additions
+of what the scaffold revealed rather than leaving them to be discovered. Report
+what was generated and suggest `extend pattern` additions
 based on what the analysis revealed (e.g., a `CODEOWNERS` file →
 `extend pattern design-plan`).
 
-## Mode: extend (brownfield, additive — closed verb menu)
+Where Claude Code has already been used in the repo, name
+`/harnex:measure --project <dir>` as what to run next. The seeded `[session]`
+section lets it read the transcripts this machine keeps, and what the operator
+retypes or corrects there is the evidence for which `extend` to make; a list
+of additions drawn from the code alone is a guess at what goes wrong. A new
+repo has no transcripts yet.
+
+## Mode: extend (additive — closed verb menu)
 
 Free-form additive generation invites free-form free-generation. The verb
 menu below enumerates the closed set; refuse any other request and ask the
