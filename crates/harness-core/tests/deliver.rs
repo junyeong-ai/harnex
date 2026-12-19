@@ -94,6 +94,14 @@ impl Fixture {
     fn subagent_opens(&self, file: &str) -> Delivery {
         deliver(&self.call("Edit", file, Some(AGENT), &self.session))
     }
+
+    /// What the subagent's call `id`, opening `src/lib.rs`, is given.
+    fn call_opens(&self, id: &str) -> Delivery {
+        let event = self.call("Read", "src/lib.rs", Some(AGENT), &self.session);
+        let mut event: serde_json::Value = serde_json::from_str(&event).expect("an event");
+        event["tool_use_id"] = id.into();
+        deliver(&event.to_string())
+    }
 }
 
 fn put(root: &Path, rel: &str, text: &str) {
@@ -155,6 +163,38 @@ fn tool_result(content: serde_json::Value) -> serde_json::Value {
         "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "t", "content": content},
         ]},
+    })
+}
+
+/// What the runtime records of `call`, and of what its hook added where that
+/// reached the window.
+fn recorded(call: &str, added: Option<&Delivery>) -> Vec<serde_json::Value> {
+    let added = added.map(|delivery| {
+        attachment(serde_json::json!({
+            "type": "hook_additional_context", "content": [delivered(delivery)],
+            "hookName": "PreToolUse:Read", "hookEvent": "PreToolUse", "toolUseID": call,
+        }))
+    });
+    let mut result = tool_result("read".into());
+    result["message"]["content"][0]["tool_use_id"] = call.into();
+    added.into_iter().chain([result]).collect()
+}
+
+/// A turn given to the subagent, as another agent's message arrives.
+fn turn(text: &str) -> serde_json::Value {
+    serde_json::json!({
+        "type": "user", "isSidechain": true, "agentId": AGENT,
+        "uuid": "q", "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
+        "message": {"role": "user", "content": text},
+    })
+}
+
+/// A message the subagent wrote.
+fn answer(id: &str) -> serde_json::Value {
+    serde_json::json!({
+        "type": "assistant", "isSidechain": true, "agentId": AGENT,
+        "uuid": id, "timestamp": "2026-12-01T00:00:01Z", "sessionId": "s1",
+        "message": {"id": id, "content": [{"type": "text", "text": "On it."}]},
     })
 }
 
@@ -283,6 +323,90 @@ fn deliver_counts_an_earlier_delivery_as_entered() {
     assert_eq!(fx.subagent_opens("src/lib.rs"), Delivery::Quiet);
 }
 
+/// The runtime runs the hooks of one message's calls at once and records what
+/// they added with the calls' results, so none finds another's delivery in the
+/// transcript. A delivery whose call came back without it was dropped.
+#[test]
+fn deliver_carries_each_part_once_across_the_calls_of_one_message() {
+    let fx = Fixture::new();
+    let long = |n: usize| {
+        let body: String = (0..120)
+            .map(|i| format!("Rule {n} says {i}.\n\n"))
+            .collect();
+        format!("---\npaths:\n  - \"src/**\"\n---\n\n{body}")
+    };
+    for n in 0..20 {
+        put(
+            &fx.worktree,
+            &format!(".claude/rules/long-{n}.md"),
+            &long(n),
+        );
+    }
+    let said = |delivery: &Delivery| -> Vec<String> {
+        let lines = delivered(delivery).lines();
+        let rules = lines.filter(|line| line.starts_with("Rule "));
+        rules.map(str::to_owned).collect()
+    };
+    fx.transcript(&[]);
+    let calls = ["t1", "t2", "t3"];
+    let deliveries: Vec<Delivery> = std::thread::scope(|scope| {
+        let hooks = calls.map(|call| scope.spawn(|| fx.call_opens(call)));
+        hooks.map(|hook| hook.join().expect("delivered")).into()
+    });
+    let together = |dropped: Option<&str>| -> Vec<serde_json::Value> {
+        let calls = calls.iter().zip(&deliveries);
+        calls
+            .flat_map(|(call, delivery)| {
+                recorded(call, (dropped != Some(call)).then_some(delivery))
+            })
+            .collect()
+    };
+    fx.transcript(&together(Some("t2")));
+    assert_eq!(said(&fx.call_opens("t4")), said(&deliveries[1]));
+
+    let mut window = together(None);
+    window.extend(recorded("t4", None));
+    let mut lines: Vec<String> = deliveries.iter().flat_map(&said).collect();
+    for call in (5..).map(|n| format!("t{n}")) {
+        fx.transcript(&window);
+        let delivery = fx.call_opens(&call);
+        if delivery == Delivery::Quiet {
+            break;
+        }
+        lines.extend(said(&delivery));
+        window.extend(recorded(&call, Some(&delivery)));
+    }
+    let carried = lines.len();
+    lines.sort();
+    lines.dedup();
+    assert_eq!((lines.len(), carried), (2_400, 2_400));
+}
+
+/// A call that was stopped never gets a result. Waiting for one would withhold
+/// its rules from the subagent for as long as it lives.
+#[test]
+fn deliver_gives_again_what_a_stopped_call_was_to_carry() {
+    let began = turn("Fix the parser.");
+    for (after, went_on) in [
+        (vec![answer("m1"), turn("Go on.")], "a turn"),
+        (vec![answer("m1"), compaction()], "a compaction"),
+        (vec![answer("m1"), answer("m2")], "another message"),
+    ] {
+        let fx = Fixture::new();
+        fx.transcript(std::slice::from_ref(&began));
+        let first = fx.call_opens("t1");
+        assert!(delivered(&first).contains("Every failure is a typed error."));
+        fx.transcript(&[began.clone(), answer("m1")]);
+        assert_eq!(fx.call_opens("t2"), Delivery::Quiet, "t1 is running");
+        let mut window = [vec![began.clone()], after].concat();
+        fx.transcript(&window);
+        assert_eq!(fx.call_opens("t3"), first, "{went_on}");
+        window.extend(recorded("t3", Some(&first)));
+        fx.transcript(&window);
+        assert_eq!(fx.call_opens("t4"), Delivery::Quiet, "t3 returned");
+    }
+}
+
 /// A rule the subagent read itself is in the window as far as the result
 /// carried its current text, and not for having been asked for.
 #[test]
@@ -376,6 +500,14 @@ fn deliver_gives_everything_when_the_transcript_cannot_be_read() {
         text.contains("Every source file follows the style."),
         "{text}"
     );
+
+    fx.transcript(&[]);
+    std::fs::write(fx.subagent_transcript(), [0xED, 0x95]).expect("half a character");
+    for call in ["t1", "t2"] {
+        let delivery = fx.call_opens(call);
+        let text = delivered(&delivery);
+        assert!(text.contains("could not be read"), "{text}");
+    }
 }
 
 #[test]

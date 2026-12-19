@@ -90,17 +90,19 @@ struct Part<'a> {
 pub(crate) struct Passages<'a>(VecDeque<Part<'a>>);
 
 impl<'a> Passages<'a> {
-    /// Queue the parts of `parts` that `wanted` keeps, under `name`.
+    /// Queue the parts of `parts` that `wanted`, asked with a part's number and
+    /// text, keeps, under `name`.
     pub(crate) fn queue(
         &mut self,
         name: &'a str,
         parts: &[&'a str],
-        wanted: impl Fn(&str) -> bool,
+        wanted: impl Fn(usize, &str) -> bool,
     ) {
-        for (at, text) in parts.iter().enumerate().filter(|(_, text)| wanted(text)) {
+        let numbered = (1..).zip(parts);
+        for (number, text) in numbered.filter(|&(number, text)| wanted(number, text)) {
             self.0.push_back(Part {
                 name,
-                number: at + 1,
+                number,
                 of: parts.len(),
                 text,
             });
@@ -128,6 +130,15 @@ impl<'a> Passages<'a> {
         }
         self.0.drain(..count);
         taken
+    }
+
+    /// What still waits, part by part: the name it is queued under and its
+    /// number.
+    pub(crate) fn ids(&self) -> Vec<(String, usize)> {
+        self.0
+            .iter()
+            .map(|part| (part.name.to_owned(), part.number))
+            .collect()
     }
 
     /// What still waits, each instruction once.
@@ -203,7 +214,7 @@ pub fn read(project: &Project, inputs: &[String], number: usize) -> Result<Page>
         .collect::<Result<Vec<_>>>()?;
     let mut waiting = Passages::default();
     for (name, instruction) in &named {
-        waiting.queue(name, &instruction.parts(), |_| true);
+        waiting.queue(name, &instruction.parts(), |_, _| true);
     }
     let frame = |page: usize, pages: usize, body: &str| {
         let next = match page < pages {
@@ -280,8 +291,8 @@ mod tests {
         let parts = long.parts();
         assert_eq!(parts.len(), 4);
         let mut waiting = Passages::default();
-        waiting.queue("long.md", &parts, |part| part != parts[0]);
-        waiting.queue("short.md", &["Short."], |_| true);
+        waiting.queue("long.md", &parts, |number, _| number > 1);
+        waiting.queue("short.md", &["Short."], |_, _| true);
 
         let first = waiting.take(|text, _| text.len() <= 4_200);
         assert!(first.starts_with("\n\nContents of long.md (parts 2 to 3 of 4):\n\n"));

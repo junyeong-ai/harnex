@@ -70,8 +70,8 @@ pub use harness::{
 pub use intervention::{Intervention, InterventionFacts, InterventionKind};
 pub use prompt::{PromptFacts, RepeatedBlock, Repetition};
 pub use record::{
-    Authorship, Citation, Compaction, Coverage, EDIT_TOOLS, READ_TOOL, TokenUse, ToolUse,
-    entered_in_last_window,
+    Authorship, Citation, Compaction, Coverage, EDIT_TOOLS, LastWindow, READ_TOOL, RunningCall,
+    TokenUse, ToolUse, last_window,
 };
 pub use repository::{CommitFate, CommitOutcome, HarnessState, RepositoryFacts};
 pub use rework::{PostCommitReedit, ReworkFacts};

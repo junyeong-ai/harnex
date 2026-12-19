@@ -38,6 +38,7 @@ pub const SUPPRESS_OUTPUT_KEY: &str = "suppressOutput";
 
 pub mod deliver;
 pub mod floor;
+mod in_flight;
 pub mod project_dir;
 
 pub use deliver::Delivery;

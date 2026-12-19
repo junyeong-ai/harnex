@@ -1057,27 +1057,92 @@ static ENTRY_LINE: LazyLock<regex::Regex> = LazyLock::new(|| {
     .expect("an alternation of literals")
 });
 
-/// What has entered the window a transcript ends in: everything recorded since
-/// its last compaction. `guard deliver` reads a subagent's transcript with it
-/// on every file the subagent opens, which is why a line that cannot carry an
-/// entry is not parsed.
-pub fn entered_in_last_window(path: &Path) -> std::io::Result<EnteredContext> {
+/// What a transcript says of the window it ends in.
+#[derive(Debug, Default)]
+pub struct LastWindow {
+    /// Everything recorded since the last compaction.
+    pub entered: EnteredContext,
+    /// The ids of the calls asked about that are over.
+    pub over: HashSet<String>,
+}
+
+/// A tool call that was running when its transcript was `at` bytes long.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningCall {
+    pub id: String,
+    pub at: u64,
+}
+
+/// Whether a running call is over, read off the records after it.
+///
+/// Its result says so. A call that was stopped never gets one, and the thread
+/// going on says so instead: a turn given to it, a compaction, or a second
+/// message, since at most one of the messages recorded after the call is the
+/// one that made it.
+struct Outcome<'a> {
+    call: &'a RunningCall,
+    message: Option<String>,
+    over: bool,
+}
+
+impl Outcome<'_> {
+    fn observe(&mut self, raw: &RawRecord) {
+        let message = raw.message.as_ref();
+        let content = message.and_then(|m| m.content.as_ref());
+        self.over |= match raw.kind.as_deref().and_then(ConsumedType::from_str) {
+            Some(ConsumedType::User) => {
+                tool_use_id_of(content).is_none_or(|returned| returned == self.call.id)
+            }
+            Some(ConsumedType::Assistant) => match message.and_then(|m| m.id.as_ref()) {
+                Some(id) => self.message.get_or_insert_with(|| id.clone()) != id,
+                None => false,
+            },
+            _ => is_compaction(raw),
+        };
+    }
+}
+
+/// The window the transcript at `path` ends in, and which of `running` are
+/// over. `guard deliver` reads a subagent's transcript with it on every file
+/// the subagent opens, which is why a line that cannot answer either is not
+/// parsed.
+pub fn last_window(path: &Path, running: &[RunningCall]) -> std::io::Result<LastWindow> {
     use std::io::BufRead;
 
     let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
     let mut entered = EnteredContext::default();
+    let mut outcomes: Vec<Outcome> = running
+        .iter()
+        .map(|call| Outcome {
+            call,
+            message: None,
+            over: false,
+        })
+        .collect();
     let mut line = String::new();
+    let mut at = 0;
     loop {
         line.clear();
-        if reader.read_line(&mut line)? == 0 {
-            return Ok(entered);
+        let start = at;
+        at += reader.read_line(&mut line)? as u64;
+        if at == start {
+            let over = outcomes.iter().filter(|outcome| outcome.over);
+            return Ok(LastWindow {
+                entered,
+                over: over.map(|outcome| outcome.call.id.clone()).collect(),
+            });
         }
-        if !ENTRY_LINE.is_match(&line) && !entered.awaits(&line) {
+        let mut after = outcomes
+            .iter_mut()
+            .filter(|outcome| !outcome.over && outcome.call.at <= start)
+            .peekable();
+        if after.peek().is_none() && !ENTRY_LINE.is_match(&line) && !entered.awaits(&line) {
             continue;
         }
         let Ok(raw) = serde_json::from_str::<RawRecord>(&line) else {
             continue;
         };
+        after.for_each(|outcome| outcome.observe(&raw));
         if is_compaction(&raw) {
             entered = EnteredContext::default();
         }

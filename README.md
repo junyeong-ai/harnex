@@ -329,12 +329,12 @@ context already holds, and adds each path-scoped rule and nested memory file
 that has not entered it, as Claude Code would load it. It arrives next to the
 call's result, so a file read before it is edited is edited under its rules.
 The runtime loads some subagents' rules itself and the event does not say which,
-so a rule can arrive twice.
-One hook message carries 10,000 characters, so rules longer than that arrive in
-parts: each message goes on from what the earlier ones carried, names what is
-still missing, and names `context read`, which prints it at once. The main
-thread is left to the runtime, and so is what every session loads at launch.
-Adopting it takes the binary and one settings entry, running
+so a rule can arrive twice. One hook message carries 10,000 characters, so rules
+longer than that arrive in parts, the narrowest rule first: each message goes on
+from what the earlier ones and the calls beside it carried, names what is still
+missing, and names `context read`, which prints it at once. The main thread is
+left to the runtime, and so is what every session loads at launch. Adopting it
+takes the binary and one settings entry, running
 `hooks/deliver-instructions.sh` as every scaffold wires it, and no
 `harness.toml`. It never blocks a call: a failure the operator can act on is a
 notice to them, and any other is silent. `session facts` reports, under

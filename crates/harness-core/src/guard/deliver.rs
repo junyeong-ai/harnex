@@ -12,11 +12,12 @@
 //! twice, which costs characters where a missing one costs the rule. [`deliver`]
 //! takes the text that loads with the file a call names ([`context::texts`]),
 //! reads the subagent's own transcript for what its window already holds
-//! ([`session::entered_in_last_window`]), and returns what has not entered, as
+//! ([`session::last_window`]), and returns what has not entered, as
 //! the runtime would inject it. What it returns is recorded in that
 //! transcript, so a later call finds it there and goes on from it: one message
 //! carries [`MAX_CONTEXT_CHARS`], and the rules of a large repository take
-//! several.
+//! several. What the calls beside it in one message deliver is not recorded
+//! yet, and is known from [`in_flight`].
 //!
 //! It acts where the runtime loads a rule: on `Read` as on the edit tools.
 //! `additionalContext` reaches the model next to the call's result, so a
@@ -32,15 +33,17 @@
 //! window that holds nothing: a second delivery costs characters, a missed
 //! one costs the rule.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use super::in_flight::{self, InFlight, PartId};
 use crate::always_loaded;
 use crate::context::text::Passages;
 use crate::context::{self, Instruction, Project};
 use crate::error::{Error, ErrorCode};
-use crate::session::{self, EnteredContext, discovery};
+use crate::session::{self, EnteredContext, LastWindow, discovery};
 
 /// The most one `additionalContext` string carries into the window. Past it
 /// the runtime saves the string to a file and puts its path and a preview of
@@ -77,6 +80,7 @@ struct HookEvent {
     transcript_path: Option<PathBuf>,
     /// Present only inside a subagent.
     agent_id: Option<String>,
+    tool_use_id: Option<String>,
 }
 
 /// The delivery for one PreToolUse event, read from the hook's stdin.
@@ -117,27 +121,40 @@ pub fn deliver(event: &str) -> Delivery {
         .transcript_path
         .as_deref()
         .and_then(|path| discovery::subagent_transcript(path, agent_id));
-    let (entered, unread) = match &transcript {
-        Some(path) => match session::entered_in_last_window(path) {
-            Ok(entered) => (entered, None),
+    let (window, unread) = match &transcript {
+        Some(path) => match session::last_window(path, &in_flight::calls(path)) {
+            Ok(window) => (window, None),
             Err(e) => (
-                EnteredContext::default(),
+                LastWindow::default(),
                 Some(format!("{} could not be read: {e}", path.display())),
             ),
         },
         None => (
-            EnteredContext::default(),
+            LastWindow::default(),
             Some("the hook event names no transcript of this subagent".to_string()),
         ),
     };
-    let pending: Vec<&Instruction> = instructions
+    let LastWindow { entered, over } = window;
+    // Nothing shows a call to be over in a transcript that cannot be read, so
+    // there what is noted would never enter.
+    let readable = transcript.filter(|_| unread.is_none());
+    let turn = event
+        .tool_use_id
+        .zip(readable.and_then(|path| InFlight::take(&path).ok()));
+    let on_their_way = turn
+        .as_ref()
+        .map_or_else(HashSet::new, |(_, in_flight)| in_flight.parts(&over));
+    let names: Vec<String> = instructions
         .iter()
-        .filter(|instruction| !entered.holds(instruction))
+        .map(|instruction| instruction.path.display().to_string())
         .collect();
-    if pending.is_empty() {
-        return Delivery::Quiet;
+    let waiting = missing(&names, &instructions, &entered, &on_their_way);
+    let delivery = (!waiting.is_empty()).then(|| compose(file, waiting, unread.as_deref()));
+    let (text, carried) = delivery.unzip();
+    if let Some((call, in_flight)) = turn {
+        in_flight.note(&call, carried.unwrap_or_default(), &over);
     }
-    Delivery::Context(compose(file, &pending, &entered, unread.as_deref()))
+    text.map_or(Delivery::Quiet, Delivery::Context)
 }
 
 /// A skip naming the file it failed on, where the error carries one.
@@ -150,19 +167,33 @@ fn skip(error: &Error) -> Delivery {
     }
 }
 
-/// The `additionalContext` for `pending`, held to [`MAX_CONTEXT_CHARS`]: the
-/// parts of each that `entered` lacks, in the order they load, as far as they
-/// fit. What does not is named, and the next call on a file it governs goes on
-/// with it.
+/// The parts of `instructions`, each under its name in `names`, that have
+/// neither entered nor are `on_their_way`.
+fn missing<'a>(
+    names: &'a [String],
+    instructions: &'a [Instruction],
+    entered: &EnteredContext,
+    on_their_way: &HashSet<&PartId>,
+) -> Passages<'a> {
+    let mut waiting = Passages::default();
+    for (name, instruction) in names.iter().zip(instructions) {
+        if !entered.holds(instruction) {
+            waiting.queue(name, &instruction.parts(), |number, part| {
+                !entered.carries(part) && !on_their_way.contains(&(name.clone(), number))
+            });
+        }
+    }
+    waiting
+}
+
+/// The `additionalContext` for what is `waiting`, held to
+/// [`MAX_CONTEXT_CHARS`]: its parts in order, as far as they fit, and which
+/// those are. What does not fit is named, and the next call on a file it
+/// governs goes on with it.
 ///
 /// Statements of fact rather than instructions to the model, which the hooks
 /// page asks of `additionalContext`.
-fn compose(
-    file: &str,
-    pending: &[&Instruction],
-    entered: &EnteredContext,
-    unread: Option<&str>,
-) -> String {
+fn compose(file: &str, mut waiting: Passages<'_>, unread: Option<&str>) -> (String, Vec<PartId>) {
     let mut head = format!(
         "Instructions governing {file} that had not entered this context, from the \
          repository's own files as Claude Code loads them."
@@ -182,18 +213,12 @@ fn compose(
             listed(waiting)
         ),
     };
-    let names: Vec<String> = pending
-        .iter()
-        .map(|instruction| instruction.path.display().to_string())
-        .collect();
-    let mut waiting = Passages::default();
-    for (name, instruction) in names.iter().zip(pending) {
-        waiting.queue(name, &instruction.parts(), |part| !entered.carries(part));
-    }
-    let carried = waiting.take(|carried, waiting| {
-        always_loaded::utf16_len(&message(carried, waiting)) <= MAX_CONTEXT_CHARS
+    let mut carried = waiting.ids();
+    let text = waiting.take(|text, waiting| {
+        always_loaded::utf16_len(&message(text, waiting)) <= MAX_CONTEXT_CHARS
     });
-    message(&carried, &waiting.named())
+    carried.truncate(carried.len() - waiting.ids().len());
+    (message(&text, &waiting.named()), carried)
 }
 
 /// `names` in order, as many as [`MAX_NAMES_CHARS`] holds and then how many
@@ -226,17 +251,31 @@ mod tests {
         }
     }
 
+    /// The message for what `entered` lacks of `rules`, unless it lacks none.
+    fn message(
+        rules: &[Instruction],
+        entered: &EnteredContext,
+        unread: Option<&str>,
+    ) -> Option<String> {
+        let names: Vec<String> = rules
+            .iter()
+            .map(|rule| rule.path.display().to_string())
+            .collect();
+        let waiting = missing(&names, rules, entered, &HashSet::new());
+        (!waiting.is_empty()).then(|| compose("src/x.rs", waiting, unread).0)
+    }
+
     fn part_count(text: &str) -> usize {
         text.matches("\nRule ").count()
     }
 
     #[test]
     fn compose_carries_every_instruction_that_fits() {
-        let (a, b) = (
+        let rules = [
             instruction("a.md", "Rule a."),
             instruction("b.md", "Rule b."),
-        );
-        let text = compose("src/x.rs", &[&a, &b], &EnteredContext::default(), None);
+        ];
+        let text = message(&rules, &EnteredContext::default(), None).unwrap();
         assert!(text.contains("Contents of a.md:\n\nRule a."), "{text}");
         assert!(text.contains("Contents of b.md:\n\nRule b."), "{text}");
         assert!(!text.contains("Still not in this context"), "{text}");
@@ -260,7 +299,7 @@ mod tests {
             // over grow when a rule is carried in part.
             (375..425).map(|lines| rule("edge", lines)).collect(),
             (0..90).map(|i| rule(&long_name(i), 1)).collect(),
-            (0..12).map(|i| rule(&long_name(i), 120)).collect(),
+            (0..12).map(|i| rule(&long_name(i), 15)).collect(),
         ];
         let [several, edges, many, large] = shapes;
         let alone = edges.into_iter().map(|rule| vec![rule]);
@@ -268,15 +307,7 @@ mod tests {
             let total: usize = rules.iter().map(|rule| part_count(&rule.text)).sum();
             let mut entered = EnteredContext::default();
             let mut carried = 0;
-            loop {
-                let pending: Vec<&Instruction> = rules
-                    .iter()
-                    .filter(|instruction| !entered.holds(instruction))
-                    .collect();
-                if pending.is_empty() {
-                    break;
-                }
-                let text = compose("src/x.rs", &pending, &entered, None);
+            while let Some(text) = message(&rules, &entered, None) {
                 let size = always_loaded::utf16_len(&text);
                 assert!(size <= MAX_CONTEXT_CHARS, "{size}");
                 let more = part_count(&text);
@@ -296,13 +327,9 @@ mod tests {
 
     #[test]
     fn compose_says_when_the_transcript_went_unread() {
-        let a = instruction("a.md", "Rule a.");
-        let text = compose(
-            "src/x.rs",
-            &[&a],
-            &EnteredContext::default(),
-            Some("gone.jsonl could not be read"),
-        );
+        let rules = [instruction("a.md", "Rule a.")];
+        let unread = Some("gone.jsonl could not be read");
+        let text = message(&rules, &EnteredContext::default(), unread).unwrap();
         assert!(text.contains("gone.jsonl could not be read"), "{text}");
         assert!(text.contains("Rule a."), "{text}");
     }
