@@ -106,12 +106,10 @@ fn probe_with(root: &Path, script: &Path, env: &[(&str, &str)]) -> String {
 /// The probe run with exactly `path` as the child's `PATH`.
 fn probe_on(root: &Path, script: &Path, path: &str, env: &[(&str, &str)]) -> String {
     let mut command = Command::new("bash");
-    command
+    common::apart(&mut command)
         .arg(script)
         .current_dir(root)
-        .env("PATH", path)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_SYSTEM", "/dev/null");
+        .env("PATH", path);
     for (key, value) in env {
         command.env(key, value);
     }
@@ -133,12 +131,10 @@ fn printed_command(said: &str) -> &str {
 /// Runs that command through a shell, from `cwd`, and returns it.
 fn run_printed<'a>(said: &'a str, cwd: &Path) -> &'a str {
     let command = printed_command(said);
-    let status = Command::new("sh")
+    let status = common::apart(&mut Command::new("sh"))
         .arg("-c")
         .arg(command)
         .current_dir(cwd)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_SYSTEM", "/dev/null")
         .status()
         .expect("the printed command runs");
     assert!(status.success(), "`{command}` did not run");

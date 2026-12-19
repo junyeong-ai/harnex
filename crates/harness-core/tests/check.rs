@@ -769,9 +769,8 @@ fn governs_truth_missing_survives_a_since_window_that_excludes_the_rule() {
         "---\npaths: [\"src/**\"]\ngoverns:\n  concept: naming\n  live_truth: src/registry.rs\n---\n",
     );
     let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
+        let out = common::git(tmp.path())
             .args(args)
-            .current_dir(tmp.path())
             .env("GIT_AUTHOR_NAME", "t")
             .env("GIT_AUTHOR_EMAIL", "t@t")
             .env("GIT_COMMITTER_NAME", "t")

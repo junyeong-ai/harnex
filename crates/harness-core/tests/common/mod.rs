@@ -11,6 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::LazyLock;
 
 use tempfile::TempDir;
 
@@ -52,16 +53,37 @@ pub fn project() -> TempDir {
     dir
 }
 
-/// A git command that answers about `root` and nothing else: no global or
-/// system configuration, so a hooks path or a template directory set on this
-/// machine cannot reach a temporary repository a test builds.
+/// A git command that answers about `root` and nothing else, [`apart`] from
+/// what surrounds this run.
 pub fn git(root: &Path) -> Command {
     let mut command = Command::new("git");
+    command.current_dir(root);
+    apart(&mut command);
     command
-        .current_dir(root)
+}
+
+/// Cut `command`, which is git or a script that runs it, off from the
+/// repository and the configuration around this run. A hook or a rebase that
+/// starts the suite exports the variables naming the repository it works on,
+/// and a git command that inherits them acts on that one from any directory;
+/// global and system configuration would put this machine's hooks path or
+/// signing in a temporary repository a test builds.
+pub fn apart(command: &mut Command) -> &mut Command {
+    static REPOSITORY_VARIABLES: LazyLock<Vec<String>> = LazyLock::new(|| {
+        let listed = Command::new("git")
+            .args(["rev-parse", "--local-env-vars"])
+            .output()
+            .expect("git runs");
+        assert!(listed.status.success(), "git rev-parse: {listed:?}");
+        let listed = String::from_utf8(listed.stdout).expect("variable names are UTF-8");
+        listed.lines().map(str::to_string).collect()
+    });
+    for variable in REPOSITORY_VARIABLES.iter() {
+        command.env_remove(variable);
+    }
+    command
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_SYSTEM", "/dev/null");
-    command
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
 }
 
 /// Every bash a shipped script must parse under that this machine has: the one

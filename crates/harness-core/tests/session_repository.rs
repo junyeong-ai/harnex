@@ -1,15 +1,15 @@
 //! The repository half of a project-scoped window, against a real git tree.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use harness_core::session::{CommitFate, repository};
 use tempfile::TempDir;
 
+mod common;
+
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = common::git(dir)
         .args(args)
-        .current_dir(dir)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
         .env("GIT_COMMITTER_NAME", "t")
@@ -595,9 +595,8 @@ fn a_repository_with_nothing_committed_yet_answers_rather_than_failing() {
 fn the_span_counts_this_author_and_not_the_repository() {
     let dir = repo();
     commit(dir.path(), "mine");
-    let out = std::process::Command::new("git")
+    let out = common::git(dir.path())
         .args(["commit", "-q", "--allow-empty", "-m", "theirs"])
-        .current_dir(dir.path())
         .env("GIT_AUTHOR_NAME", "other")
         .env("GIT_AUTHOR_EMAIL", "other@elsewhere")
         .env("GIT_COMMITTER_NAME", "other")

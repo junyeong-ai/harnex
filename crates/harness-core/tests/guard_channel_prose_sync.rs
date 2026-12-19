@@ -12,9 +12,10 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::process::Command;
 
 use harness_core::guard::{OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY};
+
+mod common;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -76,9 +77,8 @@ const NOT_RESTATEMENTS: [(&str, &str); 4] = [
 fn files_naming_a_key() -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for key in [OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY] {
-        let out = Command::new("git")
+        let out = common::git(&root())
             .args(["grep", "-lF", key])
-            .current_dir(root())
             .output()
             .expect("git grep runs");
         // `git grep` exits 1 on no match and 128 when it cannot answer at all,

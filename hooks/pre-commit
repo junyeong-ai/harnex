@@ -69,9 +69,30 @@ else
   echo "[harnex] secret scan skipped by operator override — staged changes are unjudged." >&2
 fi
 
+# Git runs a hook with the variables that tie every git command to the
+# repository being committed, and in a linked work tree GIT_DIR is absolute: a
+# test suite that builds a throwaway repository would change this one instead.
+# So the arms run without them, as from a shell, wherever git finds this
+# repository from here without them. GIT_INDEX_FILE stays when it names an index
+# other than the repository's own, which a commit of paths or with `-a` makes:
+# that is where an arm reads what is being committed. An arm that stages in a
+# repository it builds unsets that one itself.
+untie_from_git() {
+  local tied repository index own
+  tied=$(git rev-parse --local-env-vars) || return
+  repository=$(git rev-parse --absolute-git-dir) || return
+  index="${GIT_INDEX_FILE:-}"
+  own=$(unset $tied
+    [[ "$(git rev-parse --absolute-git-dir)" == "$repository" ]] &&
+      git rev-parse --git-path index) || return
+  unset $tied
+  [[ -z "$index" || "$index" -ef "$own" ]] || export GIT_INDEX_FILE="$index"
+}
+
 ARMS="$(cd "$(dirname "$0")" && pwd)/pre-commit.d"
 failed=()
 if [[ -d "$ARMS" ]]; then
+  untie_from_git 2>/dev/null
   for arm in "$ARMS"/*; do
     [[ -e "$arm" ]] || continue
     if [[ ! -x "$arm" ]]; then

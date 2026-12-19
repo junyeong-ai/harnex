@@ -122,9 +122,8 @@ mod tests {
     /// system configuration, so a signing or hooks setting on this machine
     /// cannot reach the repository a test builds.
     fn git(root: &Path, args: &[&str]) {
-        let status = std::process::Command::new("git")
+        let status = crate::git::command(root)
             .args(args)
-            .current_dir(root)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_SYSTEM", "/dev/null")
             .status()

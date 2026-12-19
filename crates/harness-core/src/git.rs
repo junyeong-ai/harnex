@@ -22,8 +22,8 @@
 //! - Never read a file's age from the checkout. A modification time is the
 //!   moment this clone wrote the file, so every file in a fresh clone reads as
 //!   changed today; the history is the same in every clone of a commit.
-//! - Never let the caller's environment reread a pathspec. Every git command
-//!   harnex runs is built by [`command`].
+//! - Never let the caller's environment answer for a directory or reread a
+//!   pathspec. Every git command harnex runs is built by [`command`].
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
@@ -665,12 +665,40 @@ const PATHSPEC_VARIABLES: [&str; 4] = [
     "GIT_NOGLOB_PATHSPECS",
 ];
 
-/// A git command run in `dir` that reads each pathspec as written, whatever
-/// the caller's environment says about pathspecs: [`PATHSPEC_VARIABLES`].
+/// The variables that tell git which repository to act on and what it holds,
+/// in place of the one around the directory it runs in. Git exports them to a
+/// hook, and a rebase to what it runs: inherited, they answer a call about
+/// another checkout from the repository being committed, and a call below the
+/// top of a linked work tree takes its own directory for the top.
+///
+/// These are what `git rev-parse --local-env-vars` lists but for
+/// `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`, which carry settings the
+/// caller gave for every repository, such as the `safe.directory` a container
+/// sets.
+const REPOSITORY_VARIABLES: [&str; 13] = [
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+];
+
+/// A git command answering about the repository that holds `dir`, as a shell
+/// standing in `dir` would be answered, and reading each pathspec as written:
+/// whatever [`REPOSITORY_VARIABLES`] and [`PATHSPEC_VARIABLES`] the caller's
+/// environment carries.
 pub(crate) fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
-    for variable in PATHSPEC_VARIABLES {
+    for variable in REPOSITORY_VARIABLES.into_iter().chain(PATHSPEC_VARIABLES) {
         command.env_remove(variable);
     }
     command
@@ -792,7 +820,25 @@ fn refused(described: &str, output: &std::process::Output) -> Failure {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, Spelling, scopes};
+    use std::path::Path;
+
+    use super::{Asked, REPOSITORY_VARIABLES, Spelling, scopes, stdout};
+
+    /// The list is git's, and a release that adds a variable to it would leave
+    /// that one able to answer for another repository.
+    #[test]
+    fn every_variable_git_ties_to_a_repository_is_classified() {
+        let Ok(listed) = stdout(Path::new("."), &["rev-parse", "--local-env-vars"]) else {
+            panic!("git lists its repository variables");
+        };
+        for variable in listed.lines() {
+            assert!(
+                REPOSITORY_VARIABLES.contains(&variable)
+                    || ["GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"].contains(&variable),
+                "{variable}"
+            );
+        }
+    }
 
     #[cfg(unix)]
     #[test]

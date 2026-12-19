@@ -4,9 +4,11 @@
 //! A commit gate an agent meets reports one failure per attempt if the hook
 //! stops at the first, and the agent pays a commit round-trip for each. So
 //! every arm runs and the commit is blocked if any failed — except on a
-//! signal, which is someone stopping the commit. The hook is exercised through
-//! the template under every bash on the machine; this repository's copy is
-//! held byte-identical to it by `adopted_scaffold_matches_templates`.
+//! signal, which is someone stopping the commit. And an arm is most often the
+//! project's own test suite, so it runs without the variables through which
+//! git ties a hook to the repository being committed. The hook is exercised
+//! through the template under every bash on the machine; this repository's copy
+//! is held byte-identical to it by `adopted_scaffold_matches_templates`.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -101,6 +103,133 @@ fn passing_arms_let_the_commit_through() {
             String::from_utf8_lossy(&out.stderr)
         );
     }
+}
+
+/// How a commit is asked for, the index git hands the hook for it, and what it
+/// commits out of a staged `staged`, a changed `tracked` and both.
+const COMMITS: [(&[&str], &[&str]); 3] = [
+    (&[], &["staged"]),
+    (&["-a"], &["staged", "tracked"]),
+    (&["tracked"], &["tracked"]),
+];
+
+/// A repository holding one commit, the hook and one arm armed where git looks
+/// for hooks by default, so every work tree of it runs them.
+fn armed_repository(arm: &str) -> tempfile::TempDir {
+    let dir = common::project();
+    let hooks = dir.path().join(".git/hooks");
+    std::fs::create_dir_all(hooks.join("pre-commit.d")).expect("pre-commit.d");
+    let hook = hooks.join("pre-commit");
+    std::fs::copy(template(), &hook).expect("copy the hook");
+    let suite = hooks.join("pre-commit.d/10-suite");
+    std::fs::write(&suite, arm).expect("write arm");
+    for script in [hook, suite] {
+        std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    git(dir.path(), &["config", "user.name", "owner"]);
+    git(dir.path(), &["config", "user.email", "owner@example.com"]);
+    std::fs::write(dir.path().join("tracked"), "one").expect("tracked");
+    git(dir.path(), &["add", "tracked"]);
+    git(dir.path(), &["commit", "-qm", "base", "--no-verify"]);
+    dir
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = common::git(dir)
+        .args(args)
+        .env("HARNEX_SKIP_GITLEAKS", "1")
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8(out.stdout).expect("UTF-8")
+}
+
+/// The main checkout and a linked work tree of `repository`: git hands a hook
+/// a `GIT_DIR` only in the second, and an absolute one.
+fn work_trees(repository: &Path, beside: &Path) -> [PathBuf; 2] {
+    let linked = beside.join("linked");
+    git(
+        repository,
+        &["worktree", "add", "-q", linked.to_str().expect("UTF-8")],
+    );
+    [repository.to_path_buf(), linked]
+}
+
+/// Stage `staged`, change `tracked` without staging it, and commit as asked.
+fn commit_in(tree: &Path, args: &[&str]) -> Vec<String> {
+    std::fs::write(tree.join("staged"), format!("{args:?}")).expect("staged");
+    std::fs::write(tree.join("tracked"), format!("{args:?}")).expect("tracked");
+    git(tree, &["add", "staged"]);
+    git(tree, &[&["commit", "-qm", "x"], args].concat());
+    let committed = git(tree, &["show", "--format=", "--name-only", "HEAD"]);
+    committed.lines().map(str::to_string).collect()
+}
+
+#[test]
+fn an_arm_that_builds_a_repository_leaves_the_one_being_committed_alone() {
+    let arm = "#!/bin/sh\ncd \"$(mktemp -d)\" && git init -q . && git config user.name intruder\n";
+    let repository = armed_repository(arm);
+    let beside = tempfile::tempdir().expect("tempdir");
+    for tree in work_trees(repository.path(), beside.path()) {
+        for (args, commits) in COMMITS {
+            assert_eq!(commit_in(&tree, args), commits, "{tree:?} {args:?}");
+            assert_eq!(
+                git(&tree, &["config", "user.name"]),
+                "owner\n",
+                "{tree:?} {args:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_arm_that_stages_in_a_repository_it_builds_leaves_the_index_alone() {
+    let arm = "#!/bin/sh\ncd \"$(mktemp -d)\" && git init -q . && echo >stray && git add stray\n";
+    let repository = armed_repository(arm);
+    let beside = tempfile::tempdir().expect("tempdir");
+    for tree in work_trees(repository.path(), beside.path()) {
+        assert_eq!(commit_in(&tree, &[]), ["staged"], "{tree:?}");
+        assert_eq!(git(&tree, &["ls-files", "stray"]), "", "{tree:?}");
+    }
+}
+
+#[test]
+fn an_arm_reads_what_is_being_committed() {
+    let arm = "#!/bin/sh\ngit diff --cached --name-only >\"$(git rev-parse --git-dir)/judged\"\n";
+    let repository = armed_repository(arm);
+    let beside = tempfile::tempdir().expect("tempdir");
+    for tree in work_trees(repository.path(), beside.path()) {
+        let judged = git(&tree, &["rev-parse", "--absolute-git-dir"]);
+        for (args, commits) in COMMITS {
+            commit_in(&tree, args);
+            let judged = std::fs::read_to_string(Path::new(judged.trim_end()).join("judged"))
+                .expect("the arm asked git");
+            assert_eq!(
+                judged.lines().collect::<Vec<_>>(),
+                commits,
+                "{tree:?} {args:?}"
+            );
+        }
+    }
+}
+
+/// Where only the environment names the repository, taking it away would leave
+/// an arm with none, or with another that happens to hold the directory.
+#[test]
+fn an_arm_keeps_the_repository_git_would_not_find_without_the_variables() {
+    let arm = "#!/bin/sh\ngit diff --cached --name-only >judged\n";
+    let repository = armed_repository(arm);
+    let another = common::project();
+    let tree = another.path();
+    std::fs::write(tree.join("staged"), "x").expect("staged");
+    let git_dir = format!("--git-dir={}", repository.path().join(".git").display());
+    let work_tree = format!("--work-tree={}", tree.display());
+    git(tree, &[&git_dir, &work_tree, "add", "staged"]);
+    git(tree, &[&git_dir, &work_tree, "commit", "-qm", "x"]);
+    assert_eq!(
+        std::fs::read_to_string(tree.join("judged")).expect("the arm asked git"),
+        "staged\n"
+    );
 }
 
 /// Every run above sets `HARNEX_SKIP_GITLEAKS`, so the code the scan reports

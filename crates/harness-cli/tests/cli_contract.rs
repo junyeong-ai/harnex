@@ -7,6 +7,9 @@ use std::process::Command;
 
 use harness_core::guard::{OPERATOR_CHANNEL_KEY, SUPPRESS_OUTPUT_KEY};
 
+#[path = "../../harness-core/tests/common/mod.rs"]
+mod common;
+
 fn harness() -> Command {
     Command::new(env!("CARGO_BIN_EXE_harnex"))
 }
@@ -118,20 +121,19 @@ fn version_is_clap_native_and_exits_0() {
 /// pathspecs harnex hands git: a committed rule's age reads as unrecorded, a
 /// `claude.md` joins the memory a `CLAUDE.md` names, and a declared harness
 /// path is read as a file's name or with its `*` stopping at a `/`, so a
-/// baseline records an older harness than the window ran under, or none.
+/// baseline records an older harness than the window ran under, or none. The
+/// ones git exports to a hook name the repository being committed, which would
+/// answer for this one.
 #[test]
-fn the_callers_pathspec_variables_change_no_answer() {
+fn the_callers_git_variables_change_no_answer() {
     let project = tempfile::tempdir().unwrap();
     let transcripts = tempfile::tempdir().unwrap();
     let root = project.path();
     // A finding and a session name the project as the system resolves it.
     let seen_root = root.canonicalize().unwrap();
     let git = |args: &[&str], date: &str| {
-        let out = Command::new("git")
+        let out = common::git(root)
             .args(args)
-            .current_dir(root)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_SYSTEM", "/dev/null")
             .env("GIT_AUTHOR_DATE", date)
             .env("GIT_COMMITTER_DATE", date)
             .output()
@@ -186,18 +188,14 @@ fn the_callers_pathspec_variables_change_no_answer() {
     )
     .unwrap();
 
-    let answers = |variable: Option<&str>| {
+    let answers = |variables: &[(&str, &str)]| {
         let run = |args: &[&str]| {
-            let mut command = harness();
-            command
+            let out = common::apart(&mut harness())
                 .args(args)
                 .current_dir(root)
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_CONFIG_SYSTEM", "/dev/null");
-            if let Some(variable) = variable {
-                command.env(variable, "1");
-            }
-            let out = command.output().unwrap();
+                .envs(variables.iter().copied())
+                .output()
+                .unwrap();
             serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
         };
         let classified = run(&[
@@ -228,7 +226,7 @@ fn the_callers_pathspec_variables_change_no_answer() {
             "baseline",
             "save",
             "--label",
-            variable.unwrap_or("unset"),
+            variables.first().map_or("unset", |(variable, _)| *variable),
             "--project",
             seen_root.to_str().unwrap(),
             "--since",
@@ -241,7 +239,7 @@ fn the_callers_pathspec_variables_change_no_answer() {
         )
     };
 
-    let unset = answers(None);
+    let unset = answers(&[]);
     assert_eq!(
         unset,
         (
@@ -256,6 +254,14 @@ fn the_callers_pathspec_variables_change_no_answer() {
         "GIT_GLOB_PATHSPECS",
         "GIT_NOGLOB_PATHSPECS",
     ] {
-        assert_eq!(answers(Some(variable)), unset, "{variable}=1");
+        assert_eq!(answers(&[(variable, "1")]), unset, "{variable}=1");
     }
+    let committed = common::project();
+    let git_dir = committed.path().join(".git");
+    let index = git_dir.join("index");
+    let hook = [
+        ("GIT_DIR", git_dir.to_str().unwrap()),
+        ("GIT_INDEX_FILE", index.to_str().unwrap()),
+    ];
+    assert_eq!(answers(&hook), unset, "under another repository's hook");
 }
