@@ -20,10 +20,12 @@ pass something new to read, and the loop does not end.
    the rule's text read, or the lint, test or gate run. Edit nothing for any
    other finding: a `judgment`, a Major, a Minor and everything under
    `Pre-existing` are reported.
-3. Fix the cause at every site that has it: the callers, the sibling branches,
-   the other spellings of the same condition. Leave code that only looks alike.
-   List the sites as a `- sites:` bullet under the finding. A fix for the one
-   case the finding shows comes back in the next pass, one case over.
+3. Fix the cause at every site of it that the change introduced or set out to
+   fix: the callers, the sibling branches, the other spellings of the same
+   condition. A fix for the one case the finding shows comes back in the next
+   pass, one case over. List the sites as a `- sites:` bullet under the finding,
+   and a site that had the defect before the change under `Pre-existing`. Leave
+   code that only looks alike.
 4. Prove each fix. Where a later change could break the same contract, add an
    assertion to the test that already exercises it, and write a new test only
    where none does. Assert the contract and not the edit, or the next refactor

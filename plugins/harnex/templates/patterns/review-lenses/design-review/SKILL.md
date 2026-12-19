@@ -1,7 +1,7 @@
 ---
 description: "Tests each decision of a design document against the tree before anything is built from it, in a fresh context. Edits nothing."
 when_to_use: "Use when asked to review a design or plan document. Use it unasked before building from one that spans more than one module, moves a contract, schema, public API or config key, changes `.claude/**`, a hook or a gate, conflicts with a loaded rule, or does not say what it touches. Takes the document's path."
-# <!-- harnex-fill: the signals this project adds to when_to_use above — a migration surface, an auth or tenancy path, a generated file — or "none observed yet" -->
+# <!-- harnex-fill: add this project's own signals to when_to_use above — a migration surface, an auth or tenancy path, a generated file — then delete this line -->
 argument-hint: "<design document path>"
 context: fork
 agent: reviewer

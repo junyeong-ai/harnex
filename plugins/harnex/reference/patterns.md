@@ -3,11 +3,10 @@
 The patterns `extend pattern` offers, one entry per `[[pattern]]` in
 `templates/patterns/manifest.toml` — `pattern_manifest_sync` holds the two to
 one set, and the manifest owns each pattern's files. An entry opens with what
-the pattern gives a project, then says what its Step-2 analysis must observe;
-read it after the manifest entry and skeleton
-([file: reference/extend.md § extend pattern] owns the flow). Every instruction here is about reading the target project — a
-fill resolved from the model's priors instead of an observation is the
-blank-page problem in disguise.
+the pattern gives a project, then says what to observe there in step 1 of
+[file: reference/extend.md § extend pattern]. Every instruction here is about
+reading the target project — a fill resolved from the model's priors instead of
+an observation is the blank-page problem in disguise.
 
 - `review-lenses` — a review loop that edits only what an authority other than
   the reviewer confirms, two read-only reviews (`critique` for a change,
@@ -21,17 +20,21 @@ blank-page problem in disguise.
   `design-review` adds to its `when_to_use`. Read the fix commits in `git log`
   for a defect that keeps coming back, and write it as a lens question. Name
   the fast gate and the full gate in the review skill, and grant each command
-  in its `allowed-tools`, or the loop stops at a permission prompt.
+  in its `allowed-tools`, or the loop stops at a permission prompt. Installs up
+  to 0.43 also wrote `.claude/lenses/` and `.claude/rules/review-lens-files.md`:
+  the questions this project added there go into § Lenses of the `review-lenses`
+  skill.
 - `design-plan` — one design file, `plans/<slug>.md`, for a change that another
   person must approve before it lands or that lands across several commits,
   written by a skill and deleted when its last work lands. Find a directory
-  that already holds design documents (`specs/`, `docs/adr/`, `plans/`) and
-  read what each document is:
+  that already holds design documents (`specs/`, `docs/adr/`, `plans/`), read
+  what each document is, and propose what becomes of it. Change none of them
+  until the operator agrees:
   - The design of a change still in flight becomes a `plans/<slug>.md` in the
     form the skill writes.
-  - The design of a change that has landed is deleted, once git holds it.
+  - The design of a change that has landed goes, once git holds it.
   - A decision that outlives its change, as an ADR records, stays where it is.
-    Move one out of `plans/`: every file there is deleted when its work lands.
+    One in `plans/` moves out: every file there is deleted when its work lands.
 
   Then find which changes need another person's approval before they land, in
   `CODEOWNERS`, the required reviewers of a protected branch, or a contract
