@@ -3,7 +3,7 @@
 [meta]
 # The oldest release that reads this harness as it was written. Add an upper
 # bound at the next minor to hold every verdict still until you move it.
-harnex_version = ">=0.44.1"
+harnex_version = ">=0.44.2"
 
 [validate.rules]
 max_lines = 200

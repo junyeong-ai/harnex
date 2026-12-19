@@ -26,7 +26,7 @@
 # own friction here, on the corpus that builds it.
 
 [meta]
-harnex_version = ">=0.44.1"
+harnex_version = ">=0.44.2"
 
 # What the retirement sweep walks. Without a declared kind the sweep runs
 # over nothing and answers success — an enabled loop that processes nothing
@@ -54,6 +54,10 @@ foundation = true
 # backtick path is documentation, and a host and port share the shape of a file
 # and a line.
 [evidence]
+
+# A rule left pointing at a moved file loads for nothing and says so to no one.
+[validate]
+strict_paths = true
 
 [validate.rules]
 # The Claude Code memory budget applies to what loads every turn. Every other

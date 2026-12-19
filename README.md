@@ -115,7 +115,7 @@ the plugin reports the oracle as missing rather than fetching it.
 ### Pin the oracle per repository
 
 `harness.toml` names the oldest release that reads the harness as it was
-written, `[meta] harnex_version = ">=0.44.1"`. An older binary refuses every
+written, `[meta] harnex_version = ">=0.44.2"`. An older binary refuses every
 command that loads the file, except the `guard` hooks, which skip rather than
 block a session; a newer one runs and reports as findings what it reads
 differently, or refuses the file and names the section where a minor removed
