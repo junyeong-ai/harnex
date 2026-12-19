@@ -11,12 +11,14 @@
 # checked from its first commit instead of whenever someone remembers to widen
 # this file.
 
-# The release this harness was written from, up to the next minor. A break
-# ships only in a new minor; a patch changes a gate's verdict on an unchanged
-# tree only to catch a defect that was already there or to withdraw a
-# regression it shipped.
+# The release this harness was written from, and every later one: a machine
+# holds one harnex for all its repositories, and a newer one reports here what
+# it reads differently. A project whose verdicts must hold still until it
+# decides adds an upper bound at the next minor, since a break ships only in
+# one, and moves it by hand, because a binary outside the range refuses every
+# command that loads this file.
 [meta]
-harnex_version = ">=0.43.1, <0.44"
+harnex_version = ">=0.43.1"
 
 [validate.rules]
 # The Claude Code memory budget applies to what loads every turn — a rule

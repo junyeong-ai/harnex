@@ -235,8 +235,8 @@ Verify: `bash -n` on every `.sh` and on every extensionless hook under
 an absent binary. An absent binary is reported as missing with its installer,
 `curl -fsSL https://github.com/junyeong-ai/harnex/raw/main/scripts/install.sh | bash -s -- --version <tag>`
 with `<tag>` the newest release of that repository that `[meta] harnex_version`
-admits, since a later patch carries corrections, and at the least `v` with the
-pin's lower bound written in full, a part it leaves out as 0 (`>=0.35` starts
+admits, and at the least `v` with its lower bound written in full, a part it
+leaves out as 0 (`>=0.35` starts
 at `v0.35.0`). The installer puts it on the machine directly rather than behind
 a tool manager's shim that every hook call would pass through; the skill never
 installs it. On a repo that already had artifacts, the scaffolded `harness.toml`

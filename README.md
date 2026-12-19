@@ -114,13 +114,20 @@ the plugin reports the oracle as missing rather than fetching it.
 
 ### Pin the oracle per repository
 
-`harness.toml` pins the release a harness was written from, up to the next
-minor — `[meta] harnex_version = ">=0.43.1, <0.44"` — and a binary outside that
-range refuses every command that loads it, except the `guard` hooks, which
-skip rather than block a session. A break ships only in a new minor; a patch
-changes a gate's verdict on an unchanged tree only to catch a defect that was
-already there or to withdraw a regression it shipped. So the pin moves at a
-breaking release, or when a harness starts using what a later patch added.
+`harness.toml` names the oldest release that reads the harness as it was
+written, `[meta] harnex_version = ">=0.43.1"`. An older binary refuses every
+command that loads the file, except the `guard` hooks, which skip rather than
+block a session; a newer one runs, and reports as findings what it reads
+differently. Raise the bound when the harness starts using what a later
+release added.
+
+A break ships only in a new minor; a patch changes a gate's verdict on an
+unchanged tree only to catch a defect that was already there or to withdraw a
+regression it shipped. A project that wants its verdicts held still until it
+decides adds an upper bound at the next minor, and then every minor waits for
+that project to move it. Without one, two machines holding different releases
+can judge one tree differently, so have CI install the release the lower bound
+names: what passes there passes on the oldest binary the project admits.
 
 Install the binary directly, at a release the pin admits —
 `curl -fsSL https://github.com/junyeong-ai/harnex/raw/main/scripts/install.sh | bash -s -- --version <tag>`,
@@ -128,9 +135,8 @@ or `scripts/install.sh --version <tag>` from a clone — rather than through a
 tool manager's shim. The hooks call harnex on every commit and session event,
 a shim adds its own resolution to each call, and once installed it answers
 `harnex` for every repository whose `PATH` puts the shims first. A machine therefore holds one
-binary, and repositories pinned to different minors move to one, each by its
-own decision; until then the one left behind refuses with
-`CONFIG_VERSION_MISMATCH`.
+binary for every repository on it, and one whose range leaves that binary out
+refuses with `CONFIG_VERSION_MISMATCH`.
 
 ## IDE integration
 

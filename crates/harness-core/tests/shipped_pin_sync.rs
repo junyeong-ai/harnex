@@ -1,11 +1,13 @@
-//! Drift guard over the `[meta] harnex_version` pins this repository ships —
-//! the plugin's `harness.toml` template, the examples, and the README's copy.
+//! Drift guard over the `[meta] harnex_version` pins this repository writes —
+//! the plugin's `harness.toml` template, the examples, the README's copy, and
+//! its own `harness.toml`, which no newer binary would report as stale.
 //!
-//! A shipped pin starts at the release that ships it and stops at the next
-//! breaking one, as Cargo reads `0.y`. Additions ship in patches, so what a
-//! harness written from this release uses may be a patch's addition: a lower
-//! floor admits a binary that refuses it as an unknown key rather than as the
-//! version it is. The floor is written in full because it is also a tag: the
+//! A shipped pin is a floor alone, at the release that ships it. Additions
+//! ship in patches, so what a harness written from this release uses may be a
+//! patch's addition: a lower floor admits a binary that refuses it as an
+//! unknown key rather than as the version it is. A ceiling is a project's own
+//! to add, since one shipped here would stop every repository on a machine at
+//! each minor. The floor is written in full because it is also a tag: the
 //! skill installs at least `v<floor>`, and no release is tagged `v0.36`.
 //! Constitution IX.
 
@@ -17,6 +19,7 @@ use pulldown_cmark::{Event, Parser, TagEnd};
 use semver::{BuildMetadata, Comparator, Op, Version, VersionReq};
 
 const TEMPLATE: &str = "plugins/harnex/templates/common/harness.toml";
+const OWN: &str = "harness.toml";
 const README: &str = "README.md";
 
 fn repo_root() -> PathBuf {
@@ -35,16 +38,6 @@ fn this_release() -> Version {
     Version::parse(env!("CARGO_PKG_VERSION")).expect("own version parses")
 }
 
-/// The first release a break may ship in.
-fn next_break() -> Version {
-    let v = this_release();
-    if v.major == 0 {
-        Version::new(0, v.minor + 1, 0)
-    } else {
-        Version::new(v.major + 1, 0, 0)
-    }
-}
-
 /// The version a comparator names, pre-release included: `>=0.36.0-rc.1`
 /// admits the release candidate below `0.36.0`.
 fn bound(c: &Comparator) -> Version {
@@ -60,20 +53,22 @@ fn bound(c: &Comparator) -> Version {
 /// Read as `Config::load_from` reads it, surrounding whitespace trimmed.
 fn assert_starts_at_this_release(pin: &str, whose: &str) {
     let req = VersionReq::parse(pin.trim()).unwrap_or_else(|e| panic!("{whose}: '{pin}': {e}"));
-    let floor = req.comparators.iter().find(|c| c.op == Op::GreaterEq);
-    let ceiling = req.comparators.iter().find(|c| c.op == Op::Less);
-    let (Some(floor), Some(ceiling), 2) = (floor, ceiling, req.comparators.len()) else {
-        panic!("{whose}: '{pin}' is not the `>=floor, <ceiling` form harnex ships");
+    let [floor] = &req.comparators[..] else {
+        panic!("{whose}: '{pin}' is not the one `>=floor` harnex ships");
     };
+    assert_eq!(
+        floor.op,
+        Op::GreaterEq,
+        "{whose}: '{pin}' is not the one `>=floor` harnex ships"
+    );
     assert!(
         floor.minor.is_some() && floor.patch.is_some(),
         "{whose} pins '{pin}': the floor names a release tag, so it carries all three parts"
     );
     assert_eq!(
-        (bound(floor), bound(ceiling)),
-        (this_release(), next_break()),
-        "{whose} pins '{pin}': a shipped pin starts at this release and stops at the next \
-         breaking one"
+        bound(floor),
+        this_release(),
+        "{whose} pins '{pin}': a shipped pin starts at this release"
     );
 }
 
@@ -87,10 +82,10 @@ fn toml_pin(path: &PathBuf) -> String {
 }
 
 #[test]
-fn every_shipped_config_pins_from_this_release() {
-    let mut shipped = common::tracked(&repo_root(), "examples");
-    shipped.push(repo_path(TEMPLATE));
-    for path in shipped {
+fn every_config_here_pins_from_this_release() {
+    let mut configs = common::tracked(&repo_root(), "examples");
+    configs.extend([TEMPLATE, OWN].map(repo_path));
+    for path in configs {
         assert_starts_at_this_release(&toml_pin(&path), &path.display().to_string());
     }
 }

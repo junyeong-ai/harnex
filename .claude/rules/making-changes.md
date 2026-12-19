@@ -57,12 +57,13 @@ them.
 Announce changes to an external contract: public API, schema, config, CLI or
 what a gate reports on unmodified input. A break ships in a minor release,
 because under `0.y` the minor is the compatibility boundary, as Cargo reads it.
-`[meta] harnex_version` pins one, from the release a project adopted up to the
-next minor, and a binary outside it refuses every command that loads
-`harness.toml` — a `guard` hook skips instead,
-because it must never block a session — so a project crosses a break there by
-one decision and never because the binary on its machine moved. A command that
-loads none — `audit`, the floor tripwire — is out of the pin's
+The `[meta] harnex_version` harnex ships is a lower bound alone, so a project
+meets a break the day its machine's binary moves: make the break a finding or
+a refusal that names what changed. A project that adds an upper bound crosses
+it by its own decision instead, since a binary outside the range refuses every
+command that loads `harness.toml` — a `guard` hook skips, because it must
+never block a session. A command that loads none — `audit`, the floor
+tripwire — is out of the range's
 reach, so an arm generated to call one is the consumer above. An addition that
 leaves every gate's verdict on unmodified input standing ships in a patch, and
 so does a correction: a newly detected pre-existing defect.
