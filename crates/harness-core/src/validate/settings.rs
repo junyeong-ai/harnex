@@ -563,9 +563,9 @@ pub const TOOL_QUERY_EVENTS: &[&str] = &[
 /// renamed Agent, "Existing `Task(...)` references in settings and agent
 /// definitions still work as aliases" — and the hooks page does not say a
 /// matcher token is rewritten. `Task` is neither a session source nor an
-/// `mcp__` name, so neither consumer of this function compares a token that
-/// alias could rewrite; a consumer comparing tool names outside the `mcp__`
-/// namespace must settle the alias before trusting membership.
+/// `mcp__` name, and no hook template names it or `Agent`, so no consumer of
+/// this function compares a token that alias could rewrite; one that would must
+/// settle the alias before trusting membership.
 pub(crate) fn exact_matcher_tokens<'a>(event: &str, matcher: &'a str) -> Option<Vec<&'a str>> {
     if matcher.is_empty() || matcher == "*" {
         return None;

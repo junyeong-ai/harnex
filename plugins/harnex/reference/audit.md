@@ -20,6 +20,7 @@ and hint, and with what settles it here:
 | `audit-mcp-matcher-incomplete` | the matcher takes a tool part; until then the hook never fires |
 | `audit-hook-script-missing` | the script is restored or the entry removed |
 | `audit-hook-not-executable` | `chmod +x`; until then every call of the hook fails |
+| `audit-hook-matcher-narrower` | the entry takes the matcher the hint gives, unless the operator narrowed it |
 | `audit-managed-region-edited` | `regenerate`, after text the project wrote there moves outside the sentinels |
 | `audit-managed-region-missing` | the sentinels are restored |
 | `audit-copy-drift` | the operator says which it is: their own file, an edit of harnex's, or an older template |

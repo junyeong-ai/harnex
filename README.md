@@ -458,8 +458,9 @@ patterns covered out of the box:
 - Hook wiring integrity (`harnex audit --plugin-root`) — every
   `${CLAUDE_PROJECT_DIR}` path a hook names that is a scaffold destination
   resolves and the script it spawns directly is executable, so a generated
-  handler cannot fail open while the harness reads as wired; a hook the
-  project wrote itself is its own to guard
+  handler cannot fail open while the harness reads as wired, and a generated
+  hook wired for fewer tools than its template now covers is named, advisory;
+  a hook the project wrote itself is its own to guard
 - Generated-artifact integrity — edits inside a managed region, a `copy`
   artifact whose bytes drifted from its template, a fill marker the generating
   step left behind, a `.claude/settings.json` missing a deny rule its profiles

@@ -56,7 +56,7 @@ use crate::scaffold::{self, Artifact, Content, ScaffoldManifest};
 use crate::wire_enum::wire_enum;
 use copy_drift::CopyDriftAuditor;
 use fill_marker::FillMarkerAuditor;
-use hook_wiring::HookWiringAuditor;
+use hook_wiring::{HookWiringAuditor, shipped_hooks};
 use managed_region::ManagedRegionAuditor;
 use settings_drift::SettingsDriftAuditor;
 
@@ -86,9 +86,10 @@ wire_enum! {
         /// live Claude Code spec — a millisecond `timeout`, an `mcp__server`
         /// matcher missing the suffix that makes it match anything.
         SettingsDrift => "settings-drift",
-        /// A hook naming a scaffold artifact that is not on disk. The handler then
-        /// errors and the action proceeds, so the harness reads as wired while
-        /// enforcing nothing. Scoped to the manifest's artifacts because an
+        /// A hook naming a scaffold artifact that is not on disk, or wired for
+        /// fewer tools than its template. The handler then errors and the action
+        /// proceeds, or never runs for the tools left out, so the harness reads
+        /// as wired while enforcing nothing. Scoped to the manifest's artifacts because an
         /// anchored path the project *builds* — a bundler output, an installed
         /// binary — is legitimately absent before that build runs.
         HookWiring => "hook-wiring",
@@ -122,6 +123,7 @@ wire_enum! {
         McpMatcherIncomplete => "audit-mcp-matcher-incomplete",
         HookScriptMissing => "audit-hook-script-missing",
         HookNotExecutable => "audit-hook-not-executable",
+        HookMatcherNarrower => "audit-hook-matcher-narrower",
         ManagedRegionEdited => "audit-managed-region-edited",
         ManagedRegionMissing => "audit-managed-region-missing",
         CopyDrift => "audit-copy-drift",
@@ -212,6 +214,10 @@ impl<'a> ProjectAuditor<'a> {
             .flat_map(Artifact::resolved_destinations)
             .map(|d| d.to_string_lossy().to_string())
             .collect();
+        let shipped_hooks = match (&manifest, &self.plugin_root) {
+            (Some(manifest), Some(root)) => shipped_hooks(manifest, &root.join("templates"))?,
+            _ => Vec::new(),
+        };
 
         // Drive dispatch through AuditCheckKind::ALL — the exhaustive match
         // below forces every variant to declare its wiring at compile time.
@@ -246,7 +252,7 @@ impl<'a> ProjectAuditor<'a> {
                         }),
                         None => {
                             findings.extend(
-                                HookWiringAuditor::new(&declared_artifacts)
+                                HookWiringAuditor::new(&declared_artifacts, &shipped_hooks)
                                     .audit_file(&settings_path, self.working_dir)?,
                             );
                             files_scanned += 1;

@@ -22,9 +22,9 @@ them.
   `agents::name_is_valid` for an agent's name. A second reading would let the
   validator and the budget disagree about the same file.
 - **Read a hook matcher through `settings::exact_matcher_tokens`.** The
-  `SessionStart` check and `audit`'s MCP matcher check take their alternatives
-  from it, and the second asks only on `TOOL_QUERY_EVENTS`, since elsewhere no
-  tool name is what the matcher compares.
+  `SessionStart` check and `audit`'s MCP matcher and hook wiring checks take
+  their alternatives from it, and the MCP one asks only on `TOOL_QUERY_EVENTS`,
+  since elsewhere no tool name is what the matcher compares.
 - **A caller declares `SkillScope`**; never infer it from a path.
 - **A new `path_globs::DefectKind` stands on one of four grounds**: an entry
   whose comma split, brace expansion or trim — documented to happen, not how —

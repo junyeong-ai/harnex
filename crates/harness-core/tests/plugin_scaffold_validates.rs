@@ -875,6 +875,35 @@ fn a_two_stack_repo_gets_both_language_tiers() {
     assert_no_findings("python+typescript", "audit", &auditor().findings);
     assert_scaffold_is_operable("python+typescript", proj_root);
 
+    // Each shipped hook wired for fewer tools than its template is named, told
+    // apart from the same command under another event or with other arguments.
+    let mut narrowed = settings.clone();
+    narrowed["hooks"]["PreToolUse"][0]["matcher"] = "Edit".into();
+    narrowed["hooks"]["PreToolUse"][1]["matcher"] = "Bash|Edit|Write|MultiEdit".into();
+    narrowed["hooks"]["PreToolUse"][1]["hooks"][0]["timeout"] = 30.into();
+    narrowed["hooks"]["PostToolUse"][1]["matcher"] = "Edit".into();
+    fs::write(&settings_path, narrowed.to_string()).unwrap();
+    let narrower: Vec<String> = auditor()
+        .findings
+        .into_iter()
+        .filter(|f| f.slug == "audit-hook-matcher-narrower")
+        .map(|f| f.message)
+        .collect();
+    assert_eq!(narrower.len(), 3, "{narrower:?}");
+    for (hook, left_out) in [
+        ("check-floor.sh' for Edit", "Bash too"),
+        ("deliver-instructions.sh' for", "Read too"),
+        ("_runner.sh post-format-typescript.sh' for", "Write too"),
+    ] {
+        assert!(
+            narrower
+                .iter()
+                .any(|m| m.contains(hook) && m.contains(left_out)),
+            "{hook}: {narrower:?}"
+        );
+    }
+    fs::write(&settings_path, settings.to_string()).unwrap();
+
     // An anchored reference to a language-tier script must be judged like any
     // other. The wiring check ranged only over destinations that resolve
     // without a language, so the formatter — the one language-tier script a
