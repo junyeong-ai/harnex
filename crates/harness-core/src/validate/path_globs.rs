@@ -1,5 +1,5 @@
 //! The `paths:` grammar shared by rule and skill validation, `context
-//! resolve` and `check`'s `paths-reading` arm.
+//! resolve` and `check`'s `paths-reading` and `paths-reach` arms.
 //!
 //! The memory page (<https://code.claude.com/docs/en/memory>) gives a table of
 //! what five globs match and says nothing of whether a trailing `/**` reaches
@@ -8,9 +8,10 @@
 //! as written, in gitignore's syntax with case kept, and the globs with one
 //! trailing `/**` dropped and case folded. Each consumer takes the side that
 //! errs its safe way: `context resolve` names a rule any of the four covers,
-//! and [`PathsReadingAuditor`] reports a value whose dropped `/**` changes what
+//! [`PathsReadingAuditor`] reports a value whose dropped `/**` changes what
 //! it covers of the project's files, with case folded on both sides or kept on
-//! both, with a spelling every reading takes alike.
+//! both, with a spelling every reading takes alike, and [`PathsReachAuditor`]
+//! reports a glob only where none of the four lets it reach a project file.
 //!
 //! The page documents the value's shape ("Accepts a YAML list or a
 //! comma-separated string"), brace expansion under a shared budget, and that a
@@ -39,8 +40,9 @@
 //! answers for a path holding one ([`is_answerable`]): `context resolve`
 //! refuses such a target, and the auditor compares no such file.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -131,6 +133,9 @@ impl Reading {
 /// both readings share.
 pub(crate) struct DeclaredPaths {
     globs: Vec<Glob>,
+    /// Each piece the value splits into, as written, and the range of
+    /// `globs` it expands to.
+    pieces: Vec<(String, Range<usize>)>,
 }
 
 impl DeclaredPaths {
@@ -144,7 +149,9 @@ impl DeclaredPaths {
             return Err(entry_defects);
         }
         let mut read: Vec<(bool, Result<Glob, Defect>)> = Vec::new();
+        let mut pieces = Vec::new();
         for piece in expanded(value) {
+            let start = read.len();
             match piece.defect {
                 Some(kind) => read.push((false, Err(Defect::new(&piece.text, kind)))),
                 None => read.extend(
@@ -155,6 +162,7 @@ impl DeclaredPaths {
                         .map(|glob| (glob.starts_with('!'), Glob::parse(glob))),
                 ),
             }
+            pieces.push((piece.text, start..read.len()));
         }
         // A `!` glob narrows only what a glob before it matched.
         let first_included = read.iter().position(|(negated, _)| !negated);
@@ -177,7 +185,7 @@ impl DeclaredPaths {
             }
         }
         if defects.is_empty() {
-            Ok(Self { globs })
+            Ok(Self { globs, pieces })
         } else {
             Err(defects)
         }
@@ -505,13 +513,63 @@ impl PathScope {
     }
 
     fn ignores(&self, path: &str, directory: bool) -> bool {
-        let segments = units(path);
+        self.ignores_segments(&units(path), directory)
+    }
+
+    fn ignores_segments(&self, segments: &[Vec<u16>], directory: bool) -> bool {
         self.globs.iter().fold(false, |covered, glob| {
-            if (directory || !glob.directory_only) && glob.matches(&segments, self.folds_case) {
+            if (directory || !glob.directory_only) && glob.matches(segments, self.folds_case) {
                 !glob.negated
             } else {
                 covered
             }
+        })
+    }
+}
+
+/// The project's files as the readings match them: each file and each
+/// directory above one split into segments once.
+pub(crate) struct ProjectFiles {
+    files: Vec<Node>,
+    /// Every directory above a file.
+    directories: Vec<Node>,
+}
+
+/// A file or a directory, its segments in UTF-16 code units.
+struct Node {
+    segments: Vec<Vec<u16>>,
+}
+
+impl ProjectFiles {
+    /// `files` are project-relative, written with `/`, and each one the
+    /// readings answer for ([`is_answerable`]).
+    pub(crate) fn new(files: &[String]) -> Self {
+        let mut above = BTreeSet::new();
+        for file in files {
+            let mut directory = parent(file);
+            // A directory already listed has every directory above it listed.
+            while !directory.is_empty() && above.insert(directory) {
+                directory = parent(directory);
+            }
+        }
+        let node = |path: &str| Node {
+            segments: units(path),
+        };
+        Self {
+            directories: above.iter().map(|directory| node(directory)).collect(),
+            files: files.iter().map(|file| node(file)).collect(),
+        }
+    }
+
+    /// Whether `glob`, alone, matches a file or a directory above one under
+    /// any reading.
+    fn reached_by(&self, glob: &Glob) -> bool {
+        Reading::ALL.into_iter().any(|reading| {
+            glob.read(reading).is_some_and(|scope| {
+                let matches = |node: &Node| scope.matches(&node.segments, reading.folds_case);
+                self.directories.iter().any(matches)
+                    || !scope.directory_only && self.files.iter().any(matches)
+            })
         })
     }
 }
@@ -528,16 +586,16 @@ fn units(path: &str) -> Vec<Vec<u16>> {
         .collect()
 }
 
-/// A rule or skill whose `paths:` has a glob ending in `/**`: the only value
-/// [`PathsReadingAuditor`] reads the project's files for.
-pub(crate) struct DroppingPaths {
+/// The `paths:` value of a rule or skill that scopes it, read, and where it
+/// is declared.
+pub(crate) struct ScopedPaths {
     declared: DeclaredPaths,
     location: Location,
 }
 
-impl DroppingPaths {
-    /// The `paths:` value of the rule or skill at `path`, if a glob in it
-    /// drops a trailing `/**`. A value the validators refuse is theirs to
+impl ScopedPaths {
+    /// The `paths:` value of the rule or skill at `path`, if the value scopes
+    /// it ([`declares_scope`]). A value the validators refuse is theirs to
     /// report.
     pub(crate) fn read(content: &str, path: &Path) -> Option<Self> {
         let fm = frontmatter::parse(content, path).ok()??;
@@ -546,11 +604,74 @@ impl DroppingPaths {
         if !is_glob_shaped(value) || !declares_scope(Some(value)) {
             return None;
         }
-        let declared = DeclaredPaths::read(value).ok()?;
-        declared.globs.iter().any(Glob::drops).then(|| Self {
-            declared,
+        Some(Self {
+            declared: DeclaredPaths::read(value).ok()?,
             location: Location::line(path.to_path_buf(), fm.begin_line),
         })
+    }
+}
+
+/// A rule or skill whose `paths:` has a glob ending in `/**`: the only value
+/// [`PathsReadingAuditor`] reads the project's files for.
+pub(crate) struct DroppingPaths(ScopedPaths);
+
+impl DroppingPaths {
+    /// The `paths:` value of the rule or skill at `path`, if a glob in it
+    /// drops a trailing `/**`. A value the validators refuse is theirs to
+    /// report.
+    pub(crate) fn read(content: &str, path: &Path) -> Option<Self> {
+        let scoped = ScopedPaths::read(content, path)?;
+        scoped
+            .declared
+            .globs
+            .iter()
+            .any(Glob::drops)
+            .then_some(Self(scoped))
+    }
+}
+
+/// Reports each piece of a rule's `paths:` whose globs reach none of the
+/// project's files under any reading: it loads the rule for no file until one
+/// matches. A `!` glob is not judged — one that matches nothing takes nothing
+/// out, and loads nothing either way.
+pub(crate) struct PathsReachAuditor {
+    files: ProjectFiles,
+}
+
+impl PathsReachAuditor {
+    pub(crate) fn new(files: ProjectFiles) -> Self {
+        Self { files }
+    }
+
+    /// One finding per piece of `paths` that reaches no file.
+    pub(crate) fn audit(&self, paths: &ScopedPaths) -> Vec<Finding> {
+        let declared = &paths.declared;
+        declared
+            .pieces
+            .iter()
+            .filter(|(_, globs)| {
+                let mut included = declared.globs[globs.clone()]
+                    .iter()
+                    .filter(|glob| !glob.as_written.negated)
+                    .peekable();
+                included.peek().is_some() && included.all(|glob| !self.files.reached_by(glob))
+            })
+            .map(|(piece, _)| Finding {
+                slug: "rule-paths-unmatched".into(),
+                severity: Severity::Minor,
+                location: paths.location.clone(),
+                message: format!(
+                    "`paths:` entry `{piece}` matches none of the project's files under any \
+                     reading of it"
+                ),
+                hint: Some(format!(
+                    "`{piece}` loads this rule for no file until one matches it: point it at the \
+                     files the rule governs, or remove it if they are gone. The project's files \
+                     are those git tracks or would track, so a file `.gitignore` excludes is not \
+                     one"
+                )),
+            })
+            .collect()
     }
 }
 
@@ -573,7 +694,7 @@ impl PathsReadingAuditor {
 
     /// The finding for `paths`, if its readings part on a project file.
     pub(crate) fn audit(&self, paths: &DroppingPaths) -> Option<Finding> {
-        let declared = &paths.declared;
+        let declared = &paths.0.declared;
         let dropping: Vec<&Glob> = declared.globs.iter().filter(|glob| glob.drops()).collect();
         // The dropped `/**` is judged with case folded on both sides and with
         // it kept on both, so the drop is the one difference between the two
@@ -683,7 +804,7 @@ impl PathsReadingAuditor {
         Some(Finding {
             slug: "paths-reading-differs".into(),
             severity: Severity::Minor,
-            location: paths.location.clone(),
+            location: paths.0.location.clone(),
             message: format!(
                 "`paths:` covers other files with a trailing `/**` dropped than as written, and \
                  the memory page does not say which Claude Code reads: dropped, it {}",

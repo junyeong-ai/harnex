@@ -388,10 +388,11 @@ patterns covered out of the box:
   field — refused at every boundary one can be written
 - Claude Code spec compliance (rules / skills / agents / output-styles /
   settings frontmatter)
-- `paths:` scope: a glob gitignore matchers read differently is refused, and
+- `paths:` scope: a glob gitignore matchers read differently is refused,
   a rule or skill that covers other files of
   the project with its trailing `/**` dropped than as written is named with
-  a spelling that reads alike both ways
+  a spelling that reads alike both ways, and a rule's entry that matches no
+  file of the project is named as loading the rule for nothing
 - A character budget over the files the repository puts into every session
   — memory files and their imports, rules whose `paths:` scope nothing, the
   selected output style, each skill, command and agent listing entry — read

@@ -90,6 +90,7 @@ fn check_runs_every_enabled_validator() {
         "advisory",
         "governs",
         "paths-reading",
+        "paths-reach",
         "agent-preload",
         "policy.permissions",
         "guard.floor",
@@ -119,6 +120,7 @@ fn check_skips_validators_with_no_config_section() {
         "evidence",
         "governs",
         "guard.floor",
+        "paths-reach",
         "paths-reading",
         "policy.permissions",
         "validate.agents",
@@ -467,6 +469,62 @@ fn paths_reading_is_unmeasured_where_git_cannot_list_the_project() {
         "{:#?}",
         outcome.skipped
     );
+}
+
+/// Each piece of a rule's `paths:` that reaches no project file under any
+/// reading is named, advisory; a piece reaching one, a `!` glob, a rule
+/// without `paths:` and a file `.gitignore` keeps out of the project are not
+/// counted for one.
+#[test]
+fn check_names_each_paths_entry_that_reaches_no_project_file() {
+    let tmp = project();
+    let cfg = load_cfg(&tmp, &minimal_config_toml());
+    write(
+        &tmp.path().join(".claude/rules/web.md"),
+        "---\npaths: [\"SRC/**/*.ts\", \"src/\", \"lib/**\", \"!src/gen/**\"]\n---\n# Web\n",
+    );
+    write(
+        &tmp.path().join(".claude/rules/docs.md"),
+        "---\npaths: \"docs/*.md, notes/{a,b}.md\"\n---\n# Docs\n",
+    );
+    write(
+        &tmp.path().join(".claude/rules/constitution.md"),
+        "# Always\n",
+    );
+    write(&tmp.path().join("src/a.ts"), "");
+    write(&tmp.path().join("docs/x.md"), "");
+    write(&tmp.path().join(".gitignore"), "lib/\n");
+    write(&tmp.path().join("lib/a.rs"), "");
+    let unmatched = |outcome: &harness_core::check::CheckOutcome| -> Vec<(String, String)> {
+        outcome
+            .findings
+            .iter()
+            .filter(|f| f.slug == "rule-paths-unmatched")
+            .inspect(|f| assert!(!f.severity.fails_gate(), "{f:?}"))
+            .map(|f| {
+                let rule = f.location.path.strip_prefix(tmp.path()).unwrap();
+                (rule.to_str().unwrap().to_string(), f.message.clone())
+            })
+            .collect()
+    };
+
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    assert!(outcome.run.contains(&"paths-reach".to_string()));
+    let reported = unmatched(&outcome);
+    assert_eq!(reported.len(), 2, "{reported:#?}");
+    assert!(reported[0].0.ends_with("docs.md"));
+    assert!(
+        reported[0].1.contains("`notes/{a,b}.md`"),
+        "{}",
+        reported[0].1
+    );
+    assert!(reported[1].0.ends_with("web.md"));
+    assert!(reported[1].1.contains("`lib/**`"), "{}", reported[1].1);
+
+    write(&tmp.path().join(".gitignore"), "");
+    write(&tmp.path().join("notes/b.md"), "");
+    let outcome = ProjectChecker::new(&cfg, tmp.path()).run().unwrap();
+    assert!(unmatched(&outcome).is_empty(), "{:#?}", outcome.findings);
 }
 
 /// The governs arm ignores `--since`: the defect is created by a change to a

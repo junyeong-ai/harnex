@@ -15,8 +15,9 @@
 //! - Never mutate any file. The check is read-only.
 //! - Never spawn a subprocess but git, and git only to ask which files are
 //!   the project's: `git diff --name-only -z --relative <ref>` under `--since`,
-//!   and `git ls-files` for the nested `CLAUDE.md` set and, once a `paths:`
-//!   value drops a trailing `/**`, for every file. The first failing is an
+//!   and `git ls-files` for the nested `CLAUDE.md` set and, once a rule's
+//!   `paths:` scopes it or a skill's drops a trailing `/**`, for every file.
+//!   The first failing is an
 //!   error, because the caller asked for a git-derived window; a listing
 //!   failing declares what it answers unmeasured in `skipped` and reads the
 //!   rest, because a tarball export or a container with dubious ownership
@@ -33,7 +34,9 @@ use crate::envelope::{Finding, Location, Severity, SkippedRule};
 use crate::error::{Error, Result};
 use crate::git;
 use crate::policy::{PermissionAuditor, PermissionFindingKind};
-use crate::validate::path_globs::{DroppingPaths, PathsReadingAuditor};
+use crate::validate::path_globs::{
+    self, DroppingPaths, PathsReachAuditor, PathsReadingAuditor, ProjectFiles, ScopedPaths,
+};
 use crate::validate::{
     AgentValidator, OutputStyleValidator, RoutineValidator, RuleValidator, SettingsScope,
     SettingsValidator, SkillValidator, SurfaceValidator,
@@ -135,6 +138,7 @@ impl<'a> ProjectChecker<'a> {
         self.run_evidence(&mut findings, &mut run, &mut skipped, &mut files_scanned)?;
         self.run_governs(&mut findings, &mut run, &mut skipped)?;
         self.run_paths_reading(&mut findings, &mut run, &mut skipped)?;
+        self.run_paths_reach(&mut findings, &mut run, &mut skipped)?;
         self.run_agent_preload(&mut findings, &mut run, &mut skipped)?;
         self.run_advisories(&mut findings, &mut run, &mut skipped)?;
         self.run_permissions_audit(&changed, &mut findings, &mut run, &mut skipped)?;
@@ -514,8 +518,8 @@ impl<'a> ProjectChecker<'a> {
             }
         }
         if !dropping.is_empty() {
-            let owned = match git::owned_files(self.working_dir, &[]) {
-                Ok(owned) => owned,
+            let files = match self.project_files() {
+                Ok(files) => files,
                 Err(git::Failure(message)) => {
                     skipped.push(SkippedRule {
                         slug: "paths-reading".into(),
@@ -524,20 +528,77 @@ impl<'a> ProjectChecker<'a> {
                     return Ok(());
                 }
             };
-            // The listing names a submodule and a nested repository by their
-            // directory and keeps a tracked file deleted from the tree; none
-            // is a file Claude Code reads.
-            let files = owned
-                .iter()
-                .filter(|path| std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_dir()))
-                .filter_map(|file| file.strip_prefix(self.working_dir).ok()?.to_str())
-                .map(str::to_string)
-                .collect();
             let auditor = PathsReadingAuditor::new(files);
             findings.extend(dropping.iter().filter_map(|paths| auditor.audit(paths)));
         }
         run.push("paths-reading".into());
         Ok(())
+    }
+
+    /// Every piece of a rule's `paths:` reaches a project file. Shares the
+    /// rule validator's gate and glob and leaves shape to it, as governs
+    /// does, and lists the project only once a rule's `paths:` scopes it.
+    /// When git cannot list it, the arm is declared unmeasured in `skipped`,
+    /// as `paths-reading` is. Ignores `--since`: a file removed anywhere
+    /// leaves an unchanged rule's glob matching nothing. Counts nothing into
+    /// `files_scanned`.
+    fn run_paths_reach(
+        &self,
+        findings: &mut Vec<Finding>,
+        run: &mut Vec<String>,
+        skipped: &mut Vec<SkippedRule>,
+    ) -> Result<()> {
+        if self
+            .config
+            .validate
+            .as_ref()
+            .and_then(|v| v.rules.as_ref())
+            .is_none()
+        {
+            skipped.push(SkippedRule {
+                slug: "paths-reach".into(),
+                reason: "no [validate.rules] section".into(),
+            });
+            return Ok(());
+        }
+        let mut scoped = Vec::new();
+        for path in &self.discover_glob(<RuleValidator as SurfaceValidator>::GLOB)? {
+            if let Ok(content) = crate::validate::read_text(path) {
+                scoped.extend(ScopedPaths::read(&content, path));
+            }
+        }
+        if !scoped.is_empty() {
+            let files = match self.project_files() {
+                Ok(files) => files,
+                Err(git::Failure(message)) => {
+                    skipped.push(SkippedRule {
+                        slug: "paths-reach".into(),
+                        reason: format!("the project's files are unlisted: {message}"),
+                    });
+                    return Ok(());
+                }
+            };
+            let auditor = PathsReachAuditor::new(ProjectFiles::new(&files));
+            findings.extend(scoped.iter().flat_map(|paths| auditor.audit(paths)));
+        }
+        run.push("paths-reach".into());
+        Ok(())
+    }
+
+    /// The project's files, project-relative and written with `/`: what
+    /// `git::owned_files` lists that is a file on disk — the listing names a
+    /// submodule and a nested repository by their directory and keeps a
+    /// tracked file deleted from the tree, and none is a file Claude Code
+    /// reads — less a file whose path holds a line terminator, which no
+    /// reading of `paths:` answers for (`path_globs::is_answerable`).
+    fn project_files(&self) -> std::result::Result<Vec<String>, git::Failure> {
+        Ok(git::owned_files(self.working_dir, &[])?
+            .iter()
+            .filter(|path| std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_dir()))
+            .filter_map(|file| file.strip_prefix(self.working_dir).ok()?.to_str())
+            .filter(|file| path_globs::is_answerable(file))
+            .map(str::to_string)
+            .collect())
     }
 
     /// Every project skill an agent preloads can be preloaded. Shares the

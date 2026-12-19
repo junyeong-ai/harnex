@@ -85,6 +85,16 @@ when git cannot list them, the arm is declared unmeasured in `skipped`. Like gov
 directory added anywhere parts the readings of an unchanged rule — and counts
 nothing into `files_scanned`.
 
+The `paths-reach` arm shares the rule validator's gate and glob and reports
+`rule-paths-unmatched` (Minor) for each piece of a rule's `paths:` — an entry,
+or a part of a comma-separated one — whose globs reach no project file under
+any `Reading`: the piece loads the rule for no file until one matches. A `!`
+glob is not judged, since one matching nothing loads nothing either way. It
+reads the project's files as `paths-reading` does, once a rule's `paths:`
+scopes it, is declared unmeasured where git cannot list them, ignores
+`--since` — a file removed anywhere strands an unchanged rule's glob — and
+counts nothing into `files_scanned`.
+
 The `evidence` arm reads every surface this gate validates for shape — the
 rule, skill, agent, output-style and routine globs the validators discover
 with — plus the project's memory files, because a file checked for

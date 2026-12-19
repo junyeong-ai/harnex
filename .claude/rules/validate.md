@@ -20,11 +20,13 @@ document, read by YAML's line fences (`frontmatter::parse_owned`), so a `---`
 in its prompt stays text.
 
 `validate::path_globs` owns the `paths:` grammar shared by rule and skill
-validation, `context resolve` and check's `paths-reading` arm; its module doc
+validation, `context resolve` and check's `paths-reading` and `paths-reach`
+arms; its module doc
 states what `DeclaredPaths::read` refuses and how a `Reading` pairs the two
 questions the memory page leaves open, whether a trailing `/**` is dropped and
-whether case is folded. `context resolve` names a rule any pairing covers, and
-the arm names a value the drop parts. A
+whether case is folded. `context resolve` names a rule any pairing covers,
+`paths-reading` names a value the drop parts, and `paths-reach` a glob no
+pairing lets reach a project file. A
 refusal is a `Defect` naming a spelling every reader takes alike, never a match
 as one gitignore matcher would make it: the memory page does not say which
 matcher Claude Code uses, and a refusal costs a finding whose hint reads alike
