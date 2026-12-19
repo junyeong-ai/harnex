@@ -10,7 +10,7 @@
 //! some such subagents and not for others, and nothing on the event says which,
 //! so the rules go to every subagent: one the runtime loads as well arrives
 //! twice, which costs characters where a missing one costs the rule. [`deliver`]
-//! takes the text that loads with the file a call names ([`context::texts`]),
+//! takes the text that loads with the files a call opens ([`context::texts`]),
 //! reads the subagent's own transcript for what its window already holds
 //! ([`session::last_window`]), and returns what has not entered, as
 //! the runtime would inject it. What it returns is recorded in that
@@ -19,10 +19,11 @@
 //! several. What the calls beside it in one message deliver is not recorded
 //! yet, and is known from [`in_flight`].
 //!
-//! It acts where the runtime loads a rule: on `Read` as on the edit tools.
-//! `additionalContext` reaches the model next to the call's result, so a
-//! delivery made on the edit alone would come after the edit was written. A
-//! file edited with no `Read` before it still gets its delivery that late.
+//! It acts where the runtime loads a rule: on a file opened with `Read` or
+//! from the shell ([`opened`]) as on the edit tools. `additionalContext`
+//! reaches the model next to the call's result, so a delivery made on the edit
+//! alone would come after the edit was written. A file edited and never opened
+//! before still gets its delivery that late.
 //!
 //! What a session holds from launch is left out: the runtime gives a subagent
 //! that set itself, or the subagent's definition declines it.
@@ -39,10 +40,11 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::in_flight::{self, InFlight, PartId};
+use super::opened;
 use crate::always_loaded;
 use crate::context::text::Passages;
 use crate::context::{self, Instruction, Project};
-use crate::error::{Error, ErrorCode};
+use crate::error::Error;
 use crate::session::{self, EnteredContext, LastWindow, discovery};
 
 /// The most one `additionalContext` string carries into the window. Past it
@@ -59,9 +61,9 @@ const MAX_NAMES_CHARS: usize = 1_500;
 /// What one call gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Delivery {
-    /// Nothing to add: the main thread's call, a tool this does not act on or
-    /// a call naming no file, a file no repository holds, or a window that
-    /// already holds every instruction that loads with it.
+    /// Nothing to add: the main thread's call, a call opening no file a
+    /// repository holds, or a window that already holds every instruction that
+    /// loads with it.
     Quiet,
     /// The `additionalContext` the subagent's window receives.
     Context(String),
@@ -96,27 +98,26 @@ pub fn deliver(event: &str) -> Delivery {
     let Some(agent_id) = event.agent_id.as_deref() else {
         return Delivery::Quiet;
     };
-    let tool = event.tool_name.as_str();
-    if tool != session::READ_TOOL && !session::EDIT_TOOLS.contains(&tool) {
+    let files = opened::files(&event.tool_name, &event.tool_input, &event.cwd);
+    if files.is_empty() {
         return Delivery::Quiet;
     }
-    let Some(file) = event
-        .tool_input
-        .get("file_path")
-        .and_then(serde_json::Value::as_str)
-        .filter(|path| !path.is_empty())
-    else {
-        return Delivery::Quiet;
-    };
-    let instructions = match Project::find(&event.cwd)
-        .and_then(|project| context::texts(&project, &[file.to_owned()]))
-    {
-        Ok(instructions) => instructions,
-        // A target the resolver refuses — outside any repository, a directory
-        // — is one no repository instruction governs.
-        Err(e) if e.code() == ErrorCode::ContextTargetInvalid => return Delivery::Quiet,
+    let governing = Project::find(&event.cwd).and_then(|project| {
+        let files = context::held(&project, files)?;
+        // No target would ask for what governs the project as a whole.
+        let instructions = match files.is_empty() {
+            true => Vec::new(),
+            false => context::texts(&project, &files)?,
+        };
+        Ok((files, instructions))
+    });
+    let (files, instructions) = match governing {
+        Ok(governing) => governing,
         Err(e) => return skip(&e),
     };
+    if instructions.is_empty() {
+        return Delivery::Quiet;
+    }
     let transcript = event
         .transcript_path
         .as_deref()
@@ -149,7 +150,8 @@ pub fn deliver(event: &str) -> Delivery {
         .map(|instruction| instruction.path.display().to_string())
         .collect();
     let waiting = missing(&names, &instructions, &entered, &on_their_way);
-    let delivery = (!waiting.is_empty()).then(|| compose(file, waiting, unread.as_deref()));
+    let delivery =
+        (!waiting.is_empty()).then(|| compose(&listed(&files), waiting, unread.as_deref()));
     let (text, carried) = delivery.unzip();
     if let Some((call, in_flight)) = turn {
         in_flight.note(&call, carried.unwrap_or_default(), &over);
@@ -193,15 +195,15 @@ fn missing<'a>(
 ///
 /// Statements of fact rather than instructions to the model, which the hooks
 /// page asks of `additionalContext`.
-fn compose(file: &str, mut waiting: Passages<'_>, unread: Option<&str>) -> (String, Vec<PartId>) {
+fn compose(files: &str, mut waiting: Passages<'_>, unread: Option<&str>) -> (String, Vec<PartId>) {
     let mut head = format!(
-        "Instructions governing {file} that had not entered this context, from the \
+        "Instructions governing {files} that had not entered this context, from the \
          repository's own files as Claude Code loads them."
     );
     if let Some(unread) = unread {
         head.push_str(&format!(
             " This context's transcript was not read ({unread}), so every instruction \
-             governing the file counts as not entered."
+             governing them counts as not entered."
         ));
     }
     let message = |carried: &str, waiting: &[String]| match waiting {

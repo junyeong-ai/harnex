@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse arm for `harnex guard deliver` on Read|Edit|Write|MultiEdit: inside
-# a subagent, the path-scoped rules and nested memory files that load with the
-# file and have not entered the subagent's context are added to it.
+# PreToolUse arm for `harnex guard deliver` on Bash|Read|Edit|Write|MultiEdit:
+# inside a subagent, the path-scoped rules and nested memory files that load with
+# a file the call opens and have not entered the subagent's context are added to
+# it.
 #
 # A shell arm rather than the binary wired directly, for the reasons
 # `check-floor.sh` gives: a hook `command` is exec form with no shell around

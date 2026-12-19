@@ -5,9 +5,9 @@
 //!   `args` element are not parsed alike.
 //! - [`FloorAuditor`] — handles PreToolUse for Bash and the Edit tools; the
 //!   enforcement-surface freeze and the hook-bypass tripwire ([`floor`]).
-//! - [`deliver`] — handles PreToolUse for Read and the Edit tools inside a subagent;
-//!   returns, as `additionalContext`, each instruction governing the file that
-//!   has not entered the subagent's window.
+//! - [`deliver`] — handles PreToolUse for Bash, Read and the Edit tools inside a
+//!   subagent; returns, as `additionalContext`, each instruction governing a
+//!   file the call opens that has not entered the subagent's window.
 //!
 //! ## What this module refuses to do
 //!
@@ -39,6 +39,7 @@ pub const SUPPRESS_OUTPUT_KEY: &str = "suppressOutput";
 pub mod deliver;
 pub mod floor;
 mod in_flight;
+mod opened;
 pub mod project_dir;
 
 pub use deliver::Delivery;

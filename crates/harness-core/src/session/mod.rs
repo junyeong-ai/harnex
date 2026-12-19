@@ -71,8 +71,9 @@ pub use intervention::{Intervention, InterventionFacts, InterventionKind};
 pub use prompt::{PromptFacts, RepeatedBlock, Repetition};
 pub use record::{
     Authorship, Citation, Compaction, Coverage, EDIT_TOOLS, LastWindow, READ_TOOL, RunningCall,
-    TokenUse, ToolUse, last_window,
+    SHELL_TOOL, TokenUse, ToolUse, last_window,
 };
+pub(crate) use record::{COMMAND_KEY, FILE_PATH_KEY};
 pub use repository::{CommitFate, CommitOutcome, HarnessState, RepositoryFacts};
 pub use rework::{PostCommitReedit, ReworkFacts};
 pub use submission::{Submission, SubmissionIndex, SubmissionWindow, systematic_sample};

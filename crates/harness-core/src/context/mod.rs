@@ -39,7 +39,7 @@ use serde::Serialize;
 
 use crate::always_loaded::{self, Checkout, MemberKind};
 use crate::config::{self, Config};
-use crate::error::{Error, Result, with_causes};
+use crate::error::{Error, ErrorCode, Result, with_causes};
 use crate::validate::{frontmatter, path_globs, rules};
 
 pub use text::Instruction;
@@ -367,6 +367,20 @@ pub fn resolve(project: &Project, inputs: &[String]) -> Result<Resolution> {
 /// with.
 pub fn texts(project: &Project, inputs: &[String]) -> Result<Vec<Instruction>> {
     Answer::of(project, inputs)?.texts()
+}
+
+/// Those of `targets`, absolute paths, that [`texts`] answers for. It refuses
+/// one that is no file or that no repository holds.
+pub fn held(project: &Project, targets: Vec<String>) -> Result<Vec<String>> {
+    let mut held = Vec::new();
+    for target in targets {
+        match owners(project, std::slice::from_ref(&target)) {
+            Ok(_) => held.push(target),
+            Err(e) if e.code() == ErrorCode::ContextTargetInvalid => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(held)
 }
 
 /// What the repositories holding a call's targets ask a reader to read.

@@ -20,10 +20,11 @@ pub enum GuardCommand {
     /// prevents evaluation allows with a visible skip notice on the
     /// systemMessage channel.
     Floor,
-    /// PreToolUse instruction delivery. Wire for Read|Edit|Write|MultiEdit;
+    /// PreToolUse instruction delivery. Wire for Bash|Read|Edit|Write|MultiEdit;
     /// needs no harness.toml. Inside a subagent, adds as additionalContext
-    /// each path-scoped rule and nested memory file that loads with the file
-    /// and that the subagent's transcript does not show entering its context.
+    /// each path-scoped rule and nested memory file that loads with a file the
+    /// call opens and that the subagent's transcript does not show entering its
+    /// context. A shell line opens the files it gives cat, sed, rg and the like.
     /// Leaves the main thread alone. Always exits 0; a reason it could not
     /// deliver that the operator can act on goes to the systemMessage channel.
     Deliver,

@@ -25,7 +25,7 @@
       ]
     },
     {
-      "matcher": "Read|Edit|Write|MultiEdit",
+      "matcher": "Bash|Read|Edit|Write|MultiEdit",
       "hooks": [
         {
           "type": "command",

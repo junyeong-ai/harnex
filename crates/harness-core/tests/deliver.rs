@@ -13,7 +13,7 @@ use harness_core::context::Project;
 use harness_core::context::text::read;
 use harness_core::guard::Delivery;
 use harness_core::guard::deliver::deliver;
-use harness_core::session::{EDIT_TOOLS, READ_TOOL};
+use harness_core::session::{EDIT_TOOLS, READ_TOOL, SHELL_TOOL};
 
 const AGENT: &str = "a1b2";
 const CLAUDE_MD: &str = "# Project\n\nThe project's own instructions.\n";
@@ -76,13 +76,17 @@ impl Fixture {
 
     /// The PreToolUse event for a `tool` call on `file` in the worktree.
     fn call(&self, tool: &str, file: &str, agent: Option<&str>, transcript: &Path) -> String {
+        let input = match tool {
+            SHELL_TOOL => serde_json::json!({"command": format!("cat {file}")}),
+            _ => serde_json::json!({"file_path": self.worktree.join(file)}),
+        };
         let mut event = serde_json::json!({
             "session_id": "s1",
             "transcript_path": transcript,
             "cwd": self.worktree,
             "hook_event_name": "PreToolUse",
             "tool_name": tool,
-            "tool_input": {"file_path": self.worktree.join(file)},
+            "tool_input": input,
         });
         if let Some(agent) = agent {
             event["agent_id"] = agent.into();
@@ -237,14 +241,16 @@ fn deliver_gives_a_worktree_subagent_each_rule_that_did_not_load_for_it() {
     );
 }
 
-/// The context reaches the model next to the call's result, so only a `Read`
-/// carries it ahead of the edit.
+/// The context reaches the model next to the call's result, so only a call
+/// that opens the file before the edit carries it ahead of the edit.
 #[test]
 fn deliver_reaches_the_subagent_with_the_read_before_the_edit() {
     let fx = Fixture::new();
     fx.transcript(&[]);
-    let on_read = deliver(&fx.call("Read", "src/lib.rs", Some(AGENT), &fx.session));
-    assert!(delivered(&on_read).contains("Every failure is a typed error."));
+    for tool in [READ_TOOL, SHELL_TOOL] {
+        let on_read = deliver(&fx.call(tool, "src/lib.rs", Some(AGENT), &fx.session));
+        assert!(delivered(&on_read).contains("Every failure is a typed error."));
+    }
     assert_eq!(
         deliver(&fx.call("Grep", "src/lib.rs", Some(AGENT), &fx.session)),
         Delivery::Quiet,
@@ -521,12 +527,17 @@ fn deliver_fails_open_and_reports_only_what_the_operator_can_act_on() {
     let outside = tempfile::tempdir().expect("tempdir");
     let mut event: serde_json::Value =
         serde_json::from_str(&fx.call("Read", "src/lib.rs", Some(AGENT), &fx.session)).unwrap();
-    event["tool_input"]["file_path"] = outside.path().join("notes.md").display().to_string().into();
+    put(outside.path(), "notes.md", "Notes.\n");
+    let notes = outside.path().join("notes.md").display().to_string();
+    event["tool_input"]["file_path"] = notes.clone().into();
     assert_eq!(
         deliver(&event.to_string()),
         Delivery::Quiet,
         "no repository holds the file, so no repository instruction governs it"
     );
+    let beside = format!("{notes} src/lib.rs");
+    let delivery = deliver(&fx.call(SHELL_TOOL, &beside, Some(AGENT), &fx.session));
+    assert!(delivered(&delivery).contains("Every failure is a typed error."));
     put(&fx.worktree, "harness.toml", "[meta]\nnot_a_key = 1\n");
     let Delivery::Skip { reason } = fx.subagent_opens("src/lib.rs") else {
         panic!("a harness.toml that does not load is the operator's to fix");
@@ -562,5 +573,6 @@ fn deliver_is_wired_for_exactly_the_tools_it_acts_on() {
         })
         .filter_map(|entry| entry["matcher"].as_str())
         .collect();
-    assert_eq!(matchers, [format!("{READ_TOOL}|{}", EDIT_TOOLS.join("|"))]);
+    let acted_on = format!("{SHELL_TOOL}|{READ_TOOL}|{}", EDIT_TOOLS.join("|"));
+    assert_eq!(matchers, [acted_on]);
 }

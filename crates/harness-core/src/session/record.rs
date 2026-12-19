@@ -95,10 +95,16 @@ pub const READ_TOOL: &str = "Read";
 const INSTRUCTION_SUFFIX: &str = ".md";
 
 /// The input key the file tools name their file under, always absolute.
-const FILE_PATH_KEY: &str = "file_path";
+pub(crate) const FILE_PATH_KEY: &str = "file_path";
 
 /// The tools that write a file, each naming it under [`FILE_PATH_KEY`].
 pub const EDIT_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
+
+/// The tool that runs a shell line, carrying it under [`COMMAND_KEY`].
+pub const SHELL_TOOL: &str = "Bash";
+
+/// The input key the shell tool carries its line under.
+pub(crate) const COMMAND_KEY: &str = "command";
 
 /// The system record carrying one Stop event's hook accounting.
 const STOP_SUMMARY_SUBTYPE: &str = "stop_hook_summary";
