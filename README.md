@@ -12,18 +12,16 @@ ignores a misspelled key, and a hook with the wrong matcher never fires. harnex
 writes these files from tested templates, then checks them for you.
 
 ```mermaid
-flowchart LR
+flowchart TD
     templates["Tested templates"]
-    harness["Your harness<br/>hooks · permissions · rules"]
-    session["Claude Code sessions"]
-    measure["/harnex:measure"]
     binary["harnex binary"]
+    harness["Your harness<br/>hooks · permissions · rules"]
+    sessions["Claude Code sessions"]
 
     templates -- "/harnex scaffold" --> harness
-    harness -- "guides and guards" --> session
-    session -- "transcripts" --> measure
-    measure -- "what to add or remove" --> harness
     binary -. "check · audit" .-> harness
+    harness -- "guides and guards" --> sessions
+    sessions -- "/harnex:measure<br/>what to add or remove" --> harness
 ```
 
 | Part | What it does |
@@ -218,18 +216,19 @@ harnex_version = ">=0.44.3"
 ### Try an edit in a copy
 
 `harnex probe` makes a throwaway copy of a commit, to break something on purpose
-or test an idea without touching your checkout:
+or test an idea without touching your checkout. The copy has the same branches,
+tags, settings and hooks:
 
 ```mermaid
-flowchart LR
+flowchart TD
     checkout["Your checkout"]
-    copy["Copy in the temporary directory<br/>same commit, branches, settings, hooks<br/><b>edit · test · commit here</b>"]
+    copy["Copy in the temporary directory<br/>edit · test · commit"]
+    gone["Deleted, naming what went with it"]
     remote["Remote"]
-    gone["Deleted, naming<br/>what went with it"]
 
     checkout -- "probe open" --> copy
-    copy -. "push goes nowhere" .-x remote
     copy -- "probe close" --> gone
+    copy -. "push goes nowhere" .-x remote
 ```
 
 ```bash
