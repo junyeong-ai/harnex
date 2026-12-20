@@ -52,6 +52,8 @@ pub struct Config {
     pub guard: Option<GuardConfig>,
     #[serde(default)]
     pub session: Option<SessionConfig>,
+    #[serde(default)]
+    pub probe: Option<ProbeConfig>,
 }
 
 /// Where Claude Code transcripts live, and what reading them is parameterised by.
@@ -475,6 +477,18 @@ pub struct FloorConfig {
     pub protected_paths: Vec<String>,
 }
 
+// ---------- Probe ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProbeConfig {
+    /// The program and arguments `harnex probe open` runs in each copy it
+    /// makes, in the directory `harness.toml` lies in, to install what the
+    /// project needs: `["pnpm", "install", "--frozen-lockfile", "--offline"]`.
+    /// No shell reads it.
+    pub prepare: Vec<String>,
+}
+
 impl Config {
     /// Load `harness.toml` by walking upward from `working_dir`.
     /// Returns the parsed + validated config and the resolved file path.
@@ -531,7 +545,22 @@ impl Config {
         self.validate_first_read()?;
         self.validate_budget_base()?;
         self.validate_strict_paths()?;
+        self.validate_probe()?;
         Ok(())
+    }
+
+    fn validate_probe(&self) -> Result<()> {
+        match &self.probe {
+            Some(probe) if probe.prepare.first().is_none_or(String::is_empty) => {
+                Err(Error::ConfigInvalid {
+                    message: "[probe] prepare names no program: it is the program and its \
+                              arguments, one string each"
+                        .to_owned(),
+                    location: None,
+                })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// It grades what the two sections holding `paths:` report, and means

@@ -713,17 +713,42 @@ const REPOSITORY_VARIABLES: [&str; 13] = [
 pub(crate) fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
+    unbind(&mut command);
+    command
+}
+
+/// Leaves `command`, and every git it starts, to find its repository from the
+/// directory it runs in.
+pub(crate) fn unbind(command: &mut Command) {
     for variable in REPOSITORY_VARIABLES.into_iter().chain(PATHSPEC_VARIABLES) {
         command.env_remove(variable);
     }
-    command
+}
+
+/// What `command` prints given `input`, where it exits 0.
+pub(crate) fn printed(command: &mut Command, input: &[u8]) -> Result<Vec<u8>, Failure> {
+    let described = described(command);
+    let failed = |e: std::io::Error| Failure(format!("{described}: {e}"));
+    // A file rather than a pipe: git blocks on answering once the pipe it
+    // writes to is full, while this would still be writing the rest of a long
+    // input.
+    let mut given = tempfile::tempfile().map_err(failed)?;
+    given
+        .write_all(input)
+        .and_then(|()| given.rewind())
+        .map_err(failed)?;
+    let output = command.stdin(given).output().map_err(failed)?;
+    if !output.status.success() {
+        return Err(refused(&described, &output));
+    }
+    Ok(output.stdout)
 }
 
 /// A [`command`] over a past commit, whose objects a partial clone may lack:
 /// git fetches a missing one unless told not to, and harnex opens no
 /// connection. A git that does not know the first variable is left without a
 /// transport by the second.
-fn offline(dir: &Path) -> Command {
+pub(crate) fn offline(dir: &Path) -> Command {
     let mut command = command(dir);
     command
         .env("GIT_NO_LAZY_FETCH", "1")

@@ -31,6 +31,8 @@ with any new one:
   artifact for committing to disk or sourcing.
 - `context read --raw` writes one page as text, because an agent reads it in its
   command output, where an envelope would be one escaped line.
+- `probe open --raw` writes the copy's path as one line, before `prepare` starts,
+  so a shell can take it and an interrupted install leaves it known.
 - `guard floor` speaks the PreToolUse hook contract: a Block exits 2 with its
   reason on stderr, a skip or a grant writes one `{systemMessage,
   suppressOutput}` object, and a plain allow writes nothing.

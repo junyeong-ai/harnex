@@ -182,6 +182,46 @@ validate.rules/skills, policy.permissions, lifecycle, …). Start
 from one and extend with `[[kinds]]`, `[[lifecycle.consumer_detectors]]`,
 `[[policy.versions]]`, `[validate.commit_msg]` as your project grows.
 
+## Trying an edit apart from the checkout
+
+`harnex probe open <commit>` makes a copy to change and run code in: a
+repository of its own in the temporary directory, holding the commit's files and
+the original's branches, tags, settings and hooks as they stood. Nothing done in
+it reaches the checkout or a linked worktree, and a push to one of its remotes
+goes nowhere. It holds no uncommitted work. It is for the work at hand: the
+history it shows is read from the original. Only you can read the copy, because
+the settings it takes can hold a credential.
+
+Two things are not the copy's. An environment activated in your shell, such as a
+virtualenv, is still the checkout's, and can run the checkout's code where you
+meant to test the copy's. A submodule fetched in the copy is a repository of its
+own: it pushes as any other, and `close` says nothing of a commit made in it.
+
+```bash
+copy=$(harnex probe open --raw)     # the path alone, for a shell
+cd "$copy"                          # edit, run the tests, commit, move a branch
+harnex probe close "$copy"          # from outside it
+```
+
+`close` removes the copy with whatever was edited there, and lists the
+uncommitted files git does not ignore and the commits that went with it. It
+refuses while a process has its working directory in the copy.
+
+A project that needs its dependencies installed there names the one command that
+does it, which `open` runs unless given `--no-prepare`:
+
+```toml
+[probe]
+prepare = ["pnpm", "install", "--frozen-lockfile", "--offline"]
+```
+
+Where a session may run `harnex` without asking, `open` runs that command
+without asking too.
+
+A tool that keeps state in the git common directory, such as a lock the
+project's worktrees share, finds the original's in the copy's
+`harnex.probeSource` setting: `git config harnex.probeSource`.
+
 ## Command surface
 
 ```
@@ -235,6 +275,9 @@ harnex ask serve <page> <asks.json> [--within <min>]  # a decision page on 127.0
                  [--no-open] [--until-stdin-closes]   # an answer set, taken or stale, or time
 harnex ask current <answered.json> <asks.json>        # which earlier answers still hold now
 harnex ask words <locale>                             # every sentence serve may put on a page
+
+harnex probe open [<commit>] [--no-prepare] [--raw]   # a copy of a commit to try an edit in
+harnex probe close <path>                             # remove it, naming what goes with it
 
 harnex export schema <target> [--raw]                 # every target: harnex export schema --help
 

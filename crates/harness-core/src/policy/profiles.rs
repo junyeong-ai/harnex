@@ -317,7 +317,9 @@ fn infra_strict() -> ProfileRules {
 /// `harnex` is here because a generated harness ships `harness.toml` and
 /// rules that send their reader to `harnex lifecycle` / `harnex session` /
 /// `harnex check`. A documented loop whose every step raises a prompt is a
-/// loop nobody runs twice.
+/// loop nobody runs twice. `harnex probe open` runs the command `harness.toml`
+/// names, which admits no more than `git commit` beside `Edit` does: a commit
+/// runs the hooks the project holds.
 fn workspace() -> ProfileRules {
     ProfileRules {
         allow: vec![

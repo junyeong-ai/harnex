@@ -89,6 +89,17 @@
         }
       ],
       "default": null
+    },
+    "probe": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProbeConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "additionalProperties": false,
@@ -692,6 +703,22 @@
       "additionalProperties": false,
       "required": [
         "roots"
+      ]
+    },
+    "ProbeConfig": {
+      "type": "object",
+      "properties": {
+        "prepare": {
+          "description": "The program and arguments `harnex probe open` runs in each copy it\nmakes, in the directory `harness.toml` lies in, to install what the\nproject needs: `[\"pnpm\", \"install\", \"--frozen-lockfile\", \"--offline\"]`.\nNo shell reads it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "prepare"
       ]
     }
   }

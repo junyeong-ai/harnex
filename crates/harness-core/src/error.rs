@@ -53,6 +53,11 @@ wire_enum! {
         AskInputInvalid => "ASK_INPUT_INVALID",
         AskListenFailed => "ASK_LISTEN_FAILED",
         AskBrowserUnopened => "ASK_BROWSER_UNOPENED",
+        ProbeGitFailure => "PROBE_GIT_FAILURE",
+        ProbeCommitUnshared => "PROBE_COMMIT_UNSHARED",
+        ProbeNotACopy => "PROBE_NOT_A_COPY",
+        ProbeInUse => "PROBE_IN_USE",
+        ProbeUnread => "PROBE_UNREAD",
     }
 }
 
@@ -170,6 +175,22 @@ pub enum Error {
 
     #[error("could not open {url} in a browser: {reason}")]
     AskBrowserUnopened { url: String, reason: String },
+
+    #[error("git could not make the copy: {message}")]
+    ProbeGitFailure { message: String },
+
+    #[error("commit {commit} is in the copy {copy:?} alone, not in the repository it came from")]
+    ProbeCommitUnshared { commit: String, copy: PathBuf },
+
+    #[error("{path:?} is not the top of a copy `harnex probe open` made")]
+    ProbeNotACopy { path: PathBuf },
+
+    /// `holders` is each process as its number and name.
+    #[error("{path:?} is the working directory of {holders}")]
+    ProbeInUse { path: PathBuf, holders: String },
+
+    #[error("{path:?} was left as it is, because what would go with it is not known: {message}")]
+    ProbeUnread { path: PathBuf, message: String },
 }
 
 impl Error {
@@ -203,6 +224,11 @@ impl Error {
             Self::AskInputInvalid { .. } => ErrorCode::AskInputInvalid,
             Self::AskListenFailed { .. } => ErrorCode::AskListenFailed,
             Self::AskBrowserUnopened { .. } => ErrorCode::AskBrowserUnopened,
+            Self::ProbeGitFailure { .. } => ErrorCode::ProbeGitFailure,
+            Self::ProbeCommitUnshared { .. } => ErrorCode::ProbeCommitUnshared,
+            Self::ProbeNotACopy { .. } => ErrorCode::ProbeNotACopy,
+            Self::ProbeInUse { .. } => ErrorCode::ProbeInUse,
+            Self::ProbeUnread { .. } => ErrorCode::ProbeUnread,
         }
     }
 
@@ -280,6 +306,19 @@ impl Error {
             }
             Self::AskBrowserUnopened { .. } => Some(
                 "run it again with `--no-open` and give the person the address it prints on stderr",
+            ),
+            Self::ProbeGitFailure { .. } => Some(
+                "open it from a checkout whose repository holds the commit and its files; the message names what git refused",
+            ),
+            Self::ProbeCommitUnshared { .. } => Some(
+                "bring the commit to the original first: `git fetch <copy> <commit>` in a checkout of it",
+            ),
+            Self::ProbeNotACopy { .. } => Some("pass the path `harnex probe open` gave, whole"),
+            Self::ProbeInUse { .. } => Some(
+                "stop what runs there, or run this from outside the copy where the process is your own shell",
+            ),
+            Self::ProbeUnread { .. } => Some(
+                "put right what the message names — where it is the history, that is read from the repository `git config harnex.probeSource` names in the copy — or delete the directory yourself if nothing in it should stay",
             ),
             _ => None,
         }

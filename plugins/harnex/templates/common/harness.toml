@@ -71,6 +71,12 @@ reject_unknown_keys = true
 # declares none.
 [lifecycle]
 
+# What `harnex probe open` runs in each copy of a commit it makes, to install
+# what the project's checks need. A lockfile install that stays offline costs the
+# least, since every copy runs it.
+# [probe]
+# prepare = ["pnpm", "install", "--frozen-lockfile", "--offline"]
+
 # The transcripts `/harnex:measure` reads. Where CLAUDE_CONFIG_DIR is set, name
 # its `projects` directory here instead; only `~` is expanded. The windows it
 # saves land in `.harness/` and measure this machine, so keep that directory in

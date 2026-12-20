@@ -31,13 +31,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::git;
-use crate::path_guard;
 use crate::wire_enum::wire_enum;
 
 /// The line `git revert` writes into the message it generates.
@@ -418,44 +416,13 @@ fn reverts(project: &Path) -> Result<BTreeMap<String, Vec<String>>> {
     Ok(out)
 }
 
-/// Run git with a query on stdin, and return what it wrote.
-///
-/// The query goes through a file rather than a pipe. Writing every line to a
-/// piped stdin before reading stdout deadlocks once git's output fills the
-/// kernel buffer and it blocks writing while this blocks writing, which a long
-/// enough history reaches. A file has no such limit and needs no second thread
-/// to drain.
+/// What git answers to a query on its stdin.
 fn stdin_query(project: &Path, args: &[&str], query: &str, what: &str) -> Result<String> {
-    let scratch = tempfile::tempdir().map_err(|e| Error::CheckGitFailure {
-        message: format!("{what} scratch: {e}"),
-    })?;
-    let query_path = scratch.path().join("query");
-    path_guard::write_atomic(&query_path, query.as_bytes())?;
-    let stdin = std::fs::File::open(&query_path).map_err(|e| Error::IoFailure {
-        path: query_path.clone(),
-        source: e,
-    })?;
-
-    let output = git::command(project)
-        .args(args)
-        .stdin(Stdio::from(stdin))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| Error::CheckGitFailure {
-            message: format!("{what} spawn: {e}"),
-        })?
-        .wait_with_output()
-        .map_err(|e| Error::CheckGitFailure {
-            message: format!("{what} wait: {e}"),
-        })?;
-
-    if !output.status.success() {
-        return Err(Error::CheckGitFailure {
-            message: format!("{what} exited {}", output.status),
-        });
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    git::printed(git::command(project).args(args), query.as_bytes())
+        .map(|answer| String::from_utf8_lossy(&answer).into_owned())
+        .map_err(|git::Failure(message)| Error::CheckGitFailure {
+            message: format!("{what}: {message}"),
+        })
 }
 
 /// The identity this repository commits under, if it names one.

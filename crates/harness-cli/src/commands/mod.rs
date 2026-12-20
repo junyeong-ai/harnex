@@ -9,6 +9,7 @@ pub mod governs;
 pub mod guard;
 pub mod lifecycle;
 pub mod policy;
+pub mod probe;
 pub mod session;
 pub mod validate;
 

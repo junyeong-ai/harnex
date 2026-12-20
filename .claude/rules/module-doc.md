@@ -13,6 +13,7 @@ governs:
     - crates/harness-core/src/guard
     - crates/harness-core/src/lifecycle
     - crates/harness-core/src/policy
+    - crates/harness-core/src/probe
     - crates/harness-core/src/session
     - crates/harness-core/src/validate
 ---
