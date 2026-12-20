@@ -23,6 +23,10 @@ guard. Mutate each independently guarded member separately, and run a valid
 input through the same harness to check for false positives. A behavior assertion
 already proves its result and needs no mutation.
 
+Test what harnex leaves for a later release or another program to read, such as a
+saved baseline, from the text a release wrote. A test that writes and reads it
+with one build passes whatever either side changes.
+
 ## Commits
 
 Keep each decision revertible. Remove what a change replaces and update its

@@ -8,6 +8,11 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+/// The setting that leads from a copy to the directory its original keeps
+/// shared state in. A project's own tools read it with git, so no answer of
+/// harnex's shows that it was renamed or came to name another directory.
+const SOURCE: &str = "harnex.probeSource";
+
 /// A repository with one commit, and a directory of its own for the copies.
 struct Project {
     root: TempDir,
@@ -215,6 +220,7 @@ fn a_copy_reads_what_git_reads_where_it_is_opened() {
     let read = |key| run(&copy, "git", &["config", key], &env).stdout;
     assert_eq!(read("user.email"), "here@example.test\n");
     assert_eq!(read("user.name"), "worktree\n");
+    assert_eq!(Path::new(read(SOURCE).trim_end()), place.join(".git"));
     assert_eq!(read("core.abbrev"), "12\n");
     assert!(copy.join("one").exists() && !copy.join("two").exists());
 }
@@ -280,6 +286,8 @@ fn a_copy_opened_in_a_copy_stands_once_the_first_is_gone() {
 
     assert_eq!(project.close(&first).exit, Some(0));
     assert_eq!(git(&second, &["log", "--format=%s"]), "first");
+    let original = project.root().canonicalize().unwrap().join(".git");
+    assert_eq!(Path::new(&git(&second, &["config", SOURCE])), original);
 }
 
 #[test]
@@ -347,7 +355,12 @@ fn closing_names_what_went_and_removes_a_copy_alone() {
     std::fs::rename(project.root().join(".git"), &moved).unwrap();
     let kept = project.close(&copy);
     assert_eq!(kept.exit, Some(2));
-    assert_eq!(kept.json()["error"]["code"], "PROBE_UNREAD");
+    let error = &kept.json()["error"];
+    assert_eq!(error["code"], "PROBE_UNREAD");
+    let told = format!("`git config {SOURCE}`");
+    let readme = include_str!("../../../README.md");
+    assert!(error["hint"].as_str().unwrap().contains(&told), "{error}");
+    assert!(readme.contains(&told), "README.md does not say {told}");
     std::fs::rename(&moved, project.root().join(".git")).unwrap();
 
     let closed = project.close(&copy);

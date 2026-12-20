@@ -526,6 +526,47 @@ mod tests {
         assert!(findings[0].message.contains("src"));
     }
 
+    /// A project commits its evidence, so a build that reads the file or takes
+    /// a digest otherwise fails a tree nobody changed, and says an input moved.
+    #[test]
+    fn evidence_an_earlier_release_recorded_still_holds() {
+        let root = tempfile::tempdir().unwrap();
+        for (path, text) in [
+            ("src/a.css", "a { color: red }\n"),
+            ("tools/measure.sh", "v1\n"),
+            // As 0.44.3 wrote it.
+            (
+                "evidence/contrast.json",
+                r#"{
+  "id": "contrast",
+  "recorded_at": "2026-12-20T04:59:48.484659Z",
+  "inputs": {
+    "src": "fnv1a:c59ec9eeb255944a"
+  },
+  "engine": {
+    "tools/measure.sh": "fnv1a:bee7bae1ab21293f"
+  },
+  "payload": {
+    "pairs": 12
+  }
+}
+"#,
+            ),
+        ] {
+            let path = root.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let cfg = cfg(vec![decl(
+            "contrast",
+            &["src"],
+            &["tools/measure.sh"],
+            false,
+        )]);
+        let auditor = AdvisoryAuditor::new(root.path(), &cfg, false);
+        assert_eq!(slugs(&auditor.audit().unwrap()), Vec::<&str>::new());
+    }
+
     #[test]
     fn the_declaration_moving_is_staleness_too() {
         let root = tempfile::tempdir().unwrap();

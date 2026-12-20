@@ -1561,6 +1561,37 @@ fn a_ledger_that_predates_what_measured_it_is_refused_by_the_line() {
     assert!(err.hint().is_some(), "and what to do about it");
 }
 
+/// Claude Code deletes a transcript after a month, so a window a later build
+/// cannot read back, or reads back as something else, cannot be measured again.
+#[test]
+fn a_window_an_earlier_release_saved_reads_back_as_it_was() {
+    // As 0.44.3 wrote it.
+    let saved = concat!(
+        r#"{"label":"before","recorded_at":"2026-08-03T00:00:00Z","project":"/p","#,
+        r#""coverage":{"files_discovered":2,"files_read":2,"files_unreadable":0,"#,
+        r#""files_in_window":2,"records_total":20,"records_malformed":0,"#,
+        r#""records_forked":0,"records_duplicated":0,"#,
+        r#""turns_charged_without_a_message":2,"record_types_unconsumed":{},"#,
+        r#""user_turns_by_authorship":{"authored":4,"unclaimed":1},"#,
+        r#""runtime_versions":["2.1.246"],"models":["claude-opus-5","claude-sonnet-5"],"#,
+        r#""sessions":2,"observed_from":"2026-08-01T09:00:00Z","#,
+        r#""observed_to":"2026-08-02T10:00:00Z"},"oracle_version":"0.44.3","#,
+        r#""min_block_chars":30,"coverage_floor":0.95,"harness":{"head":"abc1234","#,
+        r#""uncommitted":false},"#,
+        r#""measurements":{"agent_chars_per_submission":{"numerator":26,"denominator":4},"#,
+        r#""questions_per_submission":{"numerator":2,"denominator":4}}}"#,
+    );
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("baselines.jsonl");
+    std::fs::write(&path, format!("{saved}\n")).unwrap();
+
+    let windows = session::BaselineLedger::new(path).load_all().unwrap();
+    assert_eq!(
+        serde_json::to_value(&windows).unwrap(),
+        serde_json::json!([serde_json::from_str::<serde_json::Value>(saved).unwrap()])
+    );
+}
+
 #[test]
 fn a_comparison_says_whether_the_harness_moved_between_the_two_windows() {
     let (dir, config) = corpus(&[(
