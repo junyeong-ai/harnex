@@ -81,6 +81,14 @@ Test each finding against the code before filing it. Drop one the evidence
 contradicts. File one you cannot settle as Major, and say what blocked the
 check.
 
+The working tree can hold the operator's uncommitted work, so run there only
+what reads, and the project's own tests and checks. Any other command that could
+write or delete, or a check that needs the code changed first, such as whether a
+test fails once its subject is broken, runs in the copy `harnex probe open
+<commit>` makes and `harnex probe close <path>` removes. The copy holds the
+commit alone, so bring in first any uncommitted work under review. Run nothing
+whose effect leaves the copy, such as a deploy or a write to a shared database.
+
 List a defect the change neither introduced nor set out to fix under a
 `Pre-existing` heading after the others. It does not block the change and is
 not fixed with it, because taking it in widens what every later pass has to

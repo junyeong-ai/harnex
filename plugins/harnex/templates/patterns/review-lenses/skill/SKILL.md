@@ -23,14 +23,15 @@ pass something new to read, and the loop does not end.
 3. Make the smallest fix that removes the cause, since nobody has reviewed what
    a fix adds: correct the one place that decides the behavior, or cut back a
    text that promises more than the code is for. Do not take out a function, an
-   option or a behavior because it holds the defect. Where that is the better
-   repair, leave the finding open and recommend it, because what else relies on
-   it is not all in the tree. Fix every site of the cause that the change
-   introduced or set out to fix: the callers, the sibling branches, the other
-   spellings of the same condition. A fix for the one case the finding shows
-   comes back in the next pass, one case over. List the sites as a `- sites:`
-   bullet under the finding, and a site that had the defect before the change
-   under `Pre-existing`. Leave code that only looks alike.
+   option, a behavior or what an interface promises its callers because it holds
+   the defect. Where that is the better repair, leave the finding open and
+   recommend it, because what else relies on it is not all in the tree. Fix
+   every site of the cause that the change introduced or set out to fix: the
+   callers, the sibling branches, the other spellings of the same condition. A
+   fix for the one case the finding shows comes back in the next pass, one case
+   over. List the sites as a `- sites:` bullet under the finding, and a site
+   that had the defect before the change under `Pre-existing`. Leave code that
+   only looks alike.
 4. Prove each fix by what confirmed the finding, the command run again or the
    rule read against the result, and record what it showed. Keep a test only
    where a later change could bring the defect back and no type, gate or test

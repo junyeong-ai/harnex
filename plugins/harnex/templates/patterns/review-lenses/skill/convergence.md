@@ -28,8 +28,9 @@ again.
 
 ## A Blocker still not fixed
 
-Its fix broke the gate or could not be applied. Stop, without the final read if
-it has not run, and report the finding with what was attempted.
+Its fix broke the gate, could not be applied, or is a removal left to the
+operator. Stop, without the final read if it has not run, and report the finding
+with what was attempted or recommended.
 
 ## A final-read Blocker the evidence contradicts
 
