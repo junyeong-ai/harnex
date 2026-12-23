@@ -21,12 +21,18 @@ before a guard rests on a fact from it.
   WorktreeCreate, WorktreeRemove, TaskCreated, TaskCompleted, TeammateIdle,
   Elicitation, ElicitationResult.
   <!-- harnex-managed:end spec-facts-hook-events -->
-- **Only exit 2 blocks, and only on an event that can be blocked.** Exit 1 and
-  every other code report an error and let the action through. After
-  `PostToolUse` the tool has already run, so exit 2 there only tells Claude, and
-  on others, such as `Interrupt`, it does nothing: the page's table of exit code
-  2 per event says which. What a hook that exits 0 writes to stderr goes to the
-  debug log alone.
+- **A hook blocks by exit 2 or by the decision in the JSON it prints, and only
+  on an event that can be blocked.** Exit 1 and every other code report an error
+  and let the action through, unless stdout is valid JSON output, whose fields
+  then decide alone. After `PostToolUse` the tool has already run, so exit 2
+  there only tells Claude, and on others, such as `Interrupt`, it does nothing:
+  the page's table of exit code 2 per event says which. What a hook that exits 0
+  writes to stderr goes to the debug log alone.
+- **On `TaskCompleted`, `TeammateIdle`, `Stop` and `SubagentStop`, exit 2 blocks
+  nothing when stdout is blank and stderr holds `No such file` or `can't open`.**
+  Claude Code takes that for a missing script. A check that forwards the stderr
+  of the tool it runs prints `decision: "block"` with a `reason` on stdout
+  instead, and exits 0.
 - **A hook that reaches its timeout blocks nothing**, except on
   `PreModelSwitch`, where it blocks the switch. The call goes ahead, so a guard
   that becomes slow enough stops guarding. `onFailure: "block"` (2.1.295)
@@ -39,8 +45,9 @@ before a guard rests on a fact from it.
   list of exact names. Any other character makes the whole matcher an
   unanchored regex, so `Edit.*` also matches `NotebookEdit`. On `FileChanged`
   and `StopFailure` only `|` separates names. `mcp__<server>` is a name no tool
-  has: write `mcp__<server>__.*`. `Bash` also matches what the Monitor tool
-  runs, and never a PowerShell call. The tool that starts a subagent is `Agent`,
+  has: write `mcp__<server>__.*`. On `PreToolUse` and `PermissionRequest`,
+  `Bash` also matches what the Monitor tool runs, and it never matches a
+  PowerShell call. The tool that starts a subagent is `Agent`,
   and the page does not say that a matcher with its old name, `Task`, still
   matches.
 - **`SessionStart` sources.** A hook that injects context matches all of them,
@@ -96,7 +103,8 @@ before a guard rests on a fact from it.
 - **What a file deny reaches.** A `Read` deny also blocks Edit and Write, and
   not NotebookEdit, so a path nothing may change needs the `Edit` deny. Both
   reach redirections and commands such as `cat`, `head`, `tail`, `sed` and
-  `tee`, and neither reaches a script that opens the file itself.
+  `tee`. Only in a session the sandbox runs in do they reach a script that opens
+  the file itself.
 - **Paths.** In project settings `/path` starts at the project root and
   `//path` at the filesystem root, so `Edit(/etc/hosts)` guards a file of the
   project. A bare file name matches at any depth.
