@@ -332,6 +332,11 @@ fn prepare_runs_in_the_copy_and_its_failure_keeps_it() {
     assert_eq!(skipped.exit, Some(0));
     assert_eq!(skipped.json()["data"]["prepared"], false);
 
+    project.declare(&json!(["echo", "installed"]));
+    let raw = project.harnex(root, &["probe", "open", "--raw"], &[]);
+    assert_eq!(raw.exit, Some(0));
+    assert_eq!(raw.stderr.lines().last(), raw.stdout.lines().last());
+
     project.declare(&json!(["sh", "-c", "kill -9 $PPID"]));
     let stopped = project.harnex(root, &["probe", "open", "--raw"], &[]);
     assert_eq!(stopped.exit, None);
