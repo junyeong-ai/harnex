@@ -27,7 +27,7 @@ flowchart TD
 | Part | What it does |
 |---|---|
 | **Plugin** `/harnex` | Writes the harness into your repository, as files you commit and own. |
-| **Binary** `harnex` | Checks the harness, runs its guard hooks and reads your transcripts. No AI, no network, JSON output. |
+| **Binary** `harnex` | Checks the harness, runs its guard hooks and reads your transcripts. No AI, no outbound connection, JSON output. |
 
 ## Quick start
 
@@ -54,7 +54,9 @@ harnex check
 ```
 
 `scaffold` never overwrites a file the project already has. It reports what
-conflicts with your own instructions and hooks, and you decide.
+conflicts with your own instructions and hooks, and you decide. Settle that before
+`git config`, which turns off the hook files git reads from any other directory,
+such as Git LFS's in `.git/hooks`.
 
 ## The plugin
 
@@ -76,7 +78,7 @@ conflicts with your own instructions and hooks, and you decide.
 | A subagent opens a file | `deliver-instructions.sh` | The subagent gets the path-scoped rules of that file |
 | After an edit | `post-format-<lang>.sh` | The file is formatted |
 | Claude stops | `check-on-stop.sh` | You are told about uncommitted work |
-| `git commit` | `pre-commit`, `commit-msg` | Secrets are scanned for, then your own checks in `hooks/pre-commit.d/` and your commit message rules run |
+| `git commit` | `pre-commit`, `commit-msg` | Secrets are scanned for where `gitleaks` is installed, then your own checks in `hooks/pre-commit.d/` and your commit message rules run |
 
 It also writes `CLAUDE.md`, `.claude/settings.json` with permission rules,
 `.claude/rules/`, a `harness-curate` skill and `harness.toml`. The full list is
@@ -200,7 +202,7 @@ harnex_version = ">=0.44.3"
 ```
 
 - This names the oldest release that can read the file. An older binary refuses
-  it, and its hooks step aside rather than block a session.
+  it, but its hooks do not block a session over that.
 - A minor release may change a verdict. A patch only adds, or fixes a wrong one.
   Add an upper bound at the next minor to decide yourself when to move.
 - In CI, install the release this names. What passes there passes on the oldest
