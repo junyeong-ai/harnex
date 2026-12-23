@@ -26,7 +26,8 @@ pub enum ProbeCommand {
         /// Leave `[probe] prepare` out
         #[arg(long)]
         no_prepare: bool,
-        /// Print the copy's path alone, before `prepare` starts
+        /// Print the copy's path alone, before `prepare` starts, and on stderr
+        /// again once it has ended
         #[arg(long)]
         raw: bool,
     },
@@ -86,6 +87,11 @@ pub fn run<W: Write>(cmd: ProbeCommand, out: &mut W) -> Result<ExitCode> {
             if raw {
                 if let Some(message) = failure {
                     eprintln!("harnex probe open: {message}");
+                }
+                // An install prints more than a caller keeps of the output, so
+                // the path printed ahead of it is lost to whoever reads the end.
+                if prepared.is_some() {
+                    eprintln!("{}", copy.path.display());
                 }
             } else {
                 let warnings = failure.map(|message| Warning {

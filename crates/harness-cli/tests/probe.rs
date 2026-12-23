@@ -326,6 +326,7 @@ fn prepare_runs_in_the_copy_and_its_failure_keeps_it() {
     assert_eq!(raw.exit, Some(1));
     let copy = PathBuf::from(raw.stdout.trim_end());
     assert!(copy.join("ran").is_file(), "{}", raw.stdout);
+    assert_eq!(raw.stderr.lines().last(), raw.stdout.lines().last());
 
     let skipped = project.harnex(root, &["probe", "open", "--no-prepare"], &env);
     assert_eq!(skipped.exit, Some(0));

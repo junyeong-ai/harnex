@@ -17,10 +17,11 @@ owed something anyway — a result that is correct and cannot yet be used. An
 error flows up as the typed `Error`, and `main` writes it. Never write prose to
 stdout.
 
-Stderr carries no contract but two lines: `ask serve` writes `serving <url> for
+Stderr carries no contract but three lines: `ask serve` writes `serving <url> for
 <n> minutes` the moment it serves, since its envelope arrives only when the wait
-ends and a `--no-open` caller reads the address there, and `guard floor` writes
-the reason of a Block, where the runtime reads it.
+ends and a `--no-open` caller reads the address there, `guard floor` writes the
+reason of a Block, where the runtime reads it, and `probe open --raw` ends with
+the copy's path where `prepare` ran.
 
 ## Commands that write something else
 
