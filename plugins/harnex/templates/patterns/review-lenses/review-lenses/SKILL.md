@@ -98,6 +98,7 @@ only where it would confirm this defect without you:
 | `lint:<code>` | a lint or type check the project runs reports it |
 | `test:<name>` | a test the project had before this review fails on it |
 | `gate:<name>` | a CI or pre-commit gate fails on it |
+| `run:<command>` | the command, run on the code under review, crashes or loses data on an input its callers can give, or contradicts a text you quote: the request, a document of the project, the interface's own contract |
 
 <!-- harnex-fill: sources this project's own tooling adds — a schema check, a
      codegen guard, a structural fitness function — or "none observed yet" -->

@@ -17,20 +17,26 @@ pass something new to read, and the loop does not end.
 
 1. Read the files in scope, put each lens to them, and file what stands.
 2. Fix the Blockers that cite an authority, once you have seen it confirm them:
-   the rule's text read, or the lint, test or gate run. Edit nothing for any
-   other finding: a `judgment`, a Major, a Minor and everything under
+   the rule's text read, or the lint, test, gate or command run. Edit nothing
+   for any other finding: a `judgment`, a Major, a Minor and everything under
    `Pre-existing` are reported.
-3. Fix the cause at every site of it that the change introduced or set out to
-   fix: the callers, the sibling branches, the other spellings of the same
-   condition. A fix for the one case the finding shows comes back in the next
-   pass, one case over. List the sites as a `- sites:` bullet under the finding,
-   and a site that had the defect before the change under `Pre-existing`. Leave
-   code that only looks alike.
-4. Prove each fix. Where a later change could break the same contract, add an
-   assertion to the test that already exercises it, and write a new test only
-   where none does. Assert the contract and not the edit, or the next refactor
-   deletes the test with the line. For any other fix, record the command you
-   ran and what it showed.
+3. Make the smallest fix that removes the cause, since nobody has reviewed what
+   a fix adds: correct the one place that decides the behavior, or cut back a
+   text that promises more than the code is for. Do not take out a function, an
+   option or a behavior because it holds the defect. Where that is the better
+   repair, leave the finding open and recommend it, because what else relies on
+   it is not all in the tree. Fix every site of the cause that the change
+   introduced or set out to fix: the callers, the sibling branches, the other
+   spellings of the same condition. A fix for the one case the finding shows
+   comes back in the next pass, one case over. List the sites as a `- sites:`
+   bullet under the finding, and a site that had the defect before the change
+   under `Pre-existing`. Leave code that only looks alike.
+4. Prove each fix by what confirmed the finding, the command run again or the
+   rule read against the result, and record what it showed. Keep a test only
+   where a later change could bring the defect back and no type, gate or test
+   would notice: an assertion in the test that already exercises the contract,
+   or a new test where none does. Assert the contract and not the edit, or the
+   next refactor deletes the test with the line.
 5. Run the fast gate. Undo a fix that breaks it by reversing your own edit,
    never with git: the same file may hold the operator's uncommitted work, and
    git cannot tell the two apart. Record

@@ -1,8 +1,9 @@
 # When a review does not simply converge
 
 Each section stands alone. Where one says stop, give the report of
-[file: .claude/skills/review/SKILL.md § Report], say what ended the review, and
-leave the next step to the operator.
+[file: .claude/skills/review/SKILL.md § Report], say what ended the review and
+whether the rest of the change stands without the part at fault, and leave the
+next step to the operator. Taking that part out is theirs to decide.
 
 ## A Blocker in lines an earlier fix wrote
 
