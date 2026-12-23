@@ -30,5 +30,10 @@ them, and a plan that every commit rewrites is a second copy of the code.
 Edit the plan only when the design or the remaining work changes. When part of
 the work lands, delete what the rest no longer depends on.
 
+An approval covers the text that was shown and nothing written since. Record one
+in the body of the commit it lets through: who gave it, in their words, and
+which version of the plan they read. What you decided in someone's place is
+recorded as your decision, never as their approval.
+
 The commit that lands the last work deletes the file, and git history keeps it.
 Abandoning the change deletes it too, with the reason in that commit's body.
