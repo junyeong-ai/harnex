@@ -41,7 +41,7 @@ quoted:
   the project's rules declare none.
 - **Git hooks that already run from elsewhere**: a hook manager, a
   `core.hooksPath` set to another directory, or hooks in `.git/hooks`, where Git
-  LFS installs its own. Git runs hooks from one directory,
+  LFS installs its own. Git reads hook files from one directory,
   so pointing it at `hooks/` turns the others off. Offer two ways: a
   pre-commit check of theirs moves into `hooks/pre-commit.d/` and any other hook
   into `hooks/` under its own name, or `hooks/pre-commit` and `hooks/commit-msg`

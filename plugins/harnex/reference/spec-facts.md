@@ -104,7 +104,7 @@ before a guard rests on a fact from it.
   not NotebookEdit, so a path nothing may change needs the `Edit` deny. Both
   reach redirections and commands such as `cat`, `head`, `tail`, `sed` and
   `tee`. Only in a session the sandbox runs in do they reach a script that opens
-  the file itself.
+  the file itself, and there within the wildcard limit the Sandbox section gives.
 - **Paths.** In project settings `/path` starts at the project root and
   `//path` at the filesystem root, so `Edit(/etc/hosts)` guards a file of the
   project. A bare file name matches at any depth.
@@ -136,7 +136,8 @@ before a guard rests on a fact from it.
 - **Its paths are not permission paths.** In project settings `./x` and `x`
   start at the project root, and `/x` at the filesystem root.
 - **On Linux and WSL2 the only wildcard is a trailing `/**`**, so `./src/*`
-  covers nothing but a path named `*`.
+  covers nothing but a path named `*`, and an `Edit` deny such as `Edit(*.pem)`
+  does not reach a sandboxed command.
 - **A command still runs outside it** when `sandbox.excludedCommands` names it;
   when Claude retries it there, unasked in `bypassPermissions` mode, until
   `sandbox.allowUnsandboxedCommands` is `false`; and when the sandbox cannot
