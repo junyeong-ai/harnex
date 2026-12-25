@@ -58,7 +58,7 @@ impl Measurement {
     /// `None` when nothing was observed. A rate over an empty population is
     /// not zero.
     pub fn rate(&self) -> Option<f64> {
-        (self.denominator > 0).then(|| self.numerator as f64 / self.denominator as f64)
+        (self.denominator > 0).then_some(self.numerator as f64 / self.denominator as f64)
     }
 
     /// Whether a comparison can subtract this from another measurement.
