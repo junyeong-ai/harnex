@@ -199,7 +199,7 @@ Prefer a name or heading. A line number still resolves after its subject moves.
 
 ```toml
 [meta]
-harnex_version = ">=0.45.0"
+harnex_version = ">=0.45.1"
 ```
 
 - This names the oldest release that can read the file. An older binary refuses
