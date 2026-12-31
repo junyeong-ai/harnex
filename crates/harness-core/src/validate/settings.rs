@@ -20,7 +20,7 @@
 //!   harnex reads (`always_loaded`): each excludes nothing here, so what it
 //!   names is still counted and checked.
 //! - Overly permissive `permissions.allow` patterns without a corresponding deny.
-//! - Permission rules Claude Code accepts and never consults, per
+//! - Permission rules Claude Code never applies, per
 //!   `harness_core::policy::rule`.
 
 use std::path::Path;

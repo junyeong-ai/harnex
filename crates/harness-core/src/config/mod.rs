@@ -907,9 +907,9 @@ impl Config {
                     });
                 }
             }
-            // A rule Claude Code accepts and never consults is a guardrail the
-            // runtime cannot honor: it merges into the generated settings,
-            // reads as a floor, and enforces nothing.
+            // A rule Claude Code never applies is a guardrail the runtime
+            // cannot honor: it merges into the generated settings, reads as a
+            // floor, and enforces nothing.
             for (field, rules, direction) in [
                 (
                     "[policy.permissions].extra_allow",

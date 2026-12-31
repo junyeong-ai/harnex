@@ -1,11 +1,14 @@
 //! # rule — the Claude Code permission rule grammar
 //!
 //! A permission rule is `Tool` or `Tool(specifier)`, and Claude Code does not
-//! consult every rule it accepts. Two documented shapes parse, merge across
-//! scopes, and are then never read: a path rule for a tool the file
-//! permission checks skip, and a specifier naming a tool's primary content
-//! field. Both read as a guardrail and enforce nothing, which is the worst
-//! failure a deny rule has — the operator believes a path is closed.
+//! apply every rule a settings file holds. It skips some as it loads the file:
+//! text in neither form, an allow whose tool name is a wildcard, an MCP rule
+//! with parentheses that is not a deny or an ask on one parameter of one tool,
+//! and a `WebFetch` specifier that is no `domain:`. It accepts others and never
+//! reads them: a path rule for a tool the file permission checks skip, and a
+//! specifier naming a tool's primary content field. Each reads as a guardrail
+//! and enforces nothing, which is the worst failure a deny rule has — the
+//! operator believes a path is closed.
 //!
 //! A second failure reads: a `Bash` body whose reach differs from what its
 //! spelling reads as to a person. The legacy `:*` suffix reads as a
@@ -61,16 +64,16 @@ pub const SPEC_SETS: &[(&str, &[&str])] = &[
     ("primary-content-fields", PRIMARY_CONTENT_FIELDS),
 ];
 
-/// Whether Claude Code reads a rule once it has accepted it.
+/// Whether Claude Code applies a rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleEffect {
     /// A permission check consults the rule.
     Consulted,
-    /// The rule is stored and no check ever reads it.
+    /// No permission check ever reads the rule.
     Inert(InertRule),
 }
 
-/// A rule Claude Code accepts and never consults, and what to write instead.
+/// A rule Claude Code never applies, and what to write instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InertRule {
     pub reason: InertReason,
@@ -82,6 +85,17 @@ pub struct InertRule {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InertReason {
+    /// Neither `Tool` nor `Tool(specifier)`: a parenthesis is missing, or text
+    /// follows the closing one.
+    Malformed,
+    /// An allow whose tool name is a wildcard, other than over the tools of one
+    /// MCP server it names.
+    WildcardAllow,
+    /// Parentheses on an MCP rule that are not a deny's or an ask's around one
+    /// parameter of one tool.
+    McpParentheses,
+    /// A `WebFetch` specifier that names no host after `domain:`.
+    WebFetchHost,
     /// File permission checks consult `Read(path)` and `Edit(path)` only.
     UnconsultedFileTool { consulted: &'static str },
     /// The specifier names the tool's primary content field. `consulted` is
@@ -97,6 +111,18 @@ impl InertRule {
     /// Why no check reads the rule.
     pub fn reason_text(&self) -> String {
         match self.reason {
+            InertReason::Malformed => "it is neither `Tool` nor `Tool(specifier)`, so Claude Code \
+                 skips it as it loads the settings"
+                .to_string(),
+            InertReason::WildcardAllow => "Claude Code skips an allow whose tool name is a \
+                 wildcard, unless it stands after a literal `mcp__<server>__`"
+                .to_string(),
+            InertReason::McpParentheses => "Claude Code skips an MCP rule with parentheses, \
+                 unless it is a deny or an ask on one parameter of one tool"
+                .to_string(),
+            InertReason::WebFetchHost => {
+                "a `WebFetch` rule matches a host name after `domain:` and nothing else".to_string()
+            }
             InertReason::UnconsultedFileTool { consulted } => format!(
                 "file permission checks consult `Read(path)` and `Edit(path)` only, and \
                  `{consulted}` already covers this tool"
@@ -111,6 +137,24 @@ impl InertRule {
     pub fn hint(&self) -> String {
         match (&self.reason, &self.rewrite_as) {
             (_, Some(rewrite)) => format!("state it as `{rewrite}`"),
+            (InertReason::Malformed, None) => {
+                "write it as `Tool(specifier)`, ending at the closing parenthesis; parentheses \
+                 inside the specifier are literal"
+                    .to_string()
+            }
+            (InertReason::WildcardAllow, None) => {
+                "allow each tool in a rule of its own, or some of one server's as \
+                 `mcp__<server>__<pattern>`, where `*` alone allows them all"
+                    .to_string()
+            }
+            (InertReason::McpParentheses, None) => {
+                "deny or ask as `mcp__<server>__<tool>(<parameter>:<value>)`, or drop the \
+                 parentheses to match every call"
+                    .to_string()
+            }
+            (InertReason::WebFetchHost, None) => {
+                "write it as `WebFetch(domain:<host>)`".to_string()
+            }
             (
                 InertReason::PrimaryContentField {
                     field,
@@ -273,26 +317,25 @@ fn tail_after_wildcard(body: &str) -> Option<String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PermissionRule<'a> {
     tool: &'a str,
-    specifier: Option<&'a str>,
+    /// What the parentheses hold, as written.
+    parenthesized: Option<&'a str>,
 }
 
 impl<'a> PermissionRule<'a> {
-    /// Split a rule into its tool and specifier.
+    /// Split a rule into its tool and what its parentheses hold.
     ///
-    /// Total by construction: anything without a balanced trailing
-    /// `(specifier)` is the documented bare tool-name form, which matches at
-    /// the tool level and is always consulted. `Tool(*)` is equivalent to
-    /// `Tool`, so it carries no specifier either.
+    /// Total by construction: text in neither documented form keeps its stray
+    /// parenthesis in the tool, which [`Self::effect`] reports.
     pub fn parse(rule: &'a str) -> Self {
-        let Some((tool, specifier)) = rule.strip_suffix(')').and_then(|r| r.split_once('(')) else {
-            return Self {
+        match rule.strip_suffix(')').and_then(|r| r.split_once('(')) {
+            Some((tool, parenthesized)) => Self {
+                tool,
+                parenthesized: Some(parenthesized),
+            },
+            None => Self {
                 tool: rule,
-                specifier: None,
-            };
-        };
-        Self {
-            tool,
-            specifier: (specifier != "*").then_some(specifier),
+                parenthesized: None,
+            },
         }
     }
 
@@ -300,13 +343,20 @@ impl<'a> PermissionRule<'a> {
         self.tool
     }
 
+    /// `None` for `Tool(*)` too, which is equivalent to `Tool`.
     pub fn specifier(&self) -> Option<&'a str> {
-        self.specifier
+        self.parenthesized.filter(|text| *text != "*")
     }
 
     /// Whether a permission check reads this rule, written in `direction`.
     pub fn effect(&self, direction: RuleDirection) -> RuleEffect {
-        let Some(specifier) = self.specifier else {
+        if let Some(reason) = self.skipped(direction) {
+            return RuleEffect::Inert(InertRule {
+                reason,
+                rewrite_as: None,
+            });
+        }
+        let Some(specifier) = self.specifier() else {
             return RuleEffect::Consulted;
         };
         if let Some(field) = self.primary_content_field(specifier) {
@@ -315,6 +365,14 @@ impl<'a> PermissionRule<'a> {
                     field,
                     consulted: self.consulted_file_tool(),
                 },
+                rewrite_as: None,
+            });
+        }
+        if self.tool == "WebFetch"
+            && (!specifier.starts_with("domain:") || specifier.contains("://"))
+        {
+            return RuleEffect::Inert(InertRule {
+                reason: InertReason::WebFetchHost,
                 rewrite_as: None,
             });
         }
@@ -337,6 +395,32 @@ impl<'a> PermissionRule<'a> {
         RuleEffect::Consulted
     }
 
+    /// Why Claude Code skips the rule as it loads the settings, if it does.
+    fn skipped(&self, direction: RuleDirection) -> Option<InertReason> {
+        if self.tool.contains(['(', ')']) {
+            return Some(InertReason::Malformed);
+        }
+        let mcp = self.tool.strip_prefix("mcp__");
+        // An MCP server, and what stands for its tools.
+        let server_tool = mcp.and_then(|name| name.split_once("__"));
+        let wildcard = self.tool.contains('*');
+        if direction == RuleDirection::Allow
+            && wildcard
+            && server_tool.is_none_or(|(server, _)| server.contains('*'))
+        {
+            return Some(InertReason::WildcardAllow);
+        }
+        let parenthesized = mcp.and(self.parenthesized)?;
+        let one_tool = server_tool.is_some() && !wildcard;
+        let one_parameter = parenthesized.split_once(':').is_some_and(|(name, value)| {
+            let url = value.starts_with("//")
+                && matches!(name.to_ascii_lowercase().as_str(), "http" | "https");
+            names_a_field(name.trim(), &['_', '-', '.']) && !value.trim().is_empty() && !url
+        });
+        (direction == RuleDirection::Allow || !one_tool || !one_parameter)
+            .then_some(InertReason::McpParentheses)
+    }
+
     /// Whether the rule's reach differs from what its spelling reads as.
     ///
     /// Asked beside [`Self::effect`], never instead of it: a rule no check
@@ -349,7 +433,7 @@ impl<'a> PermissionRule<'a> {
         if self.tool != "Bash" || self.effect(direction) != RuleEffect::Consulted {
             return None;
         }
-        let body = self.specifier?;
+        let body = self.specifier()?;
         if let Some(prefix) = body.strip_suffix(":*") {
             // A bare `:*` has no prefix to be legacy for, and a prefix
             // spanning a line terminator is one the matcher's own legacy
@@ -381,7 +465,7 @@ impl<'a> PermissionRule<'a> {
     pub fn bash_base(&self) -> Option<String> {
         (self.tool == "Bash").then_some(())?;
         Some(
-            self.specifier?
+            self.specifier()?
                 .trim_end_matches('*')
                 .trim_end_matches(':')
                 .trim()
@@ -417,11 +501,15 @@ impl<'a> PermissionRule<'a> {
 /// unreported.
 fn parameter(specifier: &str) -> Option<&str> {
     let name = specifier.split_once(':')?.0.trim();
-    (!name.is_empty()
+    names_a_field(name, &['_', '-']).then_some(name)
+}
+
+/// Whether `name` holds letters, digits and `punctuation` alone.
+fn names_a_field(name: &str, punctuation: &[char]) -> bool {
+    !name.is_empty()
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')))
-    .then_some(name)
+            .all(|c| c.is_ascii_alphanumeric() || punctuation.contains(&c))
 }
 
 #[cfg(test)]
@@ -471,6 +559,76 @@ mod tests {
         assert_eq!(PermissionRule::parse("Write(*)").specifier(), None);
         assert_eq!(effect("Write(*)"), RuleEffect::Consulted);
         assert_eq!(effect("Bash(*)"), RuleEffect::Consulted);
+    }
+
+    #[test]
+    fn a_rule_claude_code_skips_is_inert_and_its_valid_neighbour_is_not() {
+        use RuleDirection::{Allow, Ask, Deny};
+        for (reason, directions, skipped, neighbours) in [
+            (
+                InertReason::Malformed,
+                &[Allow, Ask, Deny][..],
+                &["Read(.env", "Read .env)", "Bash(ls) x", "Read(.env) "][..],
+                &["Read(.env)", "Edit(./Finance (2024)/**)", "Read(a(b)"][..],
+            ),
+            (
+                InertReason::WildcardAllow,
+                &[Allow],
+                &["*", "B*", "mcp__*", "mcp__github*", "mcp__git*__get"],
+                &["mcp__github__*", "mcp__github__get_*", "Bash(ls *)"],
+            ),
+            (
+                InertReason::McpParentheses,
+                &[Allow],
+                &["mcp__github__create(repo:x)", "mcp__github__create(*)"],
+                &["mcp__github", "mcp__github__create"],
+            ),
+            (
+                InertReason::McpParentheses,
+                &[Ask, Deny],
+                &[
+                    "mcp__github(repo:x)",
+                    "mcp__github__*(repo:x)",
+                    "mcp__github__create(repo)",
+                    "mcp__github__create(repo:)",
+                    "mcp__github__create(:*)",
+                    "mcp__github__create(*)",
+                    "mcp__fetch__get(https://example.com/*)",
+                    "mcp__fs__read(~/.ssh/a:b)",
+                ],
+                &[
+                    "mcp__github__create(repo:acme-private*)",
+                    "mcp__fetch__get(page.url:https://example.com/*)",
+                    "mcp__fs__read(path://server/share/**)",
+                    "mcp__*",
+                    "B*",
+                ],
+            ),
+            (
+                InertReason::WebFetchHost,
+                &[Allow, Ask, Deny],
+                &[
+                    "WebFetch(example.com)",
+                    "WebFetch(https://example.com)",
+                    "WebFetch(domain:https://example.com)",
+                    "WebFetch(domain://example.com)",
+                ],
+                &["WebFetch(domain:*.example.com)", "WebFetch(*)", "WebFetch"],
+            ),
+        ] {
+            for &direction in directions {
+                let reason_of = |rule| match PermissionRule::parse(rule).effect(direction) {
+                    RuleEffect::Inert(inert) => Some(inert.reason),
+                    RuleEffect::Consulted => None,
+                };
+                for rule in skipped {
+                    assert_eq!(reason_of(rule), Some(reason), "{direction:?} {rule}");
+                }
+                for rule in neighbours {
+                    assert_eq!(reason_of(rule), None, "{direction:?} {rule}");
+                }
+            }
+        }
     }
 
     #[test]

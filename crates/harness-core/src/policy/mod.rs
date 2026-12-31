@@ -2,8 +2,8 @@
 //!
 //! Three surfaces:
 //! - [`rule`] owns the permission rule grammar and answers the one question
-//!   every other surface asks of a rule string: does a permission check read
-//!   it, or does Claude Code accept it and never consult it.
+//!   every other surface asks of a rule string: does Claude Code apply it, or
+//!   does it only read as a guardrail.
 //! - [`permissions`] composes canonical deny/ask/allow rules for
 //!   `.claude/settings.json` from named built-in profiles plus
 //!   project-local extras.

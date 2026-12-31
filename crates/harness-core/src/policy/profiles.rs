@@ -667,9 +667,9 @@ mod tests {
         assert!(!p.deny.contains(&"Read(*credentials*)"));
     }
 
-    /// Every rule a profile ships must be one Claude Code consults. A rule it
-    /// accepts and never reads is worse than a missing one: the profile
-    /// promises a floor and the settings file it generates enforces nothing.
+    /// Every rule a profile ships must be one Claude Code consults. One it
+    /// never applies is worse than a missing one: the profile promises a floor
+    /// and the settings file it generates enforces nothing.
     #[test]
     fn every_profile_rule_is_consulted() {
         for profile in PermissionProfile::ALL {
