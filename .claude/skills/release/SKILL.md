@@ -13,8 +13,9 @@ Two reviewers over the whole changed surface, dispatched in parallel and
 **given no access to each other's findings** — a shared list turns the second
 reviewer into a confirmer. One reads with no authoring context; the other is a
 separate engine, so a blind spot has to be shared by both to survive. Codex is
-that engine through `codex review --base <last tag>`; given a written brief,
-`codex exec` has ended without reviewing.
+that engine, through `codex review --base <last tag>` or through `codex exec`
+with a written brief and `< /dev/null`: with its stdin open it waits for input
+and never starts.
 
 Then, for every claim either returns:
 
