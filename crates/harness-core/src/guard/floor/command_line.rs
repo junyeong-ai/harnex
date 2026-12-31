@@ -69,7 +69,11 @@
 //!   script. That second reading is the command-line one, obeying the quoting
 //!   the first does not, and each answers for one program: substitutions are
 //!   the first reading's and everything else the second's, so neither repeats
-//!   the other's commands. Neither reaches past the body either — a quote or
+//!   the other's commands. Only the first can leave the line unread: a body
+//!   that does not read as a script is what a document or a Python program
+//!   is, so the second reading ends there and says nothing, and a script its
+//!   grammar cannot follow to the end passes from that point on. Neither
+//!   reaches past the body either — a quote or
 //!   a `$(` opened in body text is that body's, the command line after the
 //!   delimiter line keeps its verdict, and a `<<` written in a body or in a
 //!   delimiter line opens nothing on the line that carried the operator.
@@ -293,14 +297,12 @@ fn heredoc_body(input: &str, start: usize, heredoc: &Heredoc) -> (usize, usize) 
 /// nothing on the line that carried the operator — the scan never walks
 /// either.
 ///
-/// A body either reading cannot read is a body whose commands are unknown, so
-/// the error is the line's and the line is a visible skip. That a reading
-/// stopped is no evidence that a shell stops there: where this scan's grammar
-/// is the weaker of the two it stops early, and a span ended by counting
-/// parens leaves a quote loose that pairs with one further down the body and
-/// swallows the command between. Most heredocs carry prose, whose apostrophe
-/// ends the reading on the first line, so the skips this costs are many —
-/// and every one of them is a line whose body this scan did not read.
+/// The two differ in whose failure theirs is. The expansion is the shell's own
+/// reading of this line, so where it cannot be followed the line is not fully
+/// read. The script reading asks what the body would run if its receiver were
+/// a shell, and a document or a Python program answers it by not reading as
+/// one: that is no failure to read the line, so what was read before it is
+/// judged and nothing is reported.
 fn heredoc_commands(
     body: &str,
     expanded: bool,
@@ -310,18 +312,16 @@ fn heredoc_commands(
     if depth >= MAX_NESTING_DEPTH {
         return None;
     }
-    // What the receiving program makes of the body if it is a shell. The other
-    // reading holds the substitutions, so this one leaves them the text they
-    // are and no command is found twice.
+    // The other reading holds the substitutions, so this one leaves them the
+    // text they are and no command is found twice.
     let inner = depth + 1;
-    let (commands, script) = split_nested(body, inner, Expansion::Mention);
+    let (commands, _) = split_nested(body, inner, Expansion::Mention);
     acc.push_substitution(commands);
     // What the shell already did to the body, which no quoting in it answers
     // to.
-    let expansion = expanded
+    expanded
         .then(|| expanded_substitutions(body, inner, acc).err())
-        .flatten();
-    script.or(expansion)
+        .flatten()
 }
 
 /// The commands an expanding heredoc `body` runs by expansion alone.
@@ -1850,9 +1850,8 @@ mod tests {
         );
     }
 
-    /// A body the scan cannot read leaves the line a skip, and leaves the
-    /// command line alone: what stands after the delimiter line is read and
-    /// judged all the same, because the body's quote is bounded to the body.
+    /// What stands after the delimiter line is judged whatever the body holds,
+    /// because the body's quote is bounded to the body.
     #[test]
     fn keeps_the_command_line_past_a_heredoc_body_it_cannot_read() {
         let bypass = owned(&[&["git", "commit", "--no-verify", "-m", "x"]]).remove(0);
@@ -1861,41 +1860,35 @@ mod tests {
             "cat <<EOF\ncost $(x\nEOF\ngit commit --no-verify -m x",
             "cat <<'EOF'\ncost $(x\nEOF\ngit commit --no-verify -m x",
         ] {
-            let read = split_commands(line);
             assert!(
-                read.error.is_some(),
-                "an unreadable body reported nothing: {line}"
-            );
-            assert!(
-                read.commands.contains(&bypass),
+                split(line).contains(&bypass),
                 "the line after the body lost its verdict: {line} gave {:?}",
-                read.commands
+                split(line)
             );
         }
     }
 
-    /// The two readings of a body stop in different places, so the line keeps
-    /// whichever error it meets. Quoting and a `#` end the script reading
-    /// before a `$(` the shell expands regardless, and a substitution nothing
-    /// can close is a command list nothing has read.
+    /// A body that is no script says nothing about the line that carries it,
+    /// and one the shell itself cannot expand leaves that line unread. What a
+    /// script holds ahead of the point it stops reading at is judged.
     ///
-    /// Measured: all three shells report a syntax error on the first two, so
-    /// what the floor cannot read is not something they run either.
+    /// Measured: all three shells report a syntax error on the second set.
     #[test]
-    fn keeps_the_error_of_whichever_reading_meets_one() {
-        for line in ["cat <<EOF\n'cost $(x'\nEOF", "cat <<EOF\n# cost $(x\nEOF"] {
-            assert!(
-                split_commands(line).error.is_some(),
-                "the reading that meets an error was not the one asked: {line}"
-            );
+    fn reports_a_body_only_where_the_shell_reads_it() {
+        for line in [
+            "cat <<'EOF'\nit's done\nEOF",
+            "python3 - <<'EOF'\nprint(\"it's\")  # don't\nEOF",
+            "cat <<EOF\nit's done\nEOF",
+            "cat <<'EOF'\n'cost $(x'\nEOF",
+            "git commit -m \"$(cat <<'EOF'\nit's done\nEOF\n)\"",
+        ] {
+            assert_eq!(split_commands(line).error, None, "{line}");
         }
-        // Under a quoted delimiter nothing expands, so the reading that would
-        // meet it never runs and the same text is the body's own.
-        assert!(
-            split_commands("cat <<'EOF'\n'cost $(x'\nEOF")
-                .error
-                .is_none()
-        );
+        for line in ["cat <<EOF\n'cost $(x'\nEOF", "cat <<EOF\n# cost $(x\nEOF"] {
+            assert!(split_commands(line).error.is_some(), "{line}");
+        }
+        let script = "bash <<'EOF'\ngit commit --no-verify -m x\necho it's\nEOF";
+        assert!(split(script).contains(&owned(&[&["git", "commit", "--no-verify", "-m", "x"]])[0]));
     }
 
     /// A span is grammar, so the reading that reports no command from a `$(…)`
