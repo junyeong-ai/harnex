@@ -791,12 +791,12 @@ fn walk_body(
     Err(SplitError::UnterminatedSubstitution)
 }
 
-/// The span a `$(…)` covered before its body was read: parens counted, and
-/// the quoting and comments that could hide one ignored, so a `)` written
-/// inside either still closes the span. [`substitution_end`] reads the body
-/// the shell would; where it cannot, the scan falls back here so the
-/// substitution stays the opaque word it used to be rather than costing the
-/// line the verdict on everything outside it.
+/// The span of a `$(…)` whose body cannot be read: parens counted, and the
+/// quoting and comments that could hide one ignored, so a `)` written inside
+/// either still closes the span. [`substitution_end`] reads the body the shell
+/// would; where it cannot, the scan falls back here, so a substitution whose
+/// parens balance is one opaque word rather than costing the line the verdict
+/// on everything outside it.
 fn opaque_substitution_end(input: &str, start: usize) -> Result<usize, SplitError> {
     let bytes = input.as_bytes();
     let mut depth = 1usize;
@@ -827,11 +827,6 @@ fn opaque_substitution_end(input: &str, start: usize) -> Result<usize, SplitErro
 /// way, and an expanded body had the whole of it replaced before that shell
 /// saw a byte. Only what is reported differs, and there the text is a mention
 /// and runs nothing.
-///
-/// Reading a body is an addition to what this parser used to do, so `None`
-/// returns each caller to what it did with a `$(` before there was one:
-/// unquoted, the span the paren count gives; inside double quotes, two
-/// ordinary characters. Neither costs the line a verdict it already had.
 fn read_substitution(
     input: &str,
     dollar: usize,
@@ -1582,12 +1577,12 @@ mod tests {
         }
     }
 
-    /// Lines that used to cost a pass over the rest of the line for every `$(`
-    /// written on it. They differ in what stood between one pass and the next
-    /// — a quote and a subshell paren, a comment reaching for a newline that is
-    /// not there, a heredoc drained before every substitution, a body neither
-    /// reading closes — and each was found by measuring rather than by reading
-    /// the code, so each stays as its own case.
+    /// Lines that would cost a pass over the rest of the line for every `$(`
+    /// written on it, were no span remembered. They differ in what stood
+    /// between one pass and the next — a quote and a subshell paren, a comment
+    /// reaching for a newline that is not there, a heredoc drained before every
+    /// substitution, a body neither reading closes — and each was found by
+    /// measuring rather than by reading the code, so each stays as its own case.
     ///
     /// The count holds the table and nothing else. A pass per `$(` is that
     /// count rising with the square of the line, which shows at any size, on

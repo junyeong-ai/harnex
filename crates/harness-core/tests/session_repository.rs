@@ -266,7 +266,7 @@ fn a_window_with_thousands_of_commits_returns_rather_than_blocking() {
     let dir = repo();
     let head = commit(dir.path(), "one");
     // Enough queries that a piped stdin would fill the kernel buffer before
-    // anything drained stdout, which is where this used to stop answering.
+    // anything drained stdout, where both sides would wait on each other.
     let observed: Vec<String> = (0..10_000).map(|_| head[..9].to_string()).collect();
 
     let path = dir.path().to_path_buf();

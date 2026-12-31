@@ -73,9 +73,8 @@ fn bash_n_ok(path: &Path) -> bool {
 /// the manifest says the artifact is a script.
 ///
 /// The manifest is the only statement of the composition, so this fixture
-/// cannot drift from what a real scaffold emits. Building the file list by
-/// hand here is what previously let the fixture omit every hook while the
-/// test still reported a clean scaffold.
+/// cannot drift from what a real scaffold emits. A file list built by hand
+/// here could omit every hook while the test still reported a clean scaffold.
 fn emit_tier(
     manifest: &ScaffoldManifest,
     tier: Tier,
@@ -632,8 +631,8 @@ fn a_fragment_never_replaces_an_incumbent_of_a_different_shape() {
     // `"SessionStart": {…}` instead of `[{…}]` is a malformed settings file
     // with one real hook in it — an easy mistake, since most published hook
     // examples show a single entry. Replacing it to land harnex's array drops
-    // the operator's hook and the result validates clean. And a scalar at an
-    // intermediate segment used to panic the walk outright.
+    // the operator's hook and the result validates clean. A scalar at an
+    // intermediate segment is refused as well, never a panic.
     for (incumbent, key, fragment) in [
         (
             serde_json::json!({"hooks": {"SessionStart": {"matcher": "startup"}}}),
