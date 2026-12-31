@@ -8,7 +8,7 @@
 # - a `[[kinds]]` for skills: one manually invoked skill is no corpus to sweep.
 
 [meta]
-harnex_version = ">=0.45.1"
+harnex_version = ">=0.45.2"
 
 # What `[lifecycle]` sweeps. With none declared it sweeps nothing and answers
 # success.
