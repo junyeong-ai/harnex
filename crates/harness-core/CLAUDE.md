@@ -22,7 +22,7 @@ first line of its doc.
 | which instructions govern a file, and their text in parts | [file: crates/harness-core/src/context/mod.rs] |
 | the transcript vocabulary | [file: crates/harness-core/src/session/record.rs] |
 | permission rule grammar | [file: crates/harness-core/src/policy/rule.rs] |
-| the `${CLAUDE_PROJECT_DIR}` anchor in a hook | [file: crates/harness-core/src/guard/project_dir.rs] |
+| which script of the project a hook runs | [file: crates/harness-core/src/validate/hook_scripts.rs] |
 | which artifacts a harness contains | [file: crates/harness-core/src/scaffold.rs] |
 
 ## Patterns no compiler holds

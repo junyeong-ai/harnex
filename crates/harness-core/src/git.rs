@@ -725,8 +725,37 @@ pub(crate) fn unbind(command: &mut Command) {
     }
 }
 
+/// Those of `paths`, each named from `dir` down, that a `.gitignore` of the
+/// project covers. None of them need be on disk, and a tracked one is not
+/// covered.
+pub(crate) fn ignored(dir: &Path, paths: &[&Path]) -> Result<Vec<PathBuf>, Failure> {
+    let mut command = command(dir);
+    // A developer's own excludes are not the project's: the global file is
+    // left out here, and a `.git/info/exclude` by the source git names.
+    command.args(["-c", "core.excludesFile=/dev/null", "check-ignore"]);
+    command.args(["--verbose", "-z", "--stdin"]);
+    let asked: Vec<&[u8]> = paths
+        .iter()
+        .map(|path| path.as_os_str().as_bytes())
+        .collect();
+    // 1 is its answer where it covers none.
+    let printed = answered(&mut command, &asked.join(&0), &[0, 1])?;
+    let fields: Vec<&[u8]> = printed.split(|&byte| byte == 0).collect();
+    let (entries, _) = fields.as_chunks();
+    let covered = entries.iter().filter(|[source, _, pattern, _]| {
+        source.ends_with(b".gitignore") && !pattern.starts_with(b"!")
+    });
+    let covered = covered.map(|[.., path]| PathBuf::from(OsStr::from_bytes(path)));
+    Ok(covered.collect())
+}
+
 /// What `command` prints given `input`, where it exits 0.
 pub(crate) fn printed(command: &mut Command, input: &[u8]) -> Result<Vec<u8>, Failure> {
+    answered(command, input, &[0])
+}
+
+/// What `command` prints given `input`, where it exits with one of `codes`.
+fn answered(command: &mut Command, input: &[u8], codes: &[i32]) -> Result<Vec<u8>, Failure> {
     let described = described(command);
     let failed = |e: std::io::Error| Failure(format!("{described}: {e}"));
     // A file rather than a pipe: git blocks on answering once the pipe it
@@ -738,7 +767,11 @@ pub(crate) fn printed(command: &mut Command, input: &[u8]) -> Result<Vec<u8>, Fa
         .and_then(|()| given.rewind())
         .map_err(failed)?;
     let output = command.stdin(given).output().map_err(failed)?;
-    if !output.status.success() {
+    if !output
+        .status
+        .code()
+        .is_some_and(|code| codes.contains(&code))
+    {
         return Err(refused(&described, &output));
     }
     Ok(output.stdout)

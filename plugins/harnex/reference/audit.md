@@ -10,16 +10,15 @@ it.
 
 ## What the binary proves
 
-Run `harnex audit --plugin-root <skill-dir>`. Without the plugin root it skips
+Run `harnex check` where the project has a `harness.toml`, and
+`harnex audit --plugin-root <skill-dir>`, which without the plugin root skips
 every check against the templates. Give each finding with its severity, location
-and hint, and with what settles it here:
+and hint, and those of `audit` with what settles them here:
 
 | Finding | What settles it |
 |---|---|
 | `audit-ms-timeout` | the operator confirms the timeout was meant in seconds |
 | `audit-mcp-matcher-incomplete` | the matcher takes a tool part; until then the hook never fires |
-| `audit-hook-script-missing` | the script is restored or the entry removed |
-| `audit-hook-not-executable` | `chmod +x`; until then every call of the hook fails |
 | `audit-hook-matcher-narrower` | the entry takes the matcher the hint gives, unless the operator narrowed it |
 | `audit-managed-region-edited` | `regenerate`, after text the project wrote there moves outside the sentinels |
 | `audit-managed-region-missing` | the sentinels are restored |

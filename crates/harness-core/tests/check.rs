@@ -95,6 +95,7 @@ fn check_runs_every_enabled_validator() {
         "agent-preload",
         "policy.permissions",
         "guard.floor",
+        "hook-scripts",
         "validate.always_loaded",
         "first-read",
     ] {
@@ -123,6 +124,7 @@ fn check_skips_validators_with_no_config_section() {
         "first-read",
         "governs",
         "guard.floor",
+        "hook-scripts",
         "paths-reach",
         "paths-reading",
         "policy.permissions",
@@ -1430,6 +1432,70 @@ fn a_changed_file_named_outside_ascii_is_still_in_the_since_window() {
         "{outcome:?}"
     );
     assert_eq!(cited(&outcome), ["korean.rs"], "{:#?}", outcome.findings);
+}
+
+/// A script nobody can produce again is a defect, whether its deletion is
+/// committed or not, and one an install makes is no defect before the install.
+#[test]
+fn a_hook_whose_script_is_lost_or_cannot_start_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = project();
+    let root = tmp.path();
+    let hook = |command: &str| serde_json::json!({ "matcher": "Bash", "hooks": [{ "type": "command", "command": command }] });
+    let settings = serde_json::json!({ "hooks": {
+        "PreToolUse": [
+            hook("${CLAUDE_PROJECT_DIR}/hooks/lost.sh"),
+            hook("${CLAUDE_PROJECT_DIR}/hooks/plain.sh"),
+            hook("bash ${CLAUDE_PROJECT_DIR}/hooks/plain.sh"),
+            hook("${CLAUDE_PROJECT_DIR}/node_modules/.bin/fmt"),
+        ],
+        "Stop": [hook("${CLAUDE_PROJECT_DIR}/hooks/lost.sh")],
+    } });
+    write(&root.join(".claude/settings.json"), &settings.to_string());
+    write(&root.join(".gitignore"), "node_modules/\n");
+    write(&root.join(".git/info/exclude"), "lost.sh\n");
+    write(&root.join("hooks/lost.sh"), "exit 0\n");
+    write(&root.join("hooks/plain.sh"), "exit 0\n");
+    fs::set_permissions(
+        root.join("hooks/plain.sh"),
+        fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    let cfg = load_cfg(&tmp, &common::pinned(""));
+    run_git(root, &["add", "--all", "--force"]);
+    run_git(root, &["commit", "-qm", "base"]);
+    fs::remove_file(root.join("hooks/lost.sh")).unwrap();
+
+    let named = || {
+        let outcome = ProjectChecker::new(&cfg, root)
+            .with_since("HEAD")
+            .run()
+            .unwrap();
+        let named = outcome.findings.into_iter();
+        let mut named: Vec<(String, bool)> = named
+            .filter(|f| f.slug.starts_with("hook-script"))
+            .inspect(|f| assert!(f.severity.fails_gate(), "{f:?}"))
+            .map(|f| (f.slug, f.message.contains("PreToolUse (Bash), Stop (Bash)")))
+            .collect();
+        named.sort();
+        named
+    };
+    let expected = [
+        ("hook-script-missing".to_string(), true),
+        ("hook-script-not-executable".to_string(), false),
+    ];
+    assert_eq!(named(), expected, "the deletion is not committed");
+    run_git(root, &["commit", "-qam", "drop"]);
+    assert_eq!(named(), expected, "the deletion is committed");
+
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    let outcome = ProjectChecker::new(&cfg, root).run().unwrap();
+    assert!(
+        outcome.skipped.iter().any(|s| s.slug == "hook-scripts"),
+        "{:?}",
+        outcome.skipped
+    );
 }
 
 #[test]

@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use harness_core::policy::PermissionProfile;
 use harness_core::scaffold::{Content, ScaffoldManifest, Tier};
+use harness_core::validate::hook_scripts::HookScript;
 
 fn templates_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/harnex/templates")
@@ -131,7 +132,7 @@ fn every_non_scaffold_template_is_a_real_file_a_real_verb_installs() {
 /// The failure this prevents is not cosmetic: harnex's hooks are wired in exec
 /// form, so the runtime spawns the wrapper itself and a missing bit is EACCES
 /// before the script starts — every hook in the harness dies at once, which is
-/// what `audit-hook-not-executable` reports after the fact.
+/// what `hook-script-not-executable` reports after the fact.
 #[cfg(unix)]
 #[test]
 fn no_template_carries_its_own_exec_bit() {
@@ -265,10 +266,9 @@ fn the_foundation_tier_stands_alone() {
     // landed. Every hook the foundation wires must be a foundation artifact.
     let root = templates_root();
     let m = manifest();
-    let foundation_destinations: BTreeSet<String> = m
+    let foundation_destinations: BTreeSet<PathBuf> = m
         .tier(Tier::Foundation)
         .filter_map(|a| a.destination_for(None))
-        .map(|d| d.to_string_lossy().to_string())
         .collect();
 
     for artifact in m.tier(Tier::Foundation) {
@@ -290,7 +290,7 @@ fn the_foundation_tier_stands_alone() {
         for referenced in wired_destinations(&fragment) {
             assert!(
                 foundation_destinations.contains(&referenced),
-                "foundation hook fragment '{template}' wires '{referenced}', which the foundation \
+                "foundation hook fragment '{template}' wires {referenced:?}, which the foundation \
                  tier does not emit — a foundation-only scaffold would wire a handler to nothing"
             );
         }
@@ -333,11 +333,11 @@ fn a_seed_cites_no_article_by_number() {
 /// alone can never tell a foundation fragment from one reaching into the
 /// language tier, and a guard reading only `command` passes vacuously.
 ///
-/// The auditor deliberately refuses this resolution, because what an arbitrary
+/// `HookScript` refuses this resolution, because what an arbitrary
 /// project's wrapper does with its arguments is not knowable from outside it.
 /// Here it is knowable: these are harnex's own templates and the convention is
 /// harnex's own.
-fn wired_destinations(fragment: &serde_json::Value) -> BTreeSet<String> {
+fn wired_destinations(fragment: &serde_json::Value) -> BTreeSet<PathBuf> {
     let mut out = BTreeSet::new();
     let Some(events) = fragment.as_object() else {
         return out;
@@ -346,35 +346,13 @@ fn wired_destinations(fragment: &serde_json::Value) -> BTreeSet<String> {
         for entry in entries.as_array().into_iter().flatten() {
             let handlers = entry.get("hooks").and_then(|h| h.as_array());
             for handler in handlers.into_iter().flatten() {
-                let command = handler
-                    .get("command")
-                    .and_then(|c| c.as_str())
-                    .unwrap_or_default();
-                // Keyed on the key's presence, exactly as the auditor is:
-                // `"args": []` is still a direct spawn, and asking whether the
-                // list is empty instead would send one fragment down the shell
-                // grammar here and the exec grammar there — two readers again.
-                let Some(args) = handler.get("args").and_then(|a| a.as_array()) else {
-                    out.extend(harness_core::guard::paths_in_command(command));
-                    continue;
-                };
-                let args: Vec<&str> = args.iter().filter_map(|v| v.as_str()).collect();
-
-                out.extend(harness_core::guard::path_in_argument(command));
-                for (i, arg) in args.iter().enumerate() {
-                    match harness_core::guard::path_in_argument(arg) {
-                        Some(path) => {
-                            out.insert(path);
-                        }
-                        // A bare first argument is the verifier name the
-                        // wrapper resolves under `hooks/`. A flag is not a
-                        // name: `hooks/--verbose` would fail the tier
-                        // assertion on a legitimate fragment.
-                        None if i == 0 && !arg.starts_with('-') => {
-                            out.insert(format!("hooks/{arg}"));
-                        }
-                        None => {}
-                    }
+                out.extend(HookScript::of(handler).map(|script| script.path));
+                // A bare first argument is the verifier the wrapper resolves
+                // under `hooks/`.
+                let args = handler.get("args").and_then(|a| a.as_array());
+                let first = args.and_then(|args| args.first()?.as_str());
+                if let Some(name) = first.filter(|arg| !arg.starts_with(['-', '$'])) {
+                    out.insert(format!("hooks/{name}").into());
                 }
             }
         }

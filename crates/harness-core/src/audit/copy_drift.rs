@@ -20,9 +20,8 @@
 //! - Never judge a destination the manifest does not declare `copy`. `seed` is
 //!   handed to the project outright and `managed` owns only its sentinels, so
 //!   a difference in either is the intended use rather than drift.
-//! - Never judge an absent file. Absence is coverage's answer, and a hook
-//!   pointing at one is `hook-wiring`'s; reporting it here would say the same
-//!   thing a third time with a worse name.
+//! - Never judge an absent file. Absence is coverage's answer, and a hook that
+//!   runs one is [`check`](crate::check)'s finding.
 //! - Never repair, and never rank the reasons. Three states produce the same
 //!   bytes — the project's own file kept by the collision rule, an edit to
 //!   harnex's copy, and a harness generated at an older plugin version — and

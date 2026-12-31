@@ -44,7 +44,6 @@ mod hook_wiring;
 mod managed_region;
 mod settings_drift;
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -86,12 +85,9 @@ wire_enum! {
         /// live Claude Code spec — a millisecond `timeout`, an `mcp__server`
         /// matcher missing the suffix that makes it match anything.
         SettingsDrift => "settings-drift",
-        /// A hook naming a scaffold artifact that is not on disk, or wired for
-        /// fewer tools than its template. The handler then errors and the action
-        /// proceeds, or never runs for the tools left out, so the harness reads
-        /// as wired while enforcing nothing. Scoped to the manifest's artifacts because an
-        /// anchored path the project *builds* — a bundler output, an installed
-        /// binary — is legitimately absent before that build runs.
+        /// A hook wired for fewer tools than its template. It never runs for
+        /// the tools left out, so the harness reads as wired while enforcing
+        /// nothing there.
         HookWiring => "hook-wiring",
         /// Content inside a `harnex-managed` sentinel block that diverges from the
         /// plugin's template, and a managed artifact whose sentinels are gone —
@@ -121,8 +117,6 @@ wire_enum! {
     pub enum AuditFindingSlug {
         MsTimeout => "audit-ms-timeout",
         McpMatcherIncomplete => "audit-mcp-matcher-incomplete",
-        HookScriptMissing => "audit-hook-script-missing",
-        HookNotExecutable => "audit-hook-not-executable",
         HookMatcherNarrower => "audit-hook-matcher-narrower",
         ManagedRegionEdited => "audit-managed-region-edited",
         ManagedRegionMissing => "audit-managed-region-missing",
@@ -204,16 +198,6 @@ impl<'a> ProjectAuditor<'a> {
             Some(root) => Some(ScaffoldManifest::load(&root.join("templates"))?),
             None => None,
         };
-        // Every destination the manifest can name, one concrete path per
-        // language. Skipping the `{lang}` artifacts would exempt the formatter
-        // hook — the one language-tier script a hook entry points at — from the
-        // check that exists to catch a hook wired at a file that is not there.
-        let declared_artifacts: BTreeSet<String> = manifest
-            .iter()
-            .flat_map(|m| m.artifacts())
-            .flat_map(Artifact::resolved_destinations)
-            .map(|d| d.to_string_lossy().to_string())
-            .collect();
         let shipped_hooks = match (&manifest, &self.plugin_root) {
             (Some(manifest), Some(root)) => shipped_hooks(manifest, &root.join("templates"))?,
             _ => Vec::new(),
@@ -252,8 +236,8 @@ impl<'a> ProjectAuditor<'a> {
                         }),
                         None => {
                             findings.extend(
-                                HookWiringAuditor::new(&declared_artifacts, &shipped_hooks)
-                                    .audit_file(&settings_path, self.working_dir)?,
+                                HookWiringAuditor::new(&shipped_hooks)
+                                    .audit_file(&settings_path)?,
                             );
                             files_scanned += 1;
                             run.push(kind.as_str().to_string());

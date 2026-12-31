@@ -12,6 +12,8 @@
 //! - [`settings`] — `.claude/settings.json`: hook event name typo
 //!   detection (per /en/hooks), permission tier shape, keys and values the
 //!   file's scope ignores, `defaultMode` closed-enum check.
+//! - [`hook_scripts`] — whether the project's script that a hook in those
+//!   settings runs is there and can run.
 //! - [`commit_msg`] — git commit messages: closed-enum trailer values
 //!   and required-trailer presence per `[validate.commit_msg]` config.
 //!
@@ -24,6 +26,7 @@
 pub mod agents;
 pub mod commit_msg;
 pub mod frontmatter;
+pub mod hook_scripts;
 pub mod output_styles;
 pub(crate) mod path_globs;
 pub mod rules;

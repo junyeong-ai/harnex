@@ -16,6 +16,7 @@
 //!   the project's: `git diff --name-only -z --relative <ref>` under `--since`,
 //!   and `git ls-files` for the nested `CLAUDE.md` set and, once a rule's
 //!   `paths:` scopes it or a skill's drops a trailing `/**`, for every file.
+//!   `git check-ignore` tells a hook's script an install makes from a lost one.
 //!   Past a budget, `[validate] budget_base` reads the instructions of the
 //!   commit `HEAD` left that ref at (`departure`).
 //!   The first and the last failing are an error, because the caller or the
@@ -40,7 +41,7 @@ use crate::validate::path_globs::{
 };
 use crate::validate::{
     AgentValidator, OutputStyleValidator, RuleValidator, SettingsScope, SettingsValidator,
-    SkillValidator, SurfaceValidator,
+    SkillValidator, SurfaceValidator, hook_scripts,
 };
 
 /// Aggregate result of running every enabled validator.
@@ -129,6 +130,7 @@ impl<'a> ProjectChecker<'a> {
             &mut skipped,
             &mut files_scanned,
         )?;
+        self.run_hook_scripts(&mut findings, &mut run, &mut skipped);
         self.run_evidence(&mut findings, &mut run, &mut skipped, &mut files_scanned)?;
         self.run_governs(&mut findings, &mut run, &mut skipped)?;
         self.run_paths_reading(&mut findings, &mut run, &mut skipped)?;
@@ -349,6 +351,45 @@ impl<'a> ProjectChecker<'a> {
             });
         }
         Ok(())
+    }
+
+    /// Every script of the project that a hook in the settings files runs is
+    /// there and can run (`hook_scripts`). Where git cannot say whether an
+    /// absent one is ignored, the arm is declared unmeasured. Ignores `--since`:
+    /// a deleted script is what breaks a settings file left as it was. Counts
+    /// nothing into `files_scanned`.
+    fn run_hook_scripts(
+        &self,
+        findings: &mut Vec<Finding>,
+        run: &mut Vec<String>,
+        skipped: &mut Vec<SkippedRule>,
+    ) {
+        let files = [".claude/settings.json", ".claude/settings.local.json"]
+            .map(|name| self.working_dir.join(name));
+        // One that is there and cannot be read is `validate.settings`' finding.
+        let settings: Vec<(&PathBuf, serde_json::Value)> = files
+            .iter()
+            .filter_map(|file| {
+                let text = std::fs::read_to_string(file).ok()?;
+                Some((file, serde_json::from_str(&text).ok()?))
+            })
+            .collect();
+        let mut unjudged = settings
+            .is_empty()
+            .then(|| "no settings file to read".to_string());
+        for (file, settings) in &settings {
+            match hook_scripts::audit(settings, file, self.working_dir) {
+                Ok(found) => findings.extend(found),
+                Err(git::Failure(message)) => unjudged = Some(message),
+            }
+        }
+        match unjudged {
+            None => run.push("hook-scripts".into()),
+            Some(reason) => skipped.push(SkippedRule {
+                slug: "hook-scripts".into(),
+                reason,
+            }),
+        }
     }
 
     /// Every claim the surfaces and the memory files make about the project

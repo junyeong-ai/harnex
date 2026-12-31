@@ -1,8 +1,5 @@
 //! # guard — Claude Code runtime adapter
 //!
-//! - [`project_dir`] — the `${CLAUDE_PROJECT_DIR}` anchor grammar, one
-//!   function per field kind: a shell-interpreted `command` and a literal
-//!   `args` element are not parsed alike.
 //! - [`FloorAuditor`] — handles PreToolUse for Bash and the Edit tools; the
 //!   enforcement-surface freeze and the hook-bypass tripwire ([`floor`]).
 //! - [`deliver`] — handles PreToolUse for Bash, Read and the Edit tools inside a
@@ -40,8 +37,6 @@ pub mod deliver;
 pub mod floor;
 mod in_flight;
 mod opened;
-pub mod project_dir;
 
 pub use deliver::Delivery;
 pub use floor::{FloorAuditor, FloorDecision};
-pub use project_dir::{path_in_argument, paths_in_command};
