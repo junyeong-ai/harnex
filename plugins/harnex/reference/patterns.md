@@ -18,10 +18,7 @@ in the project, never from what such a project usually has.
   `design-review` adds to its `when_to_use`. Read the fix commits in `git log`
   for a defect that keeps coming back, and write it as a lens question. Name
   the fast gate and the full gate in the review skill, and grant each command
-  in its `allowed-tools`, or the loop stops at a permission prompt. Installs up
-  to 0.43 also wrote `.claude/lenses/` and `.claude/rules/review-lens-files.md`:
-  the questions this project added there go into § Lenses of the `review-lenses`
-  skill.
+  in its `allowed-tools`, or the loop stops at a permission prompt.
 - `design-plan` — one design file, `plans/<slug>.md`, for a change that another
   person must approve before it lands or that lands across several commits,
   written by a skill and deleted when its last work lands. Find a directory
