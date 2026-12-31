@@ -81,8 +81,20 @@ destination = "harness.toml"
 [[artifact]]
 tier = "foundation"
 content = { kind = "seed" }
-template = "common/skills/harness-curate/SKILL.md"
-destination = ".claude/skills/harness-curate/SKILL.md"
+template = "common/skills/harness-upkeep/SKILL.md"
+destination = ".claude/skills/harness-upkeep/SKILL.md"
+
+[[artifact]]
+tier = "foundation"
+content = { kind = "seed" }
+template = "common/skills/harness-upkeep/work.md"
+destination = ".claude/skills/harness-upkeep/work.md"
+
+[[artifact]]
+tier = "foundation"
+content = { kind = "seed" }
+template = "common/skills/harness-upkeep/texts.md"
+destination = ".claude/skills/harness-upkeep/texts.md"
 
 [[artifact]]
 tier = "foundation"

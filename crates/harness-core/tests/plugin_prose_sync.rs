@@ -37,6 +37,17 @@ const CONTRACTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "templates/common/skills/harness-upkeep/work.md",
+        &[
+            "Config.trend",
+            "Reviews.passes",
+            "Reviews.longest",
+            "Reviews.unrecorded",
+            "GroupSize.bytes",
+            "GroupSize.files",
+        ],
+    ),
+    (
         "templates/patterns/review/review-and-fix/SKILL.md",
         &["Config.trend", "TrendConfig.review_trailer"],
     ),

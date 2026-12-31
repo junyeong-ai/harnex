@@ -23,9 +23,9 @@ in a document, where a second list drifts.
 What the generated rules send their reader to belongs to the foundation tier.
 `harness.toml` is there because without it every command those rules name
 answers CONFIG_NOT_FOUND, the `workspace` allow floor because without it each of
-them prompts, and `harness-curate` because a rule can carry neither
-`allowed-tools` nor a trigger that fires when someone sits down to run the
-sweep.
+them prompts, and `harness-upkeep` because a rule can carry neither
+`allowed-tools` nor a trigger that fires when the operator asks how the harness
+is doing.
 
 A fixture reads every policy from the scaffolded `harness.toml`, never from a
 literal. A restated policy is one no real project has, so the fixture would pass

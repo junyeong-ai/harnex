@@ -19,16 +19,25 @@ body, in their words. Never write a reason for them.
 
 ## Where a lesson goes
 
-A lesson seen once goes in the body of the commit that met it. In `CLAUDE.md`,
-or in a rule without `paths:`, every session would pay for it.
+Most changes teach none: what the code or a test shows is not a lesson. One that
+is goes to the first of these that fits:
 
-A lesson seen again, or seen once where the damage could not be undone, goes
-where the work that needs it is read: the comment or test of the code it
-constrains, the message of the command it is about, the step of the skill that
-directs the work, or a path-scoped rule when it holds for every edit of some
-files. `harnex context resolve <paths>` names the instruction files that load
-with those paths. Replace the text there that already covers the subject,
-because two texts on one subject come to disagree.
+1. **A text already states it, and it was missed.** Repair that text: say it
+   more plainly, move it to where the mistake is made, or turn it into a check
+   and delete it. A second statement would be missed the same way.
+2. **It was seen once**, and the damage could be undone. It stays in the body of
+   the commit that met it. In `CLAUDE.md`, or in a rule without `paths:`, every
+   session would pay for it.
+3. **A type, a test or the message of the command that failed decides it
+   exactly.** It goes there, where nobody has to have read it.
+4. **Anything else** goes where the work that needs it is read: the comment on
+   the code it constrains, the step of the skill that directs the work, or a
+   path-scoped rule when it holds for every edit of some files. `harnex context
+   resolve <paths>` names the instruction files that load with those paths.
+
+Rewrite the text that covers the subject instead of adding beside it, because
+two texts on one subject come to disagree, and take out in the same commit what
+the new sentence makes needless.
 
 ## Promotion gate
 

@@ -186,6 +186,9 @@ fn every_tracked_file_carrying_the_marker_is_accounted_for() {
                 && !path.starts_with("plugins/harnex/templates/"))
             // Resolved by `pattern_claims_resolve`, in the layout it installs to.
             || (path.starts_with("plugins/harnex/templates/patterns/") && path.ends_with(".md"))
+            // Resolved by `plugin_scaffold_validates`, in the scaffolded project.
+            || (path.starts_with("plugins/harnex/templates/common/skills/")
+                && path.ends_with("/SKILL.md"))
             // Parsed by this guard.
             || GRAMMAR.contains(&path)
             // Source and tests: the marker is code.

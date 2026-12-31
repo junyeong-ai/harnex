@@ -65,7 +65,7 @@ such as Git LFS's in `.git/hooks`.
 | `/harnex scaffold` | Write the harness for the first time |
 | `/harnex extend <verb>` | Add one hook, rule, skill, permission or pattern |
 | `/harnex audit` | See what is missing, changed or too strict, without changing anything |
-| `/harnex regenerate` | Bring harnex's own parts up to the current templates |
+| `/harnex regenerate` | Bring harnex's own parts up to the current templates, and take up what a later release added |
 | `/harnex retire <verb>` | Remove a hook or rule, after seeing the evidence |
 | `/harnex:measure` | Find out from your transcripts what you keep repeating and what the harness costs |
 
@@ -81,7 +81,7 @@ such as Git LFS's in `.git/hooks`.
 | `git commit` | `pre-commit`, `commit-msg` | Secrets are scanned for where `gitleaks` is installed, then your own checks in `hooks/pre-commit.d/` and your commit message rules run |
 
 It also writes `CLAUDE.md`, `.claude/settings.json` with permission rules,
-`.claude/rules/`, a `harness-curate` skill and `harness.toml`. The full list is
+`.claude/rules/`, a `harness-upkeep` skill and `harness.toml`. The full list is
 [`scaffold.toml`](plugins/harnex/templates/scaffold.toml).
 
 Formatting, toolchain permissions and a conventions rule come for
@@ -108,6 +108,7 @@ stack found. Any other stack gets the rest.
 | Measure what loads into every session | `harnex validate always-loaded` |
 | List or print the instructions for a file | `harnex context resolve\|read <paths>`, `harnex governs resolve <paths>` |
 | Find rules and skills that are stale or uncited | `harnex lifecycle retire` |
+| See week by week whether reviews, tests and documents pile up | `harnex trend` |
 | Read your own transcripts | `harnex session facts\|submissions\|index\|baseline` |
 | Try an edit in a throwaway copy | `harnex probe open\|close` |
 | Ask a person on a local page | `harnex ask serve\|current\|words` |
@@ -214,6 +215,32 @@ harnex_version = ">=0.45.0"
 ```
 
 ## Features
+
+### Keep the harness from piling up
+
+Rules, tests and documents pile up one reasonable change at a time. `harnex trend`
+reads from git how large each group of files stood at the end of every week, and
+how many review passes the changes took:
+
+```toml
+[trend]
+branch = "origin/main"           # where work lands
+review_trailer = "Review-Passes" # optional: the commit trailer that holds the number
+
+[[trend.groups]]                 # a file counts in the first group that matches it
+name = "tests"
+globs = ["tests/**"]
+
+[[trend.groups]]
+name = "code"
+globs = ["src/**"]
+```
+
+Ask Claude how the harness is doing, and the `harness-upkeep` skill that
+`scaffold` writes finds what grew, changes the one thing that causes it and
+records the effect to look for. The next pass checks that effect first, and takes
+back a change that did not have it. The same skill reads the instructions whole
+when you ask it to tidy them.
 
 ### Try an edit in a copy
 

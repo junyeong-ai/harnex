@@ -6,11 +6,11 @@ use std::process::Command;
 
 use harness_core::path_guard::write_atomic;
 
-/// The fields the curate skill reads off the retirement sweep by name. The
+/// The fields the upkeep skill reads off the retirement sweep by name. The
 /// skill is a procedure a project runs, not code, and nothing but this guard
 /// holds it to the envelope it reads (constitution IX): a field the sweep
 /// drops would be read as an answer by its absence.
-const CURATE_READS: &[&str] = &["kinds_processed", "kinds_skipped"];
+const UPKEEP_READS: &[&str] = &["kinds_processed", "kinds_skipped"];
 
 /// The `harness.toml` a scaffold seeds, which declares no `[[kinds]]`.
 fn seed_config() -> String {
@@ -19,11 +19,11 @@ fn seed_config() -> String {
     std::fs::read_to_string(&seed).unwrap_or_else(|e| panic!("read {}: {e}", seed.display()))
 }
 
-/// The curate skill a scaffold ships.
-fn curate() -> String {
-    let curate = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins/harnex/templates/common/skills/harness-curate/SKILL.md");
-    std::fs::read_to_string(&curate).unwrap_or_else(|e| panic!("read {}: {e}", curate.display()))
+/// The upkeep skill a scaffold ships.
+fn upkeep() -> String {
+    let upkeep = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/harnex/templates/common/skills/harness-upkeep/texts.md");
+    std::fs::read_to_string(&upkeep).unwrap_or_else(|e| panic!("read {}: {e}", upkeep.display()))
 }
 
 fn retire(root: &Path) -> serde_json::Value {
@@ -68,15 +68,15 @@ fn a_sweep_with_no_declared_kind_says_it_walked_nothing() {
         warning_codes(&json).contains(&"retire-no-kinds".to_string()),
         "{json}"
     );
-    // The curate skill is the reader this warning exists for, and it matches
+    // The upkeep skill is the reader this warning exists for, and it matches
     // the code as text: a renamed code leaves it waiting for one that never
     // comes.
-    let curate = curate();
+    let upkeep = upkeep();
     for code in warning_codes(&json) {
         if code.starts_with("retire-") {
             assert!(
-                curate.contains(&format!("`{code}`")),
-                "the curate skill does not name `{code}`, the warning the sweep emits"
+                upkeep.contains(&format!("`{code}`")),
+                "the upkeep skill does not name `{code}`, the warning the sweep emits"
             );
         }
     }
@@ -127,11 +127,11 @@ fn cited_identifiers(doc: &str, body: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The sweep the curate skill reads is the one the built binary emits against
+/// The sweep the upkeep skill reads is the one the built binary emits against
 /// the config the scaffold ships, and every field the skill names on its own
 /// is one this guard watches.
 #[test]
-fn the_curate_skill_reads_fields_the_sweep_carries() {
+fn the_upkeep_skill_reads_fields_the_sweep_carries() {
     let tmp = tempfile::tempdir().unwrap();
     write_atomic(&tmp.path().join("harness.toml"), seed_config().as_bytes()).unwrap();
     let carried: BTreeSet<String> = retire(tmp.path())["data"]
@@ -140,22 +140,22 @@ fn the_curate_skill_reads_fields_the_sweep_carries() {
         .keys()
         .cloned()
         .collect();
-    for field in CURATE_READS {
+    for field in UPKEEP_READS {
         assert!(
             carried.contains(*field),
-            "the curate skill reads `{field}` off the retirement sweep, which carries \
+            "the upkeep skill reads `{field}` off the retirement sweep, which carries \
              {carried:?} — the envelope dropped a field the skill is written against"
         );
     }
 
     // Compared whole, never intersected with what the envelope carries: an
     // intersection cannot see a citation of a field that does not exist.
-    let watched: BTreeSet<String> = CURATE_READS.iter().map(|f| (*f).to_string()).collect();
-    let cited = cited_identifiers("the curate skill", &curate());
+    let watched: BTreeSet<String> = UPKEEP_READS.iter().map(|f| (*f).to_string()).collect();
+    let cited = cited_identifiers("the upkeep skill", &upkeep());
     assert_eq!(
         cited, watched,
-        "the curate skill names {cited:?} on their own and this guard watches \
-         {watched:?}. Register a new citation in CURATE_READS, restore the field \
+        "the upkeep skill names {cited:?} on their own and this guard watches \
+         {watched:?}. Register a new citation in UPKEEP_READS, restore the field \
          the prose still names, or stop naming one the envelope never carried"
     );
 }

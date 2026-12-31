@@ -1,4 +1,4 @@
-# Regenerate — the managed regions, against the current templates
+# Regenerate — harnex's own parts, against the current templates
 
 Read [language-matrix.md](language-matrix.md) § Detection. The ownership
 invariant of [file: SKILL.md § Invariants (every mode)] says what is harnex's.
@@ -13,5 +13,12 @@ invariant of [file: SKILL.md § Invariants (every mode)] says what is harnex's.
    the operator says so: one that is missing may have been retired. Write the
    script it names where the project lacks that too, from its `copy` artifact in
    `templates/scaffold.toml`. An entry without its script fails on every call.
-4. Report each `audit-copy-drift` finding and change none of those files: the
+4. Report each file that `coverage` of `harnex audit --plugin-root <skill-dir>`
+   gives as absent in the same way: a later release may have brought it, or the
+   project left it out on purpose. Hold it first against what the project already
+   has, as [scaffold.md](scaffold.md) § Step 2 says, and give what it would turn
+   off or contradict with it. Write one the operator wants as § Step 3 says.
+   Where the project has a text of its own for what the file relies on, name that
+   text in it and add no second one.
+5. Report each `audit-copy-drift` finding and change none of those files: the
    project may have written them.

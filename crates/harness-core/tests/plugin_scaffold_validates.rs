@@ -398,6 +398,12 @@ fn run_scaffold_validation(lang: &str) {
             &format!("validate.skills({})", skill.display()),
             &findings,
         );
+        let text = std::fs::read_to_string(skill).unwrap();
+        assert_no_findings(
+            lang,
+            &format!("evidence({})", skill.display()),
+            &harness_core::evidence::verify_text(&text, skill, proj_root),
+        );
     }
 }
 

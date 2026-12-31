@@ -769,8 +769,8 @@ mod escapes {
     /// foundation tier runs before any pattern, so the entry point is there.
     #[test]
     fn extending_a_scaffold_skill_directory_is_allowed() {
-        let ps = [pattern("p", &[".claude/skills/harness-curate/extra.md"])];
-        assert!(entry_point_available_at_install(&ps, &scaffold_ships("harness-curate")).is_ok());
+        let ps = [pattern("p", &[".claude/skills/harness-upkeep/extra.md"])];
+        assert!(entry_point_available_at_install(&ps, &scaffold_ships("harness-upkeep")).is_ok());
     }
 
     /// A skill with an entry point and no resources at all.

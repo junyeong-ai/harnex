@@ -77,6 +77,25 @@ reject_unknown_keys = true
 # [probe]
 # prepare = ["pnpm", "install", "--frozen-lockfile", "--offline"]
 
+# What `harnex trend` counts week by week: the size of each group of files where
+# work lands, and the review passes a change took. A file counts in the first
+# group that matches it, so tests stand before the code beside them.
+# [trend]
+# branch = "origin/main"
+# review_trailer = "Review-Passes"
+# [[trend.groups]]
+# name = "instructions"
+# globs = [".claude/**/*.md", "**/CLAUDE.md", "**/AGENTS.md"]
+# [[trend.groups]]
+# name = "documents"
+# globs = ["docs/**/*.md"]
+# [[trend.groups]]
+# name = "tests"
+# globs = ["tests/**"]
+# [[trend.groups]]
+# name = "code"
+# globs = ["src/**"]
+
 # The transcripts `/harnex:measure` reads. Where CLAUDE_CONFIG_DIR is set, name
 # its `projects` directory here instead; only `~` is expanded. The windows it
 # saves land in `.harness/` and measure this machine, so keep that directory in

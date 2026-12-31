@@ -1,6 +1,6 @@
 ---
 name: harnex
-description: Generates and maintains a project's own Claude Code harness — hooks, settings.json, CLAUDE.md, path-scoped rules and harness.toml — from verified templates. Use to scaffold one in a repo that has no harness.toml, extend it by one element, retire an element on the operator's decision, audit a harness against its templates, or regenerate its managed regions.
+description: Generates and maintains a project's own Claude Code harness — hooks, settings.json, CLAUDE.md, path-scoped rules and harness.toml — from verified templates. Use to scaffold one in a repo that has no harness.toml, extend it by one element, retire an element on the operator's decision, audit a harness against its templates, or bring its generated parts up to them.
 disable-model-invocation: true
 argument-hint: "scaffold | extend <verb> <args> | retire <verb> <args> | audit | regenerate"
 ---
@@ -17,7 +17,7 @@ the sections that procedure names.
 | `scaffold` | a repo with no `harness.toml`, its own instructions kept | [scaffold.md](reference/scaffold.md) |
 | `extend <verb>` | one addition, from the menu below | the verb's section of [extend.md](reference/extend.md) |
 | `audit` | a gap report that writes nothing | [audit.md](reference/audit.md) |
-| `regenerate` | the managed regions, against the current templates | [regenerate.md](reference/regenerate.md) |
+| `regenerate` | harnex's own parts, against the current templates, and what a later release added | [regenerate.md](reference/regenerate.md) |
 | `retire <verb>` | a removal the operator decides on evidence | [retire.md](reference/retire.md) |
 
 The references write the skill directory, `${CLAUDE_SKILL_DIR}`, as

@@ -153,7 +153,7 @@ citation and check that:
 
 Give each candidate, and each gap the judge found in more than one session, with
 the number of sessions it was seen in and their citations. Change no file for
-it: what becomes a rule is the operator's decision, through `/harness-curate` or
+it: what becomes a rule is the operator's decision, through `/harness-upkeep` or
 `/harnex extend rule`.
 
 Then, where the window has them: files edited again right after a commit, with
