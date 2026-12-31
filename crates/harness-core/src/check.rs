@@ -378,10 +378,9 @@ impl<'a> ProjectChecker<'a> {
             .is_empty()
             .then(|| "no settings file to read".to_string());
         for (file, settings) in &settings {
-            match hook_scripts::audit(settings, file, self.working_dir) {
-                Ok(found) => findings.extend(found),
-                Err(git::Failure(message)) => unjudged = Some(message),
-            }
+            let (found, unanswered) = hook_scripts::audit(settings, file, self.working_dir);
+            findings.extend(found);
+            unjudged = unanswered.map(|git::Failure(why)| why).or(unjudged);
         }
         match unjudged {
             None => run.push("hook-scripts".into()),

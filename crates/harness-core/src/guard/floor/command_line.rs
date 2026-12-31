@@ -936,6 +936,13 @@ pub fn split_commands(input: &str) -> Split {
     Split { commands, error }
 }
 
+/// The first command `input` itself runs. A substitution standing in it stays
+/// the text it is, though the shell runs that one sooner.
+pub fn leading_command(input: &str) -> Option<Vec<String>> {
+    let (commands, _) = split_nested(input, 0, Expansion::Mention);
+    commands.into_iter().next()
+}
+
 fn split_nested(
     input: &str,
     depth: usize,

@@ -2,9 +2,9 @@
 #
 # Absent on purpose:
 # - `[policy]`: this repository runs no permission audit on itself.
-# - `[guard.floor]`: it would freeze this file and `.claude/settings.json`, which
-#   every release here edits, so the break-glass grant would be left standing and
-#   its notice would mean nothing. The hook-bypass tripwire needs no section.
+# - `[guard.floor]`: it would freeze this file, whose pin every release moves, so
+#   the break-glass grant would be left standing and its notice would mean
+#   nothing. The hook-bypass tripwire needs no section.
 # - a `[[kinds]]` for skills: one manually invoked skill is no corpus to sweep.
 
 [meta]

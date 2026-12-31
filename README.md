@@ -159,7 +159,7 @@ is there:
 
 | Section | What `harnex check` then holds |
 |---|---|
-| none needed | `.claude/settings.json`: hook shapes and permission rules Claude Code would ignore, and hooks whose script is missing or cannot run |
+| none needed | `.claude/settings.json`: hook shapes and permission rules Claude Code would ignore, and hooks that start a script that is missing or not executable |
 | `[validate.rules]`, `[validate.skills]`, `[validate.agents]`, `[validate.output_styles]` | Frontmatter, length, and `paths:` that match real files |
 | `[validate.always_loaded]` | A character budget for what loads into every session |
 | `[evidence]` | Claims that documents make about the code |

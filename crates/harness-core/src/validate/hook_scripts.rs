@@ -9,8 +9,11 @@
 //!
 //! - Never judge a path a handler only mentions. What it runs is the first
 //!   word of its command, or the file an interpreter standing there is given
-//!   first. A later path can be one the hook writes, and a script run behind a
-//!   test (`[ -x … ] && …`) may be absent by design.
+//!   first. A later path can be one the hook writes, a script run behind a
+//!   test (`[ -x … ] && …`) may be absent by design, and where a runner looks
+//!   for the script it is handed is the runner's to say.
+//! - Never judge a name `node` is given without its extension, which `node`
+//!   completes.
 //! - Never judge a program that `${CLAUDE_PROJECT_DIR}` does not place in the
 //!   project: a name on `PATH`, an absolute path, one relative to a directory
 //!   the runtime does not promise.
@@ -27,13 +30,17 @@ use serde_json::Value;
 
 use crate::envelope::{Finding, Location, Severity};
 use crate::git;
-use crate::guard::floor::command_line::split_commands;
+use crate::guard::floor::command_line::leading_command;
 
 /// Both spellings of the project's root that a hook's command can hold.
 const ANCHORS: [&str; 2] = ["${CLAUDE_PROJECT_DIR}/", "$CLAUDE_PROJECT_DIR/"];
 
 /// Programs that run the file their first argument names.
 const INTERPRETERS: [&str; 6] = ["bash", "sh", "zsh", "node", "python", "python3"];
+
+/// The one executable bit git records, so a clone of a script without it has
+/// none.
+const OWNER_CAN_RUN: u32 = 0o100;
 
 /// The script of the project a hook handler runs.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,10 +69,7 @@ impl HookScript {
                 let words = std::iter::once(command).chain(args);
                 (words.map(String::from).collect(), &['$'])
             }
-            None => (
-                split_commands(command).commands.into_iter().next()?,
-                &['$', '`', '*', '?', '[', '{'],
-            ),
+            None => (leading_command(command)?, &['$', '`', '*', '?', '[', '{']),
         };
         let anchored = |word: &String| {
             let path = ANCHORS.iter().find_map(|root| word.strip_prefix(root))?;
@@ -83,8 +87,9 @@ impl HookScript {
         }
         let name = program.rsplit('/').next()?;
         INTERPRETERS.contains(&name).then_some(())?;
-        Some(Self {
-            path: anchored(words.get(1)?)?,
+        let path = anchored(words.get(1)?)?;
+        (name != "node" || path.extension().is_some()).then_some(Self {
+            path,
             is_started: false,
         })
     }
@@ -110,58 +115,58 @@ fn wired(settings: &Value) -> BTreeMap<HookScript, Vec<String>> {
 }
 
 /// A finding for each script the hooks of `settings`, read from `file`, run and
-/// the project at `root` cannot. Fails where a script is absent and git does
-/// not say whether the project ignores it.
+/// the project at `root` cannot. Beside them, why git did not say of an absent
+/// script whether the project ignores it, which leaves that one unjudged.
 pub(crate) fn audit(
     settings: &Value,
     file: &Path,
     root: &Path,
-) -> Result<Vec<Finding>, git::Failure> {
-    let wired = wired(settings);
-    let absent: Vec<&Path> = wired
-        .keys()
-        .map(|script| script.path.as_path())
-        .filter(|path| !root.join(path).exists())
-        .collect();
-    let made = if absent.is_empty() {
-        Vec::new()
-    } else {
-        git::ignored(root, &absent)?
-    };
-    let finding = |slug: &str, message: String, hint: String| Finding {
-        slug: slug.into(),
-        severity: Severity::Major,
-        location: Location::file(file.to_path_buf()),
-        message,
-        hint: Some(hint),
-    };
-    let judged = wired.iter().filter_map(|(script, hooks)| {
+) -> (Vec<Finding>, Option<git::Failure>) {
+    let mut findings = Vec::new();
+    let mut unanswered = None;
+    for (script, hooks) in wired(settings) {
         let (path, hooks) = (script.path.display(), hooks.join(", "));
-        if absent.contains(&script.path.as_path()) {
-            return (!made.contains(&script.path)).then(|| {
-                finding(
+        // An interpreter can be given a directory: `python` runs the
+        // `__main__.py` in it.
+        let found = std::fs::metadata(root.join(&script.path))
+            .ok()
+            .filter(|found| found.is_file() || !script.is_started);
+        let (slug, message, hint) = match found {
+            None => match git::ignores(root, &script.path) {
+                Ok(true) => continue,
+                Ok(false) => (
                     "hook-script-missing",
-                    format!(
-                        "`{path}` is not in the project, so every hook that runs it fails: {hooks}"
-                    ),
+                    format!("no script is at `{path}`, so every hook that runs it fails: {hooks}"),
                     format!(
                         "restore {path}, or remove the hooks; where an install or a build makes \
                          the file, name it in .gitignore"
                     ),
+                ),
+                Err(failure) => {
+                    unanswered = Some(failure);
+                    continue;
+                }
+            },
+            Some(found) if script.is_started && found.permissions().mode() & OWNER_CAN_RUN == 0 => {
+                (
+                    "hook-script-not-executable",
+                    format!(
+                        "`{path}` is not executable, so every hook that starts it fails: {hooks}"
+                    ),
+                    format!("chmod +x {path}"),
                 )
-            });
-        }
-        let mode = std::fs::metadata(root.join(&script.path)).ok()?;
-        let can_start = mode.permissions().mode() & 0o111 != 0;
-        (script.is_started && !can_start).then(|| {
-            finding(
-                "hook-script-not-executable",
-                format!("`{path}` is not executable, so every hook that starts it fails: {hooks}"),
-                format!("chmod +x {path}"),
-            )
-        })
-    });
-    Ok(judged.collect())
+            }
+            Some(_) => continue,
+        };
+        findings.push(Finding {
+            slug: slug.into(),
+            severity: Severity::Major,
+            location: Location::file(file.to_path_buf()),
+            message,
+            hint: Some(hint),
+        });
+    }
+    (findings, unanswered)
 }
 
 #[cfg(test)]
@@ -214,6 +219,11 @@ mod tests {
             ),
             ("node \"${CLAUDE_PROJECT_DIR}/start.ts\"", "start.ts", false),
             (
+                "bash ${CLAUDE_PROJECT_DIR}/x.sh \"$(git rev-parse HEAD)\"",
+                "x.sh",
+                false,
+            ),
+            (
                 "/bin/bash ${CLAUDE_PROJECT_DIR}/my\\ dir/x.sh a",
                 "my dir/x.sh",
                 false,
@@ -228,6 +238,8 @@ mod tests {
             "[ -x ${CLAUDE_PROJECT_DIR}/own.sh ] && ${CLAUDE_PROJECT_DIR}/own.sh",
             "cd ${CLAUDE_PROJECT_DIR} && node tools/start.ts",
             "bash -c \"${CLAUDE_PROJECT_DIR}/run.sh\"",
+            "node ${CLAUDE_PROJECT_DIR}/tools/start",
+            "$(which node) ${CLAUDE_PROJECT_DIR}/start.ts",
             "${CLAUDE_PROJECT_DIR}/hooks/$NAME.sh",
             "${CLAUDE_PROJECT_DIR}/hooks/*.sh",
             "${CLAUDE_PROJECT_DIR}/../shared/run.sh",

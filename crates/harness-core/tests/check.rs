@@ -1442,60 +1442,92 @@ fn a_hook_whose_script_is_lost_or_cannot_start_is_named() {
 
     let tmp = project();
     let root = tmp.path();
-    let hook = |command: &str| serde_json::json!({ "matcher": "Bash", "hooks": [{ "type": "command", "command": command }] });
+    let hook = |matcher: &str, command: &str| serde_json::json!({ "matcher": matcher, "hooks": [{ "type": "command", "command": command }] });
+    let on_bash = |command: &str| hook("Bash", command);
     let settings = serde_json::json!({ "hooks": {
         "PreToolUse": [
-            hook("${CLAUDE_PROJECT_DIR}/hooks/lost.sh"),
-            hook("${CLAUDE_PROJECT_DIR}/hooks/plain.sh"),
-            hook("bash ${CLAUDE_PROJECT_DIR}/hooks/plain.sh"),
-            hook("${CLAUDE_PROJECT_DIR}/node_modules/.bin/fmt"),
+            on_bash("${CLAUDE_PROJECT_DIR}/hooks"),
+            on_bash("${CLAUDE_PROJECT_DIR}/hooks/lost.sh"),
+            on_bash("${CLAUDE_PROJECT_DIR}/hooks/lost-kept.sh"),
+            on_bash("${CLAUDE_PROJECT_DIR}/hooks/lost-personal.sh"),
+            on_bash("${CLAUDE_PROJECT_DIR}/hooks/plain.sh"),
+            on_bash("${CLAUDE_PROJECT_DIR}/hooks/ready.sh"),
+            on_bash("bash ${CLAUDE_PROJECT_DIR}/hooks/read.sh"),
+            on_bash("${CLAUDE_PROJECT_DIR}/node_modules/.bin/fmt"),
         ],
-        "Stop": [hook("${CLAUDE_PROJECT_DIR}/hooks/lost.sh")],
+        "Stop": [hook("", "${CLAUDE_PROJECT_DIR}/hooks/lost.sh")],
     } });
     write(&root.join(".claude/settings.json"), &settings.to_string());
-    write(&root.join(".gitignore"), "node_modules/\n");
+    write(
+        &root.join(".gitignore"),
+        "node_modules/\nlost-k*\n!lost-kept.sh\n",
+    );
     write(&root.join(".git/info/exclude"), "lost.sh\n");
-    write(&root.join("hooks/lost.sh"), "exit 0\n");
-    write(&root.join("hooks/plain.sh"), "exit 0\n");
-    fs::set_permissions(
-        root.join("hooks/plain.sh"),
-        fs::Permissions::from_mode(0o644),
-    )
-    .unwrap();
+    let personal = root.join(".git/.gitignore");
+    write(&personal, "lost-personal.sh\n");
+    run_git(
+        root,
+        &["config", "core.excludesFile", personal.to_str().unwrap()],
+    );
+    let lost =
+        ["lost.sh", "lost-kept.sh", "lost-personal.sh"].map(|name| root.join("hooks").join(name));
+    for script in &lost {
+        write(script, "exit 0\n");
+    }
+    for (name, mode) in [("plain.sh", 0o655), ("read.sh", 0o644), ("ready.sh", 0o755)] {
+        let script = root.join("hooks").join(name);
+        write(&script, "exit 0\n");
+        fs::set_permissions(&script, fs::Permissions::from_mode(mode)).unwrap();
+    }
     let cfg = load_cfg(&tmp, &common::pinned(""));
     run_git(root, &["add", "--all", "--force"]);
     run_git(root, &["commit", "-qm", "base"]);
-    fs::remove_file(root.join("hooks/lost.sh")).unwrap();
+    for script in &lost {
+        fs::remove_file(script).unwrap();
+    }
 
-    let named = || {
-        let outcome = ProjectChecker::new(&cfg, root)
-            .with_since("HEAD")
-            .run()
-            .unwrap();
-        let named = outcome.findings.into_iter();
-        let mut named: Vec<(String, bool)> = named
+    let judged = |checker: ProjectChecker| {
+        let outcome = checker.run().unwrap();
+        let scripts = outcome.findings.into_iter();
+        let mut named: Vec<(String, String)> = scripts
             .filter(|f| f.slug.starts_with("hook-script"))
             .inspect(|f| assert!(f.severity.fails_gate(), "{f:?}"))
-            .map(|f| (f.slug, f.message.contains("PreToolUse (Bash), Stop (Bash)")))
+            .map(|f| {
+                let script = f.message.split('`').nth(1).unwrap();
+                let is_run_twice = script == "hooks/lost.sh";
+                let hooks = "PreToolUse (Bash), Stop";
+                assert_eq!(f.message.ends_with(hooks), is_run_twice, "{f:?}");
+                (script.into(), f.slug)
+            })
             .collect();
         named.sort();
-        named
+        let is_unanswered = outcome.skipped.iter().any(|s| s.slug == "hook-scripts");
+        (named, is_unanswered)
     };
-    let expected = [
-        ("hook-script-missing".to_string(), true),
-        ("hook-script-not-executable".to_string(), false),
-    ];
-    assert_eq!(named(), expected, "the deletion is not committed");
+    let changed = || judged(ProjectChecker::new(&cfg, root).with_since("HEAD"));
+    let missing = "hook-script-missing";
+    let not_executable = ("hooks/plain.sh", "hook-script-not-executable");
+    let named = |scripts: &[(&str, &str)]| -> Vec<(String, String)> {
+        let scripts = scripts.iter();
+        scripts
+            .map(|&(at, slug)| (at.into(), slug.into()))
+            .collect()
+    };
+    let expected = named(&[
+        ("hooks", missing),
+        ("hooks/lost-kept.sh", missing),
+        ("hooks/lost-personal.sh", missing),
+        ("hooks/lost.sh", missing),
+        not_executable,
+    ]);
+    assert_eq!(changed(), (expected.clone(), false), "not committed");
     run_git(root, &["commit", "-qam", "drop"]);
-    assert_eq!(named(), expected, "the deletion is committed");
+    assert_eq!(changed(), (expected, false), "committed");
 
+    // Without git nothing says an absent script is not one a build makes.
     fs::remove_dir_all(root.join(".git")).unwrap();
-    let outcome = ProjectChecker::new(&cfg, root).run().unwrap();
-    assert!(
-        outcome.skipped.iter().any(|s| s.slug == "hook-scripts"),
-        "{:?}",
-        outcome.skipped
-    );
+    let without_git = judged(ProjectChecker::new(&cfg, root));
+    assert_eq!(without_git, (named(&[not_executable]), true));
 }
 
 #[test]

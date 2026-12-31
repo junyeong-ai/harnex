@@ -725,28 +725,21 @@ pub(crate) fn unbind(command: &mut Command) {
     }
 }
 
-/// Those of `paths`, each named from `dir` down, that a `.gitignore` of the
-/// project covers. None of them need be on disk, and a tracked one is not
-/// covered.
-pub(crate) fn ignored(dir: &Path, paths: &[&Path]) -> Result<Vec<PathBuf>, Failure> {
+/// Whether a `.gitignore` of the project covers `path`, named from `dir` down.
+/// It need not be on disk, and a tracked one is not covered.
+pub(crate) fn ignores(dir: &Path, path: &Path) -> Result<bool, Failure> {
     let mut command = command(dir);
     // A developer's own excludes are not the project's: the global file is
-    // left out here, and a `.git/info/exclude` by the source git names.
+    // left out here, and a `.git/info/exclude` by the source git names. Where
+    // that one covers a directory above `path`, git names it alone and the
+    // project's own line for `path` goes unseen.
     command.args(["-c", "core.excludesFile=/dev/null", "check-ignore"]);
     command.args(["--verbose", "-z", "--stdin"]);
-    let asked: Vec<&[u8]> = paths
-        .iter()
-        .map(|path| path.as_os_str().as_bytes())
-        .collect();
-    // 1 is its answer where it covers none.
-    let printed = answered(&mut command, &asked.join(&0), &[0, 1])?;
+    // 1 is its answer where nothing covers it.
+    let printed = answered(&mut command, path.as_os_str().as_bytes(), &[0, 1])?;
     let fields: Vec<&[u8]> = printed.split(|&byte| byte == 0).collect();
-    let (entries, _) = fields.as_chunks();
-    let covered = entries.iter().filter(|[source, _, pattern, _]| {
-        source.ends_with(b".gitignore") && !pattern.starts_with(b"!")
-    });
-    let covered = covered.map(|[.., path]| PathBuf::from(OsStr::from_bytes(path)));
-    Ok(covered.collect())
+    Ok(matches!(fields[..], [source, _, pattern, ..]
+        if source.ends_with(b".gitignore") && !pattern.starts_with(b"!")))
 }
 
 /// What `command` prints given `input`, where it exits 0.
