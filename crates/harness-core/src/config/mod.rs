@@ -54,6 +54,8 @@ pub struct Config {
     pub session: Option<SessionConfig>,
     #[serde(default)]
     pub probe: Option<ProbeConfig>,
+    #[serde(default)]
+    pub trend: Option<TrendConfig>,
 }
 
 /// Where Claude Code transcripts live, and what reading them is parameterised by.
@@ -489,6 +491,49 @@ pub struct ProbeConfig {
     pub prepare: Vec<String>,
 }
 
+// ---------- Trend ----------
+
+/// What `harnex trend` counts week by week.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TrendConfig {
+    /// The ref each change lands on, such as `origin/main`, or the branch where
+    /// changes gather before a release. Every commit on its line of first
+    /// parents is one landing, with whatever a merge brought in. A `git pull`
+    /// that merged and was pushed turns that line into the puller's own: what
+    /// others landed since reads as brought in by that one merge.
+    pub branch: String,
+    /// The files whose size is followed, grouped by what they are for.
+    #[serde(default)]
+    pub groups: Vec<TrendGroupDecl>,
+    /// The commit trailer holding how many review passes a change took. The
+    /// largest number a landing brings in counts, so a branch may number its
+    /// passes as it goes. It is read on any line of a message, since a squash
+    /// leaves the trailers of what it joins in the middle of its own. A change
+    /// that lands as several commits with no merge carries it on one of them
+    /// alone, because each of those is a landing.
+    #[serde(default)]
+    pub review_trailer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TrendGroupDecl {
+    pub name: String,
+    /// Globs from the project root. A file counts in the first group that
+    /// matches it, so tests and generated files stand before the code beside
+    /// them. They are read against every week's files: name the place files
+    /// moved from as well, or the move reads as growth. `{a,b}` is no
+    /// alternative here, so write both.
+    pub globs: Vec<String>,
+}
+
+/// Whether `text` is one word git cannot take for an option, where it reads a
+/// ref as an argument.
+fn names_a_ref(text: &str) -> bool {
+    !text.is_empty() && !text.starts_with('-') && !text.contains(char::is_whitespace)
+}
+
 impl Config {
     /// Load `harness.toml` by walking upward from `working_dir`.
     /// Returns the parsed + validated config and the resolved file path.
@@ -546,6 +591,71 @@ impl Config {
         self.validate_budget_base()?;
         self.validate_strict_paths()?;
         self.validate_probe()?;
+        self.validate_trend()?;
+        Ok(())
+    }
+
+    fn validate_trend(&self) -> Result<()> {
+        let Some(trend) = &self.trend else {
+            return Ok(());
+        };
+        let refuse = |message: String| {
+            Err(Error::ConfigInvalid {
+                message,
+                location: None,
+            })
+        };
+        if !names_a_ref(&trend.branch) {
+            return refuse(format!(
+                "[trend] branch must name a git ref, not {:?}",
+                trend.branch
+            ));
+        }
+        if trend.groups.is_empty() && trend.review_trailer.is_none() {
+            return refuse(
+                "[trend] declares neither [[trend.groups]] nor review_trailer, so it follows \
+                 nothing"
+                    .to_owned(),
+            );
+        }
+        if let Some(trailer) = &trend.review_trailer
+            && (trailer.is_empty()
+                || !trailer
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        {
+            return refuse(format!(
+                "[trend] review_trailer {trailer:?} is not a commit trailer's key, which git \
+                 reads as letters, digits and hyphens"
+            ));
+        }
+        let mut names = HashSet::new();
+        for group in &trend.groups {
+            if group.name.is_empty() {
+                return refuse("a [[trend.groups]] has an empty name".to_owned());
+            }
+            if !names.insert(&group.name) {
+                return refuse(format!("duplicate [[trend.groups]] name: {}", group.name));
+            }
+            if group.globs.is_empty() {
+                return refuse(format!("[[trend.groups]] '{}' has no globs", group.name));
+            }
+            for glob in &group.globs {
+                if glob.split('/').any(|step| matches!(step, "" | "." | "..")) {
+                    return refuse(format!(
+                        "[[trend.groups]] '{}' glob '{glob}' matches no file: it is read from the \
+                         project root, as `dir/**` or `**/*.md`",
+                        group.name
+                    ));
+                }
+                if let Err(e) = glob::Pattern::new(glob) {
+                    return refuse(format!(
+                        "[[trend.groups]] '{}' has invalid glob '{glob}': {e}",
+                        group.name
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 
@@ -579,8 +689,7 @@ impl Config {
         }
     }
 
-    /// The ref is an argument git reads, so it is one word that git cannot
-    /// take for an option, and it means nothing without a budget to grade.
+    /// The ref means nothing without a budget to grade.
     fn validate_budget_base(&self) -> Result<()> {
         let Some(validate) = &self.validate else {
             return Ok(());
@@ -588,21 +697,20 @@ impl Config {
         let Some(base) = &validate.budget_base else {
             return Ok(());
         };
-        let message =
-            if base.is_empty() || base.starts_with('-') || base.contains(char::is_whitespace) {
-                format!("[validate] budget_base must name a git ref, not {base:?}")
-            } else if validate.always_loaded.is_none()
-                && validate
-                    .rules
-                    .as_ref()
-                    .is_none_or(|rules| rules.max_first_read_chars.is_none())
-            {
-                "[validate] budget_base grades [validate.always_loaded] max_chars and \
+        let message = if !names_a_ref(base) {
+            format!("[validate] budget_base must name a git ref, not {base:?}")
+        } else if validate.always_loaded.is_none()
+            && validate
+                .rules
+                .as_ref()
+                .is_none_or(|rules| rules.max_first_read_chars.is_none())
+        {
+            "[validate] budget_base grades [validate.always_loaded] max_chars and \
              [validate.rules] max_first_read_chars, and neither is declared"
-                    .to_owned()
-            } else {
-                return Ok(());
-            };
+                .to_owned()
+        } else {
+            return Ok(());
+        };
         Err(Error::ConfigInvalid {
             message,
             location: None,
@@ -1245,6 +1353,37 @@ mod tests {
             with("main HEAD", always),
             with("origin/main", ""),
             with("origin/main", "[validate.rules]\n"),
+        ] {
+            assert_eq!(
+                parse(&bad).unwrap_err().code(),
+                ErrorCode::ConfigInvalid,
+                "`{bad}` must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn a_trend_names_a_ref_and_what_it_follows_there() {
+        let group = |name: &str, globs: &str| {
+            format!("[[trend.groups]]\nname = {name:?}\nglobs = {globs}\n")
+        };
+        let tests = group("tests", r#"["tests/**"]"#);
+        let on_main = "[trend]\nbranch = \"origin/main\"\n";
+        let trailer = |key: &str| format!("{on_main}review_trailer = {key:?}\n");
+        for good in [format!("{on_main}{tests}"), trailer("Review-Pass")] {
+            assert!(parse(&good).is_ok(), "{good}");
+        }
+        for bad in [
+            on_main.to_owned(),
+            format!("[trend]\nbranch = \"--output=x\"\n{tests}"),
+            trailer(""),
+            trailer("Review-Pass,valueonly"),
+            format!("{on_main}{tests}{tests}"),
+            format!("{on_main}{}", group("", r#"["tests/**"]"#)),
+            format!("{on_main}{}", group("tests", "[]")),
+            format!("{on_main}{}", group("tests", r#"["./tests/**"]"#)),
+            format!("{on_main}{}", group("tests", r#"["tests/"]"#)),
+            format!("{on_main}{}", group("tests", r#"["tests/***"]"#)),
         ] {
             assert_eq!(
                 parse(&bad).unwrap_err().code(),

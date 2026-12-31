@@ -857,6 +857,87 @@ pub(crate) fn tree(dir: &Path, commit: &str) -> Result<Vec<(PathBuf, Held)>, Fai
         .collect()
 }
 
+/// Every file the tree of `commit` holds under `dir`, spelled from `dir`, with
+/// its size in bytes. A link and a submodule hold no text of their own.
+pub(crate) fn sizes(dir: &Path, commit: &str) -> Result<Vec<(String, u64)>, Failure> {
+    let mut command = offline(dir);
+    command.args(["ls-tree", "-r", "-l", "-z", commit]);
+    let described = described(&command);
+    String::from_utf8_lossy(&printed(&mut command, b"")?)
+        .split('\0')
+        .filter(|entry| !entry.is_empty())
+        .filter_map(|entry| {
+            let (about, path) = entry.split_once('\t')?;
+            match about.split_whitespace().collect::<Vec<_>>()[..] {
+                ["100644" | "100755", "blob", _, size] => Some(
+                    size.parse()
+                        .map(|size| (path.to_owned(), size))
+                        .map_err(|_| Failure(format!("{described} printed the size '{size}'"))),
+                ),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// One commit, as its history records it.
+pub(crate) struct Commit {
+    pub(crate) id: String,
+    /// When it was committed, in seconds since the epoch.
+    pub(crate) at: i64,
+    pub(crate) parents: Vec<String>,
+    /// Empty where it was not asked for.
+    pub(crate) message: String,
+}
+
+/// The commits `selected` names to `git log`, in the order it gives them.
+///
+/// A shallow clone is a failure: its oldest commit reads as one with no parent.
+pub(crate) fn commits(
+    dir: &Path,
+    selected: &[&str],
+    messages: bool,
+) -> Result<Vec<Commit>, Failure> {
+    if is_shallow(dir)? {
+        return Err(Failure(
+            "this clone is shallow, so its history ends where it was cut — fetch the full \
+             history (`git fetch --unshallow`)"
+                .into(),
+        ));
+    }
+    let mut command = offline(dir);
+    command
+        .args(["log", "-z", "--no-show-signature"])
+        .arg(match messages {
+            true => "--format=%H%n%ct%n%P%n%B",
+            false => "--format=%H%n%ct%n%P%n",
+        })
+        .args(selected)
+        .arg("--");
+    let described = described(&command);
+    String::from_utf8_lossy(&printed(&mut command, b"")?)
+        .split_terminator('\0')
+        .map(|record| {
+            let mut fields = record.splitn(4, '\n');
+            let mut field = || {
+                fields
+                    .next()
+                    .ok_or_else(|| Failure(format!("{described} printed '{record}'")))
+            };
+            Ok(Commit {
+                id: field()?.to_owned(),
+                at: field()?.parse().map_err(|e| {
+                    Failure(format!(
+                        "{described} printed a commit time that is none: {e}"
+                    ))
+                })?,
+                parents: field()?.split_whitespace().map(str::to_owned).collect(),
+                message: field()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
 /// The blobs of one repository, read as they were committed: no filter,
 /// attribute or line ending the checkout applies reaches them.
 pub(crate) struct Blobs {

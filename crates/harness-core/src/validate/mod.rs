@@ -37,17 +37,7 @@ use std::path::Path;
 
 use crate::config::Config;
 use crate::envelope::{Finding, Location, Severity};
-
-/// What a [`SurfaceValidator::GLOB`] means, as [`glob::glob`] reads it.
-///
-/// `glob::glob` forces `require_literal_separator` on regardless of what it is
-/// handed; the other two are its defaults. Stated once so the discovery walk
-/// and [`SurfaceValidator::covers`] cannot answer differently.
-const GLOB_MATCH: glob::MatchOptions = glob::MatchOptions {
-    case_sensitive: true,
-    require_literal_separator: true,
-    require_literal_leading_dot: false,
-};
+use crate::glob_root::AS_WALKED;
 
 /// The text of a surface file, or the finding its unreadability is.
 ///
@@ -124,7 +114,7 @@ pub trait SurfaceValidator<'p>: Sized {
     fn covers(path: &str) -> bool {
         glob::Pattern::new(Self::GLOB)
             .expect("SurfaceValidator::GLOB is a well-formed glob")
-            .matches_with(path, GLOB_MATCH)
+            .matches_with(path, AS_WALKED)
     }
 
     fn policy(config: &'p Config) -> Option<&'p Self::Policy>;

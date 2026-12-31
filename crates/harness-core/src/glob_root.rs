@@ -23,6 +23,16 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 
+/// How [`glob::glob`] reads a pattern, for matching a path that no walk of the
+/// disk finds. It forces `require_literal_separator` on regardless of what it
+/// is handed; the other two are its defaults. Stated once so a walk and a match
+/// cannot answer differently.
+pub(crate) const AS_WALKED: glob::MatchOptions = glob::MatchOptions {
+    case_sensitive: true,
+    require_literal_separator: true,
+    require_literal_leading_dot: false,
+};
+
 /// `pattern`, read relative to `root`, as a string `glob::glob` treats with
 /// `root` as a literal prefix.
 ///

@@ -623,6 +623,7 @@ fn build_sweep_config(extra_kinds: Vec<KindDecl>) -> Config {
         guard: None,
         session: None,
         probe: None,
+        trend: None,
     };
     cfg.validate().unwrap();
     cfg

@@ -25,6 +25,7 @@ use crate::envelope::{EnvelopeShape, Finding, ListResponse};
 use crate::error::ErrorCode;
 use crate::policy::PermissionsBlock;
 use crate::session::{BaselineDiff, BaselineTrend, SessionFacts, SubmissionWindow};
+use crate::trend::Trend;
 use crate::wire_enum::wire_enum;
 
 wire_enum! {
@@ -44,6 +45,7 @@ wire_enum! {
         AskOutcome => "ask-outcome",
         AskCurrent => "ask-current",
         AskWords => "ask-words",
+        Trend => "trend",
         All => "all",
     }
 }
@@ -65,6 +67,7 @@ pub fn schema_for(target: SchemaTarget) -> Value {
         SchemaTarget::AskOutcome => to_value(schemars::schema_for!(Outcome)),
         SchemaTarget::AskCurrent => to_value(schemars::schema_for!(Current)),
         SchemaTarget::AskWords => to_value(schemars::schema_for!(Words)),
+        SchemaTarget::Trend => to_value(schemars::schema_for!(Trend)),
         SchemaTarget::All => all_schemas(),
     }
 }

@@ -58,6 +58,7 @@ wire_enum! {
         ProbeNotACopy => "PROBE_NOT_A_COPY",
         ProbeInUse => "PROBE_IN_USE",
         ProbeUnread => "PROBE_UNREAD",
+        TrendGitFailure => "TREND_GIT_FAILURE",
     }
 }
 
@@ -191,6 +192,9 @@ pub enum Error {
 
     #[error("{path:?} was left as it is, because what would go with it is not known: {message}")]
     ProbeUnread { path: PathBuf, message: String },
+
+    #[error("git cannot answer: {message}")]
+    TrendGitFailure { message: String },
 }
 
 impl Error {
@@ -229,6 +233,7 @@ impl Error {
             Self::ProbeNotACopy { .. } => ErrorCode::ProbeNotACopy,
             Self::ProbeInUse { .. } => ErrorCode::ProbeInUse,
             Self::ProbeUnread { .. } => ErrorCode::ProbeUnread,
+            Self::TrendGitFailure { .. } => ErrorCode::TrendGitFailure,
         }
     }
 
@@ -319,6 +324,9 @@ impl Error {
             ),
             Self::ProbeUnread { .. } => Some(
                 "put right what the message names — where it is the history, that is read from the repository `git config harnex.probeSource` names in the copy — or delete the directory yourself if nothing in it should stay",
+            ),
+            Self::TrendGitFailure { .. } => Some(
+                "the message names what git refused; the weeks are read from the history and the files of the ref `[trend] branch` names, so the clone has to hold both",
             ),
             _ => None,
         }

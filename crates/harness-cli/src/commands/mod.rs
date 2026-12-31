@@ -11,6 +11,7 @@ pub mod lifecycle;
 pub mod policy;
 pub mod probe;
 pub mod session;
+pub mod trend;
 pub mod validate;
 
 use std::io::Write;

@@ -100,6 +100,17 @@
         }
       ],
       "default": null
+    },
+    "trend": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrendConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "additionalProperties": false,
@@ -719,6 +730,56 @@
       "additionalProperties": false,
       "required": [
         "prepare"
+      ]
+    },
+    "TrendConfig": {
+      "description": "What `harnex trend` counts week by week.",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "description": "The ref each change lands on, such as `origin/main`, or the branch where\nchanges gather before a release. Every commit on its line of first\nparents is one landing, with whatever a merge brought in. A `git pull`\nthat merged and was pushed turns that line into the puller's own: what\nothers landed since reads as brought in by that one merge.",
+          "type": "string"
+        },
+        "groups": {
+          "description": "The files whose size is followed, grouped by what they are for.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrendGroupDecl"
+          },
+          "default": []
+        },
+        "review_trailer": {
+          "description": "The commit trailer holding how many review passes a change took. The\nlargest number a landing brings in counts, so a branch may number its\npasses as it goes. It is read on any line of a message, since a squash\nleaves the trailers of what it joins in the middle of its own. A change\nthat lands as several commits with no merge carries it on one of them\nalone, because each of those is a landing.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "branch"
+      ]
+    },
+    "TrendGroupDecl": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "globs": {
+          "description": "Globs from the project root. A file counts in the first group that\nmatches it, so tests and generated files stand before the code beside\nthem. They are read against every week's files: name the place files\nmoved from as well, or the move reads as growth. `{a,b}` is no\nalternative here, so write both.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "globs"
       ]
     }
   }

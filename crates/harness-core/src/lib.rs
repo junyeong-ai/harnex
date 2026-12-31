@@ -38,6 +38,7 @@ pub mod scaffold;
 pub mod sentinel;
 pub mod session;
 pub mod spec;
+pub mod trend;
 pub mod validate;
 mod wire_enum;
 
