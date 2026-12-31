@@ -1,13 +1,13 @@
 ---
 description: "Reviews a change and fixes the Blockers an authority other than the reviewer confirms, pass after pass until one fixes nothing, then has a fresh reviewer read the whole change. Edits files."
-when_to_use: "Use when asked to review and fix, or to converge a review. Takes a path, a glob or a revision range, and with none the uncommitted work. A request for findings without edits goes to the critique skill."
+when_to_use: "Use when asked to review and fix, or to converge a review. Takes a path, a glob or a revision range, and with none the uncommitted work. A request for findings without edits goes to the review skill."
 argument-hint: "[<path> | <glob> | <base>...HEAD]"
 allowed-tools: Read Edit Grep Glob Agent Bash(git diff *) Bash(git log *) Bash(git rev-parse *) Bash(git status *)
 ---
 
 # Review and fix
 
-Invoke the `review-lenses` skill first. It defines the scope, the lenses, what
+Invoke the `review-criteria` skill first. It defines the scope, the lenses, what
 a Blocker is and what a finding may cite.
 
 Until the review ends, edit only to fix a finding. Other work gives every next
@@ -21,12 +21,18 @@ pass something new to read, and the loop does not end.
    for any other finding: a `judgment`, a Major, a Minor and everything under
    `Pre-existing` are reported.
 3. Make the smallest fix that removes the cause, since nobody has reviewed what
-   a fix adds: correct the one place that decides the behavior, or cut back a
-   text that promises more than the code is for. Do not take out a function, an
-   option, a behavior or what an interface promises its callers because it holds
-   the defect. Where that is the better repair, leave the finding open and
-   recommend it, because what else relies on it is not all in the tree. Fix
-   every site of the cause that the change introduced or set out to fix: the
+   a fix adds:
+   - Where this change added the part that holds the defect, and the request
+     shows that nobody asked for it, take that part out with every use of it in
+     the change. Nothing else relies on it yet, and what is gone cannot fail
+     again.
+   - Otherwise correct the one place that decides the behavior, or cut back a
+     text that promises more than the code is for. Do not take out a function,
+     an option, a behavior or what an interface promises its callers, because
+     what else relies on it is not all in the tree. Where that is the better
+     repair, leave the finding open and recommend it.
+
+   Fix every site of the cause that the change introduced or set out to fix: the
    callers, the sibling branches, the other spellings of the same condition. A
    fix for the one case the finding shows comes back in the next pass, one case
    over. List the sites as a `- sites:` bullet under the finding, and a site
@@ -74,8 +80,9 @@ happens:
 Start these two together, and wait for both before the next fix:
 
 - **One `reviewer` agent over the whole change**: every file the scope named
-  and every file a fix touched. Tell it which files, and how to see the whole
-  diff with your uncommitted fixes in it. Tell it nothing about what you found
+  and every file a fix touched. Tell it which files, how to see the whole diff
+  with your uncommitted fixes in it, and what the change was asked to do, in the
+  words of the request. Tell it nothing about what you found
   or fixed, or it repeats your view. Spawn it without a `name`: its final
   message then comes back on its own, and a named agent's does not.
 - **The full gate**, the one CI or the landing step runs. A failure here is a
@@ -109,6 +116,9 @@ Then give:
 - every other finding from every pass, each with what became of it:
   `[fixed: <what proves it>]`, `[refuted: <the evidence>]`, its `- attempted:`
   line, or open. A finding that is merely missing reads as fixed;
+- how many passes the change took, those of an earlier review of it included.
+  Where `[trend] review_trailer` in `harness.toml` names a trailer, the commit
+  that lands the change carries the number in it;
 - `Final read:` and `Full gate:` with their results, and any fix made after the
   final read, with the pass that checked it;
 - the state that was reviewed, from `git rev-parse HEAD` and

@@ -483,9 +483,8 @@ fn every_skill_directory_has_its_entry_point_at_install_time() {
 /// both are installed. Grouping per pattern to answer the first silently gave up
 /// the second, and nothing noticed for a round.
 ///
-/// Short directory names make this reachable rather than exotic — `review` and
-/// `critique` are already taken, and the next pattern picks from the same
-/// small vocabulary.
+/// Short directory names make this reachable rather than exotic — `review` is
+/// already taken, and the next pattern picks from the same small vocabulary.
 #[test]
 fn no_two_patterns_claim_the_same_skill_directory() {
     no_shared_skill_directory(&load_manifest().pattern).unwrap_or_else(|e| panic!("{e}"));
@@ -737,7 +736,7 @@ mod escapes {
     #[test]
     fn a_skill_entry_point_filename_typo_is_caught() {
         let ps = [pattern(
-            "review-lenses",
+            "review",
             &[
                 ".claude/skills/review/Skill.md",
                 ".claude/skills/review/convergence.md",
@@ -853,7 +852,7 @@ mod escapes {
     #[test]
     fn a_reference_to_a_file_the_pattern_does_not_install_is_caught() {
         let ps = [prose(
-            "review-lenses",
+            "review",
             &[("skill/SKILL.md", ".claude/skills/review/SKILL.md")],
         )];
         let body = body_of(&[(
@@ -869,7 +868,7 @@ mod escapes {
     #[test]
     fn a_link_resolved_in_template_space_is_not_the_readers_link() {
         let ps = [prose(
-            "review-lenses",
+            "review",
             &[
                 ("skill/SKILL.md", ".claude/skills/review/SKILL.md"),
                 ("agent/reviewer.md", ".claude/agents/reviewer.md"),
@@ -906,7 +905,7 @@ mod escapes {
         let ps = [prose("p", &[("s.md", ".claude/skills/review/SKILL.md")])];
         let body = body_of(&[(
             "s.md",
-            "The table in `.claude/rules/review-lenses.md` decides.",
+            "The table in `.claude/rules/review-criteria.md` decides.",
         )]);
         assert!(cross_references_resolve(&ps, &none(), body).is_err());
     }

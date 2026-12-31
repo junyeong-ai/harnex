@@ -41,13 +41,17 @@ Put each question to the scope:
 - **logic** — Is it correct on the paths no test exercises?
 - **tests** — Would each new test fail if its subject broke? One that runs over
   an empty fixture, or puts a stub in place of its subject, passes and checks
-  nothing.
+  nothing. Would a type, a gate or a test already there fail as well? Then the
+  new one adds only its cost.
+- **surplus** — Does the change bring an option, a check, a rule, a document or
+  an abstraction that nothing uses and nobody asked for? The repair is to take
+  it out. The request or a commit body says what was asked for. With neither to
+  read, say so and file none.
 - **root-cause** — Does a fix remove the cause where it lives and at every site
   that shares it, or only hide the symptom?
 - **duplication** — Does the change bring a second name, or a second
   implementation, for something this project already has?
-- **extensibility** — Will the next change here be cheap, without an
-  abstraction nothing uses yet?
+- **extensibility** — Will the next change here be cheap?
 
 <!-- harnex-fill: a question this project's own defects raise again and again —
      a tenancy check, a money rounding, a translation left behind — or "none

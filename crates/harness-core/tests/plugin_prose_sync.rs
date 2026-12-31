@@ -37,6 +37,10 @@ const CONTRACTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "templates/patterns/review/review-and-fix/SKILL.md",
+        &["Config.trend", "TrendConfig.review_trailer"],
+    ),
+    (
         // The agent judges one submission, and is told what these fields leave
         // out.
         "agents/session-judge.md",
@@ -119,6 +123,7 @@ fn schema_types() -> BTreeMap<String, BTreeSet<String>> {
         SchemaTarget::Session,
         SchemaTarget::SessionSubmissions,
         SchemaTarget::SessionBaseline,
+        SchemaTarget::Trend,
         SchemaTarget::Config,
     ] {
         let schema = schema_for(target);

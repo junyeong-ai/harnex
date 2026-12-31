@@ -94,7 +94,7 @@ stack found. Any other stack gets the rest.
 
 | Pattern | Gives you |
 |---|---|
-| `review-lenses` | Read-only reviews by a fresh agent, and a loop that fixes only confirmed findings |
+| `review` | Read-only reviews by a fresh agent, and a loop that fixes only confirmed findings |
 | `design-plan` | One design file for a change that needs approval or spans several commits |
 | `enforcement-floor` | A freeze on the files that define your gates, which only you can lift |
 

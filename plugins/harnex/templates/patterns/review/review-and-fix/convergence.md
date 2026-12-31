@@ -1,9 +1,10 @@
 # When a review does not simply converge
 
 Each section stands alone. Where one says stop, give the report of
-[file: .claude/skills/review/SKILL.md § Report], say what ended the review and
+[file: .claude/skills/review-and-fix/SKILL.md § Report], say what ended the review and
 whether the rest of the change stands without the part at fault, and leave the
-next step to the operator. Taking that part out is theirs to decide.
+next step to the operator. Taking out a part the request asked for is theirs to
+decide.
 
 ## A Blocker in lines an earlier fix wrote
 
@@ -49,7 +50,7 @@ Widen the one final read; do not repeat it. Pick what the change needs:
 - **By question.** Each reviewer gets different lenses, so that each looks for
   what another would not.
 - **By provider.** An engine from another provider catches what models of one
-  family miss together. Have it read `.claude/skills/review-lenses/SKILL.md`
+  family miss together. Have it read `.claude/skills/review-criteria/SKILL.md`
   and `.claude/agents/reviewer.md` themselves, not your summary of them.
 
 Tell none of them what another one filed. Put their findings in one list, and

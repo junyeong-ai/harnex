@@ -6,10 +6,10 @@ says what to observe there in step 1 of
 [file: reference/extend.md § extend pattern]. Take each fill from what you read
 in the project, never from what such a project usually has.
 
-- `review-lenses` — a review loop that edits only what an authority other than
-  the reviewer confirms, two read-only reviews (`critique` for a change,
-  `design-review` for a design document), the fresh-context `reviewer` agent
-  all three use, and the `review-lenses` skill that holds what they judge by.
+- `review` — two read-only reviews (`review` for a change, `design-review` for a
+  design document), a loop (`review-and-fix`) that edits only what an authority
+  other than the reviewer confirms, the fresh-context `reviewer` agent all three
+  use, and the `review-criteria` skill that holds what they judge by.
   Run the enforcer sweep of exploration.md. Its enforcers that report a
   defect without a reviewer, such as a schema check, a codegen guard or a
   structural test, join the citation table, and nothing else does: a finding
@@ -17,7 +17,7 @@ in the project, never from what such a project usually has.
   migration directory, an auth path, a generated file, are the signals
   `design-review` adds to its `when_to_use`. Read the fix commits in `git log`
   for a defect that keeps coming back, and write it as a lens question. Name
-  the fast gate and the full gate in the review skill, and grant each command
+  the fast gate and the full gate in the `review-and-fix` skill, and grant each command
   in its `allowed-tools`, or the loop stops at a permission prompt.
 - `design-plan` — one design file, `plans/<slug>.md`, for a change that another
   person must approve before it lands or that lands across several commits,
