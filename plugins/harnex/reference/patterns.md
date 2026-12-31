@@ -1,12 +1,10 @@
 # Patterns (`extend pattern <name>`)
 
-The patterns `extend pattern` offers, one entry per `[[pattern]]` in
-`templates/patterns/manifest.toml` — `pattern_manifest_sync` holds the two to
-one set, and the manifest owns each pattern's files. An entry opens with what
-the pattern gives a project, then says what to observe there in step 1 of
-[file: reference/extend.md § extend pattern]. Every instruction here is about
-reading the target project — a fill resolved from the model's priors instead of
-an observation is the blank-page problem in disguise.
+The patterns `extend pattern` offers. `templates/patterns/manifest.toml` names
+the files of each. An entry opens with what the pattern gives a project, then
+says what to observe there in step 1 of
+[file: reference/extend.md § extend pattern]. Take each fill from what you read
+in the project, never from what such a project usually has.
 
 - `review-lenses` — a review loop that edits only what an authority other than
   the reviewer confirms, two read-only reviews (`critique` for a change,

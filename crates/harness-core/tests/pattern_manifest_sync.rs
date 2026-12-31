@@ -1,12 +1,11 @@
 //! Drift guard for the harnex pattern library.
 //!
 //! `templates/patterns/manifest.toml` is the single source of truth for the
-//! `extend pattern` verb: it lists every pattern, the files it installs, and
-//! the concern areas the skill analyzes. This test verifies the manifest
-//! agrees with the directories on disk — a pattern directory without a
-//! manifest entry (or a manifest entry whose files are missing) fails the
-//! build. Constitution IX: no hand-maintained fact in two places without a
-//! guard.
+//! `extend pattern` verb: it lists every pattern and the files it installs.
+//! This test verifies the manifest agrees with the directories on disk — a
+//! pattern directory without a manifest entry (or a manifest entry whose files
+//! are missing) fails the build. Constitution IX: no hand-maintained fact in
+//! two places without a guard.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -24,8 +23,6 @@ struct Pattern {
     slug: String,
     #[serde(default)]
     files: Vec<FileEntry>,
-    #[serde(default)]
-    analyze: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -144,21 +141,6 @@ fn manifest_destinations_are_project_relative() {
                 file.destination
             );
         }
-    }
-}
-
-/// Every pattern declares at least one analysis concern — the `extend
-/// pattern` value proposition is analysis-driven customization, so a
-/// pattern with no analyze step is a static copy and a design smell.
-#[test]
-fn every_pattern_declares_an_analysis_step() {
-    let manifest = load_manifest();
-    for pattern in &manifest.pattern {
-        assert!(
-            !pattern.analyze.is_empty(),
-            "pattern '{}' has no analyze step — static copy, not project-fit",
-            pattern.slug
-        );
     }
 }
 
@@ -684,7 +666,6 @@ mod escapes {
     fn pattern(slug: &str, destinations: &[&str]) -> Pattern {
         Pattern {
             slug: slug.to_string(),
-            analyze: vec!["something".into()],
             files: destinations
                 .iter()
                 .map(|d| FileEntry {
@@ -702,7 +683,6 @@ mod escapes {
     fn prose(slug: &str, files: &[(&str, &str)]) -> Pattern {
         Pattern {
             slug: slug.to_string(),
-            analyze: vec!["something".into()],
             files: files
                 .iter()
                 .map(|(template, destination)| FileEntry {

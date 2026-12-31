@@ -65,7 +65,8 @@ entry in `templates/patterns/manifest.toml`. Of [spec-facts.md](spec-facts.md)
 read § Hooks where the pattern wires a hook and § Sandbox where it adds a
 `sandbox` entry.
 
-1. Observe in the project what the entry's `analyze` steps ask for.
+1. Observe in the project what the entry and the markers in its templates ask
+   for.
 2. Write each `template` in `files` to its `destination`, with every
    `harnex-fill` marker replaced by what you observed, or by "none observed
    yet" and what then applies.
