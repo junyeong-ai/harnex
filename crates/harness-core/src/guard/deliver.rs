@@ -1,15 +1,17 @@
 //! PreToolUse instruction delivery — the instructions that load with a file,
 //! put in front of a subagent they do not load for.
 //!
-//! The runtime matches a rule's `paths:` below the directory holding the
-//! rule's `.claude`, and a subagent in a worktree of its own keeps the
-//! instruction files of the conversation that dispatched it (/en/memory,
-//! /en/worktrees). Where that conversation itself stands in a worktree, the
-//! subagent's is beside it, and the change can be written without the rules its
-//! review holds it to. Transcripts show the runtime loading those rules for
-//! some such subagents and not for others, and nothing on the event says which,
-//! so the rules go to every subagent: one the runtime loads as well arrives
-//! twice, which costs characters where a missing one costs the rule. [`deliver`]
+//! The runtime loads a path-scoped rule for a file its file tools open, and for
+//! one a shell command reads alone and with no pipe (/en/tools-reference); an
+//! agent opens many files otherwise. It also matches a rule's `paths:` below
+//! the directory holding the rule's `.claude`, and a subagent in a worktree of
+//! its own keeps the instruction files of the conversation that dispatched it
+//! (/en/memory, /en/worktrees), so where that conversation itself stands in a
+//! worktree, the subagent's is beside it. Either way the change can be written
+//! without the rules its review holds it to. Nothing on the event says whether
+//! the runtime will load a rule, so the rules go to every subagent: one the
+//! runtime loads as well arrives twice, which costs characters where a missing
+//! one costs the rule. [`deliver`]
 //! takes the text that loads with the files a call opens ([`context::texts`]),
 //! reads the subagent's own transcript for what its window already holds
 //! ([`session::last_window`]), and returns what has not entered, as

@@ -334,8 +334,10 @@ harnex session baseline diff --from before --to after         # how the two diff
 
 ### Rules where Claude Code does not load them
 
-- **Subagents.** One working in its own worktree may not get the path-scoped
-  rules of the files it opens. The `deliver-instructions.sh` hook adds them.
+- **Subagents.** Claude Code loads the path-scoped rules of a file opened with
+  `Read`, `Edit` or `Write`, or by a shell command that reads only that file,
+  with no pipe. A subagent that opens files another way, or works in its own
+  worktree, may not get them. The `deliver-instructions.sh` hook adds them.
 - **Other tools.** For an agent that does not read `.claude/rules/`, such as
   Codex, `harnex context read --raw <files>` prints the rules of those files, a
   page at a time. Tell it in its instructions to run that before editing.

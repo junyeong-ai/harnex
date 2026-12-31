@@ -11,11 +11,11 @@
 //! - Never block an event on its own inability to evaluate it. A guard that
 //!   cannot judge allows and says why on the operator's channel; only a
 //!   detected floor violation blocks.
-//! - Never deliver on the main thread. The runtime loads a main thread's
-//!   path-scoped instructions as its reads reach their paths, and a main
-//!   transcript runs to hundreds of megabytes over a long session, which a
-//!   read on every call would carry past the hook's time bound — a hook killed
-//!   there delivers nothing and says so to no one.
+//! - Never deliver on the main thread, though the runtime leaves rules out
+//!   there too. A rule a hook delivered loads again with the next read the
+//!   runtime counts, and a thread that compacts many times pays for the whole
+//!   set after each compaction. Holding a rule was not seen to spare a change
+//!   the review finding that cites it.
 //! - Never put words of its own in front of the model beyond the statements
 //!   that frame a delivery: what it delivers is the repository's instruction
 //!   files, as the runtime would load them.
