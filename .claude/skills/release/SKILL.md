@@ -21,15 +21,10 @@ Then, for every claim either returns:
 - **Reproduce it against the built binary before fixing it.** A reviewer's
   finding is a hypothesis. A fix landed on an unreproduced claim is a change
   with no defect behind it.
-- **Mutation-test every guard the change adds or touches**, to the discipline
-  `making-changes.md § Verification` states: put in what the guard catches,
-  run the tests that name it, restore. A guard that passes its own mutation is
-  watching nothing, and the suite still reports green. A mutant is caught
-  only when its test filter passes unmutated and fails with a test failure
-  once mutated: a build error or an argument the runner rejects fails the
-  same command and says nothing about the guard. Restore with a fresh mtime,
-  or cargo keeps the mutant's build and the next baseline runs it. A missed
-  mutant is an open claim until a test kills it.
+- **Mutation-test every guard the change adds or touches**, as
+  `making-changes.md § Verification` says. Restore with a fresh mtime, or cargo
+  keeps the mutant's build and the next baseline runs it. A missed mutant is an
+  open claim until a test kills it.
 - **`scripts/mutants.sh --in-diff <file> --test-workspace=false
   --copy-vcs=true` computes the set over a whole range** when the range
   warrants one; at roughly half a minute a mutant on this workspace, a range
@@ -46,21 +41,17 @@ two is the floor on reviewers, so a third still running is not a spare.
 
 ## 2 — Decide the version
 
-`making-changes.md` owns the rule: the minor is how a break in a contract
-outside this repository is announced, and it ships in the same release as the
-break. Decide which this is before bumping, and say why in the release commit.
+`making-changes.md` owns the rule. Decide which this is before bumping, and say
+which and why in the release commit.
 
-Gate output on unmodified input is on that list, and it is the surface a
-release here moves most often. A finding newly reported because it was always
-true is the gate catching up rather than a break, and output that leaves every
-verdict standing is an addition. Everything else is a break, a withdrawal
-included — and one withdrawal is worth shipping as a patch anyway: the one
-repairing a regression the pinned range already shipped, where the minor
-announcing it would put a pin edit between an operator and that repair.
-A withdrawal taken for cost repairs nothing and findings only stop, and one of
-behaviour operators have held for minors is no different; both are breaks like
-the rest. Say which it is and why. A second withdrawal of the same behaviour is
-a design being litigated in releases rather than decided.
+What a release here moves most often is gate output on unmodified input. A
+finding newly reported because it was always true ships in a patch, and so does
+output that leaves every verdict standing. Everything else is a break, a
+withdrawal included, whether it was taken for cost or changes a behaviour
+operators have held for minors. The one withdrawal a patch carries repairs a
+regression the pinned range already shipped, since a minor would put a pin edit
+between an operator and that repair. A second withdrawal of the same behaviour
+is a design being litigated in releases rather than decided.
 
 Diff the gate over a corpus before and after, and over one that can produce the
 change: a corpus that never reaches the changed code diffs clean whatever the

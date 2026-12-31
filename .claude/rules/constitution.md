@@ -5,7 +5,7 @@
 No async runtime. No network at command time, except `harnex ask serve`: it
 listens on 127.0.0.1 for one answer set from the person, under a time limit
 it cannot run without, and opens no outbound connection. No AI / agent /
-server dependencies. `rayon` is the only permitted concurrency primitive.
+server dependencies.
 
 ## II. JSON envelope is the only output contract
 
@@ -26,7 +26,8 @@ rejection. CLI handlers MUST NOT call `std::fs::write` directly.
 
 `Config::validate` rejects any configuration the runtime cannot honor.
 Duplicate names, unknown strategies, unresolvable references, malformed
-schemas — all fail at load, never silently at runtime.
+schemas — all fail at load, never silently at runtime. A test asserts the
+`ErrorCode` of each refusal.
 
 ## V. Closed schemas
 

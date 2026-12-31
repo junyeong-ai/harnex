@@ -1,37 +1,17 @@
 # harnex, checked by the oracle harnex ships.
 #
-# Only the validators that have a subject here are enabled: this repo declares
-# rules, settings, and one skill, and carries no sub-agents or output styles
-# yet — their sections stay on so the first one added is checked from its first
-# commit rather than whenever someone remembers to widen this file.
-#
-# The one skill is deliberately in no `[[kinds]]`: a kind exists so the sweep
-# can classify a corpus, and one manually-invoked artifact is not one. Declare
-# it when there is a second.
-#
-# policy stays absent: this repo runs no permission audit on itself, and
-# `harnex check` reporting it skipped with a reason is the honest answer.
-#
-# guard.floor stays absent. The tripwire is armed regardless: the Bash
-# PreToolUse entry refuses a command that would skip the hook stack, and it
-# reads nothing from here. What the section would arm is the freeze, which
-# covers harness.toml and `.claude/settings.json` — files this repository edits
-# as ordinary work (every release moves the pin below), so each such
-# change would go through the break-glass grant, and a grant left standing
-# prints `[floor-edit allowed]` on every one, which is how the one signal that
-# the freeze was bypassed stops being one. Adopters for whom editing the gate
-# files is not ordinary work wire the second entry with the enforcement-floor
-# pattern.
-# lifecycle is ON (below): the retirement sweep this repo ships has to show its
-# own friction here, on the corpus that builds it.
+# Absent on purpose:
+# - `[policy]`: this repository runs no permission audit on itself.
+# - `[guard.floor]`: it would freeze this file and `.claude/settings.json`, which
+#   every release here edits, so the break-glass grant would be left standing and
+#   its notice would mean nothing. The hook-bypass tripwire needs no section.
+# - a `[[kinds]]` for skills: one manually invoked skill is no corpus to sweep.
 
 [meta]
 harnex_version = ">=0.44.5"
 
-# What the retirement sweep walks. Without a declared kind the sweep runs
-# over nothing and answers success — an enabled loop that processes nothing
-# is the uncomputed-control shape wearing a config file. The rules corpus is
-# the artifact class this repo actually accumulates.
+# What `[lifecycle]` sweeps. With none declared it sweeps nothing and answers
+# success.
 [[kinds]]
 name = "rule"
 glob = ".claude/rules/*.md"
@@ -42,17 +22,8 @@ name = "constitution"
 glob = ".claude/rules/constitution.md"
 foundation = true
 
-# The rules here name the module that owns each fact, which is the whole of
-# Article IX, and a name is only worth more than prose while it still resolves.
-# `harnex check` reads every `CLAUDE.md` the project owns and every surface it
-# validates for shape, and holds every marked claim to the tree; the grammar is spelled once, in
-# `plugins/harnex/templates/common/harness.toml`, and not again here.
-#
-# The subject is real: this is the check a generated harness now ships, and a
-# rule pointing at a module that was renamed is exactly the drift the retirement
-# sweep looks for by hand. The marker is what keeps it out of prose — a bare
-# backtick path is documentation, and a host and port share the shape of a file
-# and a line.
+# Resolves every claim marked in a CLAUDE.md or in a surface validated below. Its
+# grammar is in `plugins/harnex/templates/common/harness.toml`.
 [evidence]
 
 # A rule left pointing at a moved file loads for nothing and says so to no one.
@@ -70,6 +41,8 @@ require_governs = true
 
 [validate.skills]
 
+# No agent or output style is here yet; the first is checked from its first
+# commit.
 [validate.agents]
 
 [validate.output_styles]
@@ -83,9 +56,6 @@ max_chars = 7000
 [session]
 roots = ["~/.claude/projects"]
 
-# The sweep this repo ships, run on this repo. Thresholds keep their defaults
-# until the corpus is large enough to have an opinion (same reasoning as the
-# scaffold template).
 [lifecycle]
 
 # A rule is cited by file name — an evidence claim on its path, another

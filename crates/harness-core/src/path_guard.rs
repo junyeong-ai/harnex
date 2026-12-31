@@ -12,6 +12,9 @@
 //!   indexes linked content).
 //! - Never accept paths containing `..` segments — those open the door to
 //!   writing outside the project root.
+//! - Never tell a derived name from a declared one: `a/b` is a valid path
+//!   here, so a caller pins a filename made from input to a single component
+//!   before handing it over.
 //! - Never write non-atomically for full-file replace. A partial write
 //!   leaving a half-formed file would corrupt the consumer's state.
 //!   Append-only ledgers use [`append_line`], which is inherently

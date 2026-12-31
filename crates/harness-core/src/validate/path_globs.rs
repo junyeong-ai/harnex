@@ -258,6 +258,16 @@ impl fmt::Display for Defect {
     }
 }
 
+/// Why no reading of a glob is taken.
+///
+/// A new kind stands on one of four grounds: an entry whose comma split, brace
+/// expansion or trim — documented to happen, not how — could read otherwise
+/// than its syntax says; a disagreement between gitignore matchers, releases of
+/// `ignore` and git among them; a spelling that matches nothing it says; or an
+/// escape or bracket expression the module doc names. Those two are drawn by
+/// the grammar that reads them and never by the contexts tried, because the
+/// next context breaks a line drawn by cases: escapes by class, brackets as a
+/// closed set, since a member's reading turns on its neighbours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DefectKind {
     CommaInBrackets,

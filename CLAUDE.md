@@ -12,5 +12,5 @@ templates are verified against.
 - `.github/workflows/ci.yml` holds the gates a change passes.
 - `.claude/skills/release/SKILL.md` is how a release is made, and only the
   person starts one.
-- `README.md` is the only document written for a person. There is no `docs/`
-  directory; everything else here is read by Claude.
+- `README.md` is the only document written for a person; everything else here is
+  read by Claude.

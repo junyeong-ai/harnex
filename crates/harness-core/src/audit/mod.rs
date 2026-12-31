@@ -1,8 +1,8 @@
 //! # audit — harness-engineering compliance gate
 //!
-//! Distinct from [`check`](crate::check), which validates structural
-//! correctness, `audit` evaluates *engineering quality* of the generated
-//! harness against spec-facts and the keep-soften-cut policy.
+//! Distinct from [`check`](crate::check), which holds a project to its own
+//! `harness.toml`, `audit` holds a generated harness to the templates it came
+//! from and to the live Claude Code spec.
 //!
 //! Every check is a variant of [`AuditCheckKind`], which carries what that
 //! check asks and why. Restating the set here is what left this doc claiming

@@ -46,8 +46,3 @@ moving either without step 1 is the one failure no mechanism here can catch.
 A stamp records when a surface was read and the commit records the build, so
 comments and docs carry neither — a version stays only where it marks a
 runtime boundary a reader must handle — and a re-read edits no prose.
-
-An old stamp stops a release and nothing else: the release chain
-(`.claude/skills/release/SKILL.md` §3) and the release workflow's `spec-stamps`
-job, which every build needs, run the ignored
-`spec::tests::every_stamp_is_inside_the_window_today` by name.

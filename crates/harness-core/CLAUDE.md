@@ -34,8 +34,6 @@ first line of its doc.
   (`.claude/rules/spec.md`). An enum that derives `Serialize` with `rename_all`
   spells its wire strings twice, so give it a
   `<type>_spells_itself_the_same_way_twice` test.
-- Refuse in `Config::validate` whatever value of a new config key the runtime
-  cannot honor, with a test that asserts the `ErrorCode`.
 - Give every `Finding` a `hint` that says what to do, and a new `Error` variant an
   arm in `Error::hint` where the caller can act on it. Both are optional, so
   nothing else notices one without it.

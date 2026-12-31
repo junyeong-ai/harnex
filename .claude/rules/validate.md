@@ -26,13 +26,3 @@ them.
   their alternatives from it, and the MCP one asks only on `TOOL_QUERY_EVENTS`,
   since elsewhere no tool name is what the matcher compares.
 - **A caller declares `SkillScope`**; never infer it from a path.
-- **A new `path_globs::DefectKind` stands on one of four grounds**: an entry
-  whose comma split, brace expansion or trim — documented to happen, not how —
-  could read otherwise than its syntax says; a disagreement between gitignore
-  matchers, releases of `ignore` and git among them; a spelling that matches
-  nothing it says; or an escape or bracket expression the module doc names. Draw
-  those two by the grammar that reads them, never by tried contexts, because the
-  next context breaks a line drawn by cases: escapes by class, since the regex
-  grammar gives meaning only to an escaped letter or digit and `ignore` rewrites
-  a few characters before it; brackets as a closed set, since a member's reading
-  turns on its neighbours.
