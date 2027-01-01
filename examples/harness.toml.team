@@ -29,9 +29,10 @@ profiles = ["baseline", "git-strict", "gcp-strict"]
 extra_allow = ["Bash(pnpm gate *)", "Bash(harnex *)"]
 extra_deny = []
 
+# A tool the project pins: put its name and version here.
 [[policy.versions]]
-tool = "nodex"
-version = "0.10.0"
+tool = "example-cli"
+version = "1.2.0"
 strategy = "minor"
 
 # ---------- validate ----------
